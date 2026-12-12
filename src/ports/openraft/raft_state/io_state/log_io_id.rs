@@ -29,6 +29,7 @@ verus! {
 #[derive(Debug, Clone, Copy)]
 #[derive(PartialEq, Eq)]
 #[derive(PartialOrd, Ord)]
+#[verifier::external_derive(PartialOrd)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
 pub struct LogIOId
 {
     /// The id of the leader that performs the log io operation.
@@ -86,6 +87,7 @@ impl LogIOId
 }
 
 // [O3] The derived order (std's `derive(PartialOrd)`: lexicographic over the fields; trusted)
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialOrdSpecImpl<LogIOId> for LogIOId
 {
     open spec fn obeys_partial_cmp_spec() -> bool { <CommittedVoteOf as vstd::std_specs::cmp::PartialOrdSpec>::obeys_partial_cmp_spec() && <LogIdOf as vstd::std_specs::cmp::PartialOrdSpec>::obeys_partial_cmp_spec() }

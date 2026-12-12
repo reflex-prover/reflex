@@ -23,6 +23,9 @@ verus! {
 #[derive(Debug, Copy, PartialEq, Eq)]
 #[derive(PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize), serde(bound = ""))]
+#[verifier::external_derive(PartialEq)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
+#[verifier::external_derive(PartialOrd)]
+#[verifier::external_derive(Ord)]
 pub struct LeaderId<Term, NID>
 where
     Term: RaftTerm,
@@ -143,6 +146,7 @@ mod tests {
 }
 
 // [O3] The derived order (std's `derive(PartialOrd)`: lexicographic over the fields; trusted)
+#[verifier::assume_external_impl]
 impl<Term, NID> vstd::std_specs::cmp::PartialOrdSpecImpl<LeaderId<Term, NID>> for LeaderId<Term, NID>
 where
     Term: RaftTerm,
@@ -155,6 +159,7 @@ where
 }
 
 // [O3] The derived total order (std's `derive(Ord)`: lexicographic over the fields; trusted)
+#[verifier::assume_external_impl]
 impl<Term, NID> vstd::std_specs::cmp::OrdSpecImpl for LeaderId<Term, NID>
 where
     Term: RaftTerm,
@@ -181,6 +186,7 @@ where
 }
 
 // [O3] The derived equality (std's `derive(PartialEq)`: field-wise; trusted)
+#[verifier::assume_external_impl]
 impl<Term, NID> vstd::std_specs::cmp::PartialEqSpecImpl<LeaderId<Term, NID>> for LeaderId<Term, NID>
 where
     Term: RaftTerm,

@@ -58,6 +58,9 @@ verus! {
 /// two parts: a leader id, which refers to the leader that proposed this log, and an integer index.
 #[derive(Debug, Copy, PartialOrd, Ord, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize), serde(bound = ""))]
+#[verifier::external_derive(PartialEq)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
+#[verifier::external_derive(PartialOrd)]
+#[verifier::external_derive(Ord)]
 pub struct LogId<CLID>
 where CLID: RaftCommittedLeaderId
 {
@@ -224,6 +227,7 @@ pub open spec fn log_id_of<LID: RaftLogId>(x: LID) -> LogId<LID::CommittedLeader
 }
 
 // [O3] The derived order (std's `derive(PartialOrd)`: lexicographic over the fields; trusted)
+#[verifier::assume_external_impl]
 impl<CLID> vstd::std_specs::cmp::PartialOrdSpecImpl<LogId<CLID>> for LogId<CLID>
 where CLID: RaftCommittedLeaderId
 {
@@ -234,6 +238,7 @@ where CLID: RaftCommittedLeaderId
 }
 
 // [O3] The derived total order (std's `derive(Ord)`: lexicographic over the fields; trusted)
+#[verifier::assume_external_impl]
 impl<CLID> vstd::std_specs::cmp::OrdSpecImpl for LogId<CLID>
 where CLID: RaftCommittedLeaderId
 {
@@ -256,6 +261,7 @@ where CLID: RaftCommittedLeaderId
 }
 
 // [O3] The derived equality (std's `derive(PartialEq)`: field-wise; trusted)
+#[verifier::assume_external_impl]
 impl<CLID> vstd::std_specs::cmp::PartialEqSpecImpl<LogId<CLID>> for LogId<CLID>
 where CLID: RaftCommittedLeaderId
 {

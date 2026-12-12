@@ -32,6 +32,9 @@ verus! {
 
 /// A timely dataflow location.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
+#[verifier::external_derive(PartialEq)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
+#[verifier::external_derive(PartialOrd)]
+#[verifier::external_derive(Ord)]
 pub struct Location {
     /// A scope-local operator identifier.
     pub node: usize,
@@ -93,6 +96,9 @@ impl From<Source> for Location {
 
 /// An operator port.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
+#[verifier::external_derive(PartialEq)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
+#[verifier::external_derive(PartialOrd)]
+#[verifier::external_derive(Ord)]
 pub enum Port {
     /// An operator input.
     Target(usize),
@@ -105,6 +111,7 @@ pub enum Port {
 // (`node`, then `port`; a `Target` before a `Source`, then the index), which is what `derive`
 // generates. Trusted; the pointstamp batches' keys `(Location, T)` get their laws from these
 // (`alpha::lemma_key_laws_location`).
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialEqSpecImpl for Port {
     open spec fn obeys_eq_spec() -> bool { true }
     open spec fn eq_spec(&self, other: &Self) -> bool { *self == *other }
@@ -128,6 +135,7 @@ pub open spec fn location_cmp_spec(a: Location, b: Location) -> core::cmp::Order
     }
 }
 
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialOrdSpecImpl for Port {
     open spec fn obeys_partial_cmp_spec() -> bool { true }
     open spec fn partial_cmp_spec(&self, other: &Self) -> Option<core::cmp::Ordering> {
@@ -135,6 +143,7 @@ impl vstd::std_specs::cmp::PartialOrdSpecImpl for Port {
     }
 }
 
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::OrdSpecImpl for Port {
     open spec fn obeys_cmp_spec() -> bool { true }
     open spec fn cmp_spec(&self, other: &Self) -> core::cmp::Ordering { port_cmp_spec(*self, *other) }
@@ -150,36 +159,44 @@ pub open spec fn port_pair_cmp_spec(a: (usize, usize), b: (usize, usize)) -> cor
     }
 }
 
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialEqSpecImpl for Source {
     open spec fn obeys_eq_spec() -> bool { true }
     open spec fn eq_spec(&self, other: &Self) -> bool { *self == *other }
 }
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialOrdSpecImpl for Source {
     open spec fn obeys_partial_cmp_spec() -> bool { true }
     open spec fn partial_cmp_spec(&self, other: &Self) -> Option<core::cmp::Ordering> { Some(port_pair_cmp_spec((self.node, self.port), (other.node, other.port))) }
 }
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::OrdSpecImpl for Source {
     open spec fn obeys_cmp_spec() -> bool { true }
     open spec fn cmp_spec(&self, other: &Self) -> core::cmp::Ordering { port_pair_cmp_spec((self.node, self.port), (other.node, other.port)) }
 }
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialEqSpecImpl for Target {
     open spec fn obeys_eq_spec() -> bool { true }
     open spec fn eq_spec(&self, other: &Self) -> bool { *self == *other }
 }
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialOrdSpecImpl for Target {
     open spec fn obeys_partial_cmp_spec() -> bool { true }
     open spec fn partial_cmp_spec(&self, other: &Self) -> Option<core::cmp::Ordering> { Some(port_pair_cmp_spec((self.node, self.port), (other.node, other.port))) }
 }
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::OrdSpecImpl for Target {
     open spec fn obeys_cmp_spec() -> bool { true }
     open spec fn cmp_spec(&self, other: &Self) -> core::cmp::Ordering { port_pair_cmp_spec((self.node, self.port), (other.node, other.port)) }
 }
 
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialEqSpecImpl for Location {
     open spec fn obeys_eq_spec() -> bool { true }
     open spec fn eq_spec(&self, other: &Self) -> bool { *self == *other }
 }
 
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialOrdSpecImpl for Location {
     open spec fn obeys_partial_cmp_spec() -> bool { true }
     open spec fn partial_cmp_spec(&self, other: &Self) -> Option<core::cmp::Ordering> {
@@ -187,6 +204,7 @@ impl vstd::std_specs::cmp::PartialOrdSpecImpl for Location {
     }
 }
 
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::OrdSpecImpl for Location {
     open spec fn obeys_cmp_spec() -> bool { true }
     open spec fn cmp_spec(&self, other: &Self) -> core::cmp::Ordering { location_cmp_spec(*self, *other) }
@@ -197,6 +215,9 @@ impl vstd::std_specs::cmp::OrdSpecImpl for Location {
 /// A source of data is either a child output, or an input from a parent.
 /// Conventionally, `index` zero is used for parent input.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
+#[verifier::external_derive(PartialEq)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
+#[verifier::external_derive(PartialOrd)]
+#[verifier::external_derive(Ord)]
 pub struct Source {
     /// Index of the source operator.
     pub node: usize,
@@ -218,6 +239,9 @@ impl Source {
 /// A target of data is either a child input, or an output to a parent.
 /// Conventionally, `index` zero is used for parent output.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
+#[verifier::external_derive(PartialEq)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
+#[verifier::external_derive(PartialOrd)]
+#[verifier::external_derive(Ord)]
 pub struct Target {
     /// Index of the target operator.
     pub node: usize,

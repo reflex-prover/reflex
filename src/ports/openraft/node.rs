@@ -74,6 +74,7 @@ impl<T> Node for T where T: Sized + OptionalFeatures + Eq + PartialEq + Debug + 
 /// Such a node stores nothing but is just a placeholder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
+#[verifier::external_derive(PartialEq)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
 pub struct EmptyNode {}
 
 impl Default for EmptyNode {

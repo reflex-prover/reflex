@@ -34,6 +34,7 @@ verus! {
 /// * A value less than `0` indicates a time before the starting
 ///   point.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Structural)] // [port, NT6] `Structural`: `==` is structural equality for Verus
+#[verifier::external_derive(PartialOrd)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
 pub struct Instant {
     pub micros: i64, // [port, NT5] public so that specifications can name it
 }
@@ -269,6 +270,7 @@ pub struct Duration {
 
 // [N3, T7] `Instant`'s derived `PartialOrd` compares its one field, as `Duration`'s below (trusted:
 // Verus does not check a `*SpecImpl` against a derived impl). The coupling reads timer expiry through it.
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialOrdSpecImpl for Instant {
     open spec fn obeys_partial_cmp_spec() -> bool { true }
     open spec fn partial_cmp_spec(&self, other: &Instant) -> Option<core::cmp::Ordering> {

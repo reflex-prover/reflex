@@ -18,6 +18,7 @@ verus! {
 /// `Vote` represent the privilege of a node.
 #[derive(Debug, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize), serde(bound = ""))]
+#[verifier::external_derive(PartialEq)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
 pub struct Vote<LID>
 where LID: RaftLeaderId
 {
@@ -298,6 +299,7 @@ where LID: RaftLeaderId
 }
 
 // [O3] The derived equality (std's `derive(PartialEq)`: field-wise; trusted)
+#[verifier::assume_external_impl]
 impl<LID> vstd::std_specs::cmp::PartialEqSpecImpl<Vote<LID>> for Vote<LID>
 where LID: RaftLeaderId
 {

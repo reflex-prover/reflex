@@ -17,6 +17,8 @@ verus! {
 /// A reference to a log id, combining a reference to a committed leader ID and an index.
 /// Committed leader ID is the `term` in standard Raft.
 #[derive(Debug, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[verifier::external_derive(PartialEq)] // the derived impls stay trusted against their hand-written specs (Verus 0.2026.12 verifies derives)
+#[verifier::external_derive(PartialOrd)]
 pub struct RefLogId<'k, CLID>
 where CLID: RaftCommittedLeaderId
 {
@@ -95,6 +97,7 @@ where CLID: RaftCommittedLeaderId
 }
 
 // [O3] The derived order (std's `derive(PartialOrd)`: lexicographic over the fields; trusted)
+#[verifier::assume_external_impl]
 impl<'k, CLID> vstd::std_specs::cmp::PartialOrdSpecImpl<RefLogId<'k, CLID>> for RefLogId<'k, CLID>
 where CLID: RaftCommittedLeaderId
 {
@@ -127,6 +130,7 @@ where CLID: RaftCommittedLeaderId
 }
 
 // [O3] The derived equality (std's `derive(PartialEq)`: field-wise; trusted)
+#[verifier::assume_external_impl]
 impl<'k, CLID> vstd::std_specs::cmp::PartialEqSpecImpl<RefLogId<'k, CLID>> for RefLogId<'k, CLID>
 where CLID: RaftCommittedLeaderId
 {
