@@ -23,7 +23,7 @@
 </p>
 
 ReFlex defines a flexible refinement structure that connects real-world distributed systems code
-to a formal specification. With it, AI agents can formally prove that the systems you already run
+to a formal spec. With it, AI agents can formally prove that the systems you already run
 are correct, without rewriting them.
 * ReFlex makes formal proofs **auditable**. Only 2.2% of the proof needs a human to review (thanks to the refinement structure). 
 * ReFlex is **efficient**. Verifying real-world systems takes a few hours with one Claude subscription.
