@@ -14,6 +14,8 @@ use vstd::prelude::*;
 
 verus! {
 
+broadcast use {vstd::std_specs::btree::group_btree_axioms, crate::ports::hash_wf::group_hash_wf};
+
 // ---- [port, Q2] the specification of a range set (own)
 
 /// The ranges `start..end` a map holds, in normal form: none empty, and between two of them a gap (`insert` and
@@ -49,7 +51,13 @@ impl RangeSet {
     }
 
     pub(crate) open spec fn wf(&self) -> bool {
-        rs_wf(self@)
+        rs_wf(self@) && self.tree_wf()
+    }
+
+    /// [Verus 0.2026.12] the tree itself is well formed (vstd's `btree_map_wf`): `new` gives it and the operations
+    /// keep it, and vstd's operation specs speak only of well-formed trees.
+    pub(crate) closed spec fn tree_wf(&self) -> bool {
+        vstd::std_specs::btree::btree_map_wf(&self.0)
     }
 
     pub(crate) open spec fn has(&self, x: u64) -> bool {
@@ -284,6 +292,7 @@ impl RangeSet {
         requires old(self).wf(), range.start <= range.end,
         ensures
             r.ok(self@), r.m0@ == old(self)@, r.r0@ == range, r.seen_ok(self@), r.seen@ == range.start,
+            self.tree_wf(),
     {
         let ghost r0 = range;
         let ghost m0 = self@;
@@ -331,9 +340,10 @@ impl RangeSet {
     // [port, QT3] the body of `impl Iterator for Replace<'_>`'s `next`, with `self.set` as `self` and the iterator as
     // `it`
     pub(crate) fn replace_next(&mut self, it: &mut Replace) -> (r: Option<Range<u64>>)
-        requires old(it).ok(old(self)@), old(it).seen_ok(old(self)@),
+        requires old(it).ok(old(self)@), old(it).seen_ok(old(self)@), old(self).tree_wf(),
         ensures
             it.ok(self@), it.m0 == old(it).m0, it.r0 == old(it).r0, it.seen_ok(self@),
+            self.tree_wf(),
             // what was yielded: the values from the cursor to the part's start are not in the starting set, the
             // part's values are, and the cursor moves to its end; at the end, nothing from the cursor on is
             match r {
@@ -432,7 +442,7 @@ impl RangeSet {
     // [port, QT3] the body of `impl Drop for Replace<'_>`, with `self.set` as `self`; `self.range.is_empty()` is std's
     // definition (T3) and `for _ in &mut *self {}` the same drain as a `while let` (T3)
     pub(crate) fn replace_finish(&mut self, mut it: Replace)
-        requires it.ok(old(self)@), it.seen_ok(old(self)@),
+        requires it.ok(old(self)@), it.seen_ok(old(self)@), old(self).tree_wf(),
         ensures
             self.wf(),
             forall|y: u64| #[trigger] self.has(y) == (rs_has(it.m0@, y) || (it.r0@.start <= y && y < it.r0@.end)),
@@ -452,9 +462,11 @@ impl RangeSet {
             invariant
                 it.ok(self@), it.m0 == it0.m0, it.r0 == it0.r0, it.seen_ok(self@),
                 it.range.start < it.range.end,
+                self.tree_wf(),
             ensures
                 it.ok(self@), it.m0 == it0.m0, it.r0 == it0.r0,
                 it.range.start < it.range.end,
+                self.tree_wf(),
                 forall|k: u64| #[trigger] self@.contains_key(k) && k > it.range.start ==> k > it.range.end,
             decreases self@.dom().len() + (if it.pred is Some { 1int } else { 0int }),
         {

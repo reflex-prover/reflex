@@ -1407,6 +1407,7 @@ impl Assembler {
             while let Some(duplicate) = recvd.replace_next(&mut replace)
                 invariant
                     replace.ok(recvd@), replace.seen_ok(recvd@), replace.m0@ == m0, replace.r0@ == r0,
+                    recvd.tree_wf(),
                     u0 == rs_set(m0), r0.end - r0.start <= allocation_size,
                     replace.seen@ == offset, offset + bytes@.len() == r0.end, r0.start <= offset,
                     r0.end <= self.end, self.end < 0x4000_0000_0000_0000,
@@ -1428,6 +1429,7 @@ impl Assembler {
                         && (u0.contains(k as int) || (r0.start <= k && k < r0.end)) && !dlv.contains(k),
                 ensures
                     replace.ok(recvd@), replace.seen_ok(recvd@), replace.m0@ == m0, replace.r0@ == r0,
+                    recvd.tree_wf(),
                     u0 == rs_set(m0), r0.end - r0.start <= allocation_size,
                     replace.seen@ == offset, offset + bytes@.len() == r0.end, r0.start <= offset,
                     r0.end <= self.end, self.end < 0x4000_0000_0000_0000,
