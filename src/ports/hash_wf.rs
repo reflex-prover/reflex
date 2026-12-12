@@ -84,6 +84,19 @@ pub broadcast axiom fn axiom_btree_set_wf<Key>(m: &BTreeSet<Key>)
         #[trigger] btree_set_wf(m),
 ;
 
+/// [trusted, Verus 0.2026.12] A key type that obeys vstd's hash-table key model has `==` by value.
+///
+/// Up to Verus 0.2026.10 the table operations were specified with `==` on keys, so `obeys_key_model` was read as
+/// "the type's `Eq` is equality of values". Newer releases specify the operations with `eq_spec` and ask for
+/// `obeys_concrete_eq` apart. This axiom restates the old reading, so each key-model axiom a port already lists keeps
+/// the meaning it was written with.
+pub broadcast axiom fn axiom_key_model_concrete_eq<Key: Eq + Hash>()
+    requires
+        #[trigger] vstd::std_specs::hash::obeys_key_model::<Key>(),
+    ensures
+        obeys_concrete_eq::<Key>(),
+;
+
 /// The lemmas above with the four trusted axioms: what a module that has not yet been moved to carried invariants
 /// uses.
 pub broadcast group group_tables_wf {
@@ -91,6 +104,7 @@ pub broadcast group group_tables_wf {
     axiom_hash_set_wf,
     axiom_btree_map_wf,
     axiom_btree_set_wf,
+    axiom_key_model_concrete_eq,
     lemma_hash_map_inv_of_wf,
     lemma_hash_set_inv_of_wf,
     lemma_btree_map_inv_of_wf,
