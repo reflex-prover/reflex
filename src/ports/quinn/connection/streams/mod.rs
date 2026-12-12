@@ -15,7 +15,7 @@ use crate::ports::quinn::support_specs::{
     axiom_stream_id_key_model, axiom_varint_bound, lemma_insert_existing_dom, lemma_insert_same, lemma_map_sum_insert,
     lemma_map_sum_remove, lemma_remove_absent, vi,
 };
-use crate::ports::raftrs::shims::axiom_key_of;
+use crate::ports::raftrs::shims::group_get_mut;
 // [port, Q3] the spec and its ghost log, for the coupling (docs/ghost-log/quinn/coupling.md)
 use crate::protocol::Quic::types as qt;
 use crate::protocol::Quic::endpoint as qe;
@@ -40,9 +40,9 @@ pub(crate) mod exec_bridge; // [Q8-6] quinn as an instance of the run model (doc
 
 verus! {
 
-broadcast use crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, lemma_wf_def, lemma_counted_def, lemma_queue_ok_def, lemma_send_accessors_def, axiom_stream_id_key_model,
+broadcast use crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, lemma_wf_def, lemma_counted_def, lemma_queue_ok_def, lemma_send_accessors_def, axiom_stream_id_key_model, crate::ports::quinn::support_specs::axiom_stream_id_concrete_eq,
     axiom_varint_bound,
-    axiom_key_of, lemma_insert_existing_dom, lemma_insert_same, lemma_remove_absent,
+    crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf, lemma_insert_existing_dom, lemma_insert_same, lemma_remove_absent,
     vstd::std_specs::hash::group_hash_axioms;
 
 /// Access to streams

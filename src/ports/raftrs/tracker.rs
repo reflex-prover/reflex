@@ -613,7 +613,7 @@ impl ProgressTracker {
             forall|id: u64| #[trigger] self.progress@.contains_key(id) ==>
                 self.progress@[id] == (Progress { recent_active: self.progress@[id].recent_active, ..old(self).progress@[id] }),
     {
-        broadcast use crate::ports::raftrs::shims::axiom_key_of;
+        broadcast use crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf;
         // [port, T7] `with_capacity_and_hasher(.., DefaultHashBuilder::default())`: std hasher
         let mut active = HashSet::with_capacity_and_hasher(self.progress.len(), DefaultHashBuilder::default());
         // [port, T3] `for (id, pr) in &mut self.progress` (a `&mut` iterator) as a

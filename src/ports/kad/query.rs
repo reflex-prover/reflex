@@ -67,7 +67,7 @@ pub(crate) struct QueryPool {
 
 broadcast use { // [port, K3] the pool's hash map: its key model and its hasher
     crate::ports::kad::shims::fnv::axiom_fnv_builds_valid_hashers,
-    crate::ports::raftrs::shims::axiom_key_of,
+    crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf,
     crate::ports::kad::shims::std_specs::axiom_query_id_key_model,
 };
 

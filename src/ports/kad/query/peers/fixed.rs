@@ -36,7 +36,7 @@ verus! { // [port, K2] the waiting counter: `-= 1` must not underflow, `+= 1` mu
 broadcast use { // [port, K2] `get_mut`'s spec is the crate's one (`axiom_key_of`)
     crate::ports::kad::shims::libp2p_identity::axiom_peer_id_key_model,
     crate::ports::kad::shims::fnv::axiom_fnv_builds_valid_hashers,
-    crate::ports::raftrs::shims::axiom_key_of,
+    crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf,
 };
 
 /// A peer iterator for a fixed set of peers.

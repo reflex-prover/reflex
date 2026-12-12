@@ -86,6 +86,16 @@ pub broadcast proof fn axiom_stream_id_key_model()
     admit();
 }
 
+/// `StreamId`'s derived `==` is equality of values. Verus 0.2026.12 states the hash-table operations through
+/// `eq_spec`, so the key model's "`==` is by content" now has to be said for `eq_spec` too: the same trust as
+/// `axiom_stream_id_key_model`, spelled for the new vstd.
+pub broadcast proof fn axiom_stream_id_concrete_eq()
+    ensures
+        #[trigger] vstd::laws_eq::obeys_concrete_eq::<crate::ports::quinn::StreamId>(),
+{
+    admit();
+}
+
 // ---- the transport error (transport_error.rs): its constructors, by RFC 9000 error code (§20.1)
 
 #[verifier::external_type_specification]

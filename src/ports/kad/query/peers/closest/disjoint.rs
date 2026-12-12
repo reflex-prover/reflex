@@ -86,7 +86,7 @@ impl IterOrderK3 {
 broadcast use { // [port, K7-2] the contacted peers' map: its key model and its hasher
     crate::ports::kad::shims::libp2p_identity::axiom_peer_id_key_model,
     vstd::std_specs::hash::axiom_random_state_builds_valid_hashers,
-    crate::ports::raftrs::shims::axiom_key_of,
+    crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf,
 };
 
 /// [port, K7-2, T9-call] `peers.clone()` for a vector of keys (`Copy`): the same keys.

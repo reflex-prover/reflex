@@ -24,7 +24,7 @@ use crate::ports::quinn::support_specs::{
     axiom_stream_id_key_model, axiom_varint_bound, lemma_map_sum_insert, lemma_map_sum_remove, lemma_map_sum_zero,
     map_sum, te_code, varint_bound, vi,
 };
-use crate::ports::raftrs::shims::axiom_key_of;
+use crate::ports::raftrs::shims::group_get_mut;
 use crate::ports::quinn::connection::assembler::{asm_read, lemma_asm_read_le_end, max_payload, bytes_agree};
 use crate::ports::quinn::{dir_at, lemma_spec_new_fields, lemma_stream_id_of_fields};
 // [port, Q3] the spec and its ghost log, for the coupling (docs/ghost-log/quinn/coupling.md)
@@ -39,7 +39,7 @@ use vstd::prelude::*;
 verus! {
 
 
-broadcast use crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, axiom_varint_bound, axiom_stream_id_key_model, axiom_key_of, lemma_asm_read_le_end,
+broadcast use crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, axiom_varint_bound, axiom_stream_id_key_model, crate::ports::quinn::support_specs::axiom_stream_id_concrete_eq, crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf, lemma_asm_read_le_end,
     crate::ports::quinn::frame::lemma_reset_stream_id, crate::ports::quinn::frame::lemma_reset_stream_final,
     vstd::std_specs::hash::group_hash_axioms,
     crate::ports::quinn::support_specs::lemma_insert_existing_dom, crate::ports::quinn::support_specs::lemma_insert_same,
@@ -717,6 +717,8 @@ impl StreamsState {
         &&& self.counts_dir(Dir::Bi, self.ids()) && self.counts_dir(Dir::Uni, self.ids())
         &&& self.ids_ok()
         &&& self.wf_send(self.send@.dom())
+        // the tables are well formed (Verus 0.2026.12: the table operations are specified for well-formed tables)
+        &&& vstd::std_specs::hash::hash_map_wf(&self.send) && vstd::std_specs::hash::hash_map_wf(&self.recv)
     }
 
     /// [port, Q2] The send parts counted by `send_streams`: our own streams, and the peer's bidirectional streams the
