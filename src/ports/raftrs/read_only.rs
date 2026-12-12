@@ -36,8 +36,7 @@ broadcast use {
     crate::ports::raftrs::shims::fx::axiom_fx_builds_valid_hashers,
     crate::ports::raftrs::shims::axiom_vec_u8_obeys_key_model,
     vstd::std_specs::hash::group_hash_axioms,
-    vstd::std_specs::vecdeque::group_vec_dequeue_axioms,
-};
+    vstd::std_specs::vecdeque::group_vec_dequeue_axioms, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 // [port, A2] Only this enum is verified (config.rs needs it); the rest of the
 // module is gated (ReadIndex) and stays external. Derived `Default` is

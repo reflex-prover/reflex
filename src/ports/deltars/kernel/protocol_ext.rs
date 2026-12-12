@@ -5,7 +5,7 @@ use vstd::prelude::*;
 
 verus! {
 
-broadcast use crate::ports::deltars::shims::delta_kernel::table_features::axiom_table_feature_obeys_key_model;
+broadcast use {crate::ports::deltars::shims::delta_kernel::table_features::axiom_table_feature_obeys_key_model, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 /// delta-rs `kernel/models/actions.rs:207-209`: the two methods the commit path calls.
 pub(crate) trait ProtocolExt {

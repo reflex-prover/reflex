@@ -165,7 +165,7 @@ broadcast use { // [port, K3]
     crate::ports::kad::surface::inputs::lemma_full_seg_recv_ok, crate::ports::kad::surface::inputs::lemma_recv_ok_quiet,
     crate::ports::kad::surface::inputs::lemma_recv_ok_more,
     crate::ports::kad::surface::io::lemma_tx_ok_grows, // [A24, KIO] the send record against the log, as the log grows
-};
+    crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 impl<TStore: RecordStore> Behaviour<TStore> {
     /// [port, K3] The node's rank.

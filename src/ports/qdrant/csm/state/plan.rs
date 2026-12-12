@@ -23,8 +23,8 @@ use crate::protocol::Qdrant::safety as qs;
 
 verus! {
 
-broadcast use vstd::std_specs::hash::group_hash_axioms, crate::ports::qdrant::support_specs::axiom_qdrant_keys,
-    crate::ports::qdrant::support_specs::group_string_keys;
+broadcast use {vstd::std_specs::hash::group_hash_axioms, crate::ports::qdrant::support_specs::axiom_qdrant_keys,
+    crate::ports::qdrant::support_specs::group_string_keys, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 type Actions = Vec<Action>;
 

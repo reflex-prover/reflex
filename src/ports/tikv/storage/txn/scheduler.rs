@@ -191,7 +191,7 @@ impl Drop for CmdTimer {
 }
 verus! { // [port, T2-3b] the scheduler's synchronous parts, in the verifier's view
 
-broadcast use vstd::std_specs::hash::group_hash_axioms, crate::ports::tikv::surface::state_match::lemma_couple_format;
+broadcast use {vstd::std_specs::hash::group_hash_axioms, crate::ports::tikv::surface::state_match::lemma_couple_format, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 /// [port, T2-3b, T9-call] a `panic!`: a write command without a lock (unreachable: a write request carries keys, `gen_lock`'s contract)
 #[verifier::external_body]

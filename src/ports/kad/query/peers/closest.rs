@@ -51,8 +51,7 @@ use crate::ports::kad::surface::views::peer_rank; // [port, K3]
 verus! { // [port, K2] the waiting counter, the progress counter, the result counter and the timeout
 
 broadcast use { // [port, K2]
-    axiom_distance_obeys_cmp, axiom_dist_val_injective,
-};
+    axiom_distance_obeys_cmp, axiom_dist_val_injective, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 /// A peer iterator for a dynamically changing list of peers, sorted by increasing
 /// distance to a chosen target.

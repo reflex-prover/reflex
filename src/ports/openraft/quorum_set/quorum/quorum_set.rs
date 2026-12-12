@@ -17,6 +17,8 @@ use vstd::prelude::*;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 /// Common interface for every quorum rule supported by this crate.
 ///
 /// A quorum is a collection of nodes that a read or write operation in a distributed system has to

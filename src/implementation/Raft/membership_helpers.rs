@@ -14,6 +14,8 @@ use std::collections::HashSet;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 /// The members of `config` (as ints) that `votes` contains: the spec's
 /// `votes.intersect(config)` written from the configuration's side.
 pub open spec fn voted_members(votes: Set<int>, config: Set<int>) -> Set<int> {

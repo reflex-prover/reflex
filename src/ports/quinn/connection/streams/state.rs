@@ -39,12 +39,12 @@ use vstd::prelude::*;
 verus! {
 
 
-broadcast use crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, axiom_varint_bound, axiom_stream_id_key_model, crate::ports::quinn::support_specs::axiom_stream_id_concrete_eq, crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf, lemma_asm_read_le_end,
+broadcast use {crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, axiom_varint_bound, axiom_stream_id_key_model, crate::ports::quinn::support_specs::axiom_stream_id_concrete_eq, crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf, lemma_asm_read_le_end,
     crate::ports::quinn::frame::lemma_reset_stream_id, crate::ports::quinn::frame::lemma_reset_stream_final,
     vstd::std_specs::hash::group_hash_axioms,
     crate::ports::quinn::support_specs::lemma_insert_existing_dom, crate::ports::quinn::support_specs::lemma_insert_same,
     crate::ports::quinn::support_specs::lemma_remove_absent, crate::ports::quinn::support_specs::axiom_byte_vec_len,
-    crate::ports::quinn::support_specs::lemma_unref_head_in_set, Seq::to_set_ensures;
+    crate::ports::quinn::support_specs::lemma_unref_head_in_set, Seq::to_set_ensures, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 /// Wrapper around `Recv` that facilitates reusing `Recv` instances
 #[derive(Debug)]

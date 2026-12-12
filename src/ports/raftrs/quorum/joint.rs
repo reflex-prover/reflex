@@ -14,7 +14,7 @@ use vstd::prelude::*;
 
 verus! {
 
-broadcast use crate::ports::raftrs::shims::fx::axiom_fx_builds_valid_hashers; // [port, T7] the hasher's validity axiom
+broadcast use {crate::ports::raftrs::shims::fx::axiom_fx_builds_valid_hashers, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs // [port, T7] the hasher's validity axiom
 
 /// A configuration of two groups of (possibly overlapping) majority configurations.
 /// Decisions require the support of both majorities.

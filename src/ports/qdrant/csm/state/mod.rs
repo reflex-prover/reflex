@@ -14,6 +14,8 @@ pub mod plan;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 /// Cluster state modeled by consensus state machine. Mirrors [`SnapshotData`].
 ///
 /// [`SnapshotData`]: crate::content_manager::consensus_manager::SnapshotData

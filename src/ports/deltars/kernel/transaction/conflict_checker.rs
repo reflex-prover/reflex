@@ -39,8 +39,7 @@ verus! { // [port, T8] the module is inside `verus!`; Display impls after it
 
 broadcast use {
     crate::ports::deltars::shims::axiom_string_obeys_key_model,
-    crate::ports::deltars::shims::delta_kernel::table_features::axiom_table_feature_obeys_key_model,
-}; // [port, diff-2]
+    crate::ports::deltars::shims::delta_kernel::table_features::axiom_table_feature_obeys_key_model, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs // [port, diff-2]
 
 /// Exceptions raised during commit conflict resolution
 #[derive(Debug)] // [port, T8] `thiserror::Error`: Display below, after `verus!`

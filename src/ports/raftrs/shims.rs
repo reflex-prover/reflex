@@ -28,6 +28,8 @@ use vstd::std_specs::cmp::PartialEqSpec; // `eq_spec` in the borrowed-key specif
 // ---------------------------------------------------------------------
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 /// The panic escape hatch for code inside `verus!`. raft-rs's panics
 /// (`fatal!`, `assert!`, `unreachable!`, ...) keep their runtime meaning --
 /// the process aborts -- but Verus does not support `panic!`, so every one

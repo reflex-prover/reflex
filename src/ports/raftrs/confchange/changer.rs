@@ -170,7 +170,7 @@ pub fn enter_joint_gated(prs: &ProgressTracker, auto_leave: bool, ccs: &[ConfCha
 // wrappers above).
 // ---------------------------------------------------------------
 
-broadcast use crate::ports::raftrs::shims::fx::axiom_fx_builds_valid_hashers;
+broadcast use {crate::ports::raftrs::shims::fx::axiom_fx_builds_valid_hashers, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 /// [A13] raft-rs's `ConfChangeError` messages, built outside the verified region
 /// (`format!` is outside what Verus compiles): the texts are the originals, by code.

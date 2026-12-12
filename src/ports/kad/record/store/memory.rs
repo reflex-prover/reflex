@@ -498,10 +498,10 @@ impl MemoryStore {
 } // verus! [port, K3-2b]
 
 verus! { // [port, K2, T13-shell] the trait's method bodies, verbatim but for the T3 rewrites marked
-broadcast use crate::ports::kad::record::axiom_key_key_model, vstd::std_specs::hash::axiom_random_state_builds_valid_hashers,
+broadcast use {crate::ports::kad::record::axiom_key_key_model, vstd::std_specs::hash::axiom_random_state_builds_valid_hashers,
     vstd::std_specs::hash::axiom_has_resolved_entry, vstd::std_specs::hash::axiom_has_resolved_vacant_entry,
     vstd::std_specs::hash::axiom_has_resolved_occupied_entry, crate::ports::kad::surface::views::axiom_views_injective,
-    crate::ports::kad::shims::libp2p_identity::axiom_peer_bytes_injective; // [port, K3-2b]
+    crate::ports::kad::shims::libp2p_identity::axiom_peer_bytes_injective, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs // [port, K3-2b]
 impl MemoryStore {
     /// [port, K3-2b] the trait's `get`, verified against its contract (KG5 for this store)
     pub fn get(&self, k: &Key) -> (r: Option<Cow<'_, Record>>)

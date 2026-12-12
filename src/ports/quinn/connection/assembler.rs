@@ -18,6 +18,8 @@ use crate::ports::quinn::range_set::{rs_has, rs_set};
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 // ---- [port, Q2] the assembler's specification (own)
 //
 // The receive part sees the assembler through four functions of its state and `asm_wf`, its invariant. The

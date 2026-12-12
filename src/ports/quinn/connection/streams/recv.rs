@@ -23,10 +23,10 @@ use vstd::prelude::*;
 verus! {
 
 
-broadcast use crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, axiom_varint_bound, lemma_asm_read_le_end,
+broadcast use {crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, axiom_varint_bound, lemma_asm_read_le_end,
     crate::ports::quinn::support_specs::axiom_stream_id_key_model, crate::ports::quinn::support_specs::axiom_stream_id_concrete_eq, crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf,
     crate::ports::quinn::support_specs::lemma_insert_existing_dom, crate::ports::quinn::support_specs::lemma_insert_same,
-    crate::ports::quinn::support_specs::lemma_remove_absent, vstd::std_specs::hash::group_hash_axioms;
+    crate::ports::quinn::support_specs::lemma_remove_absent, vstd::std_specs::hash::group_hash_axioms, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 #[derive(Debug, Default)]
 pub(super) struct Recv {

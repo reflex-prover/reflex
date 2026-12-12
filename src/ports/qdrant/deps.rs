@@ -88,6 +88,8 @@ pub type AHashMap<K, V> = HashMap<K, V>;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 // ---------------------------------------------------------------------------------------------
 // Identifiers (lib/collection/src/shards/{shard.rs, mod.rs}; lib/segment/src/types.rs)
 // ---------------------------------------------------------------------------------------------

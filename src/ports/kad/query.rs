@@ -68,8 +68,7 @@ pub(crate) struct QueryPool {
 broadcast use { // [port, K3] the pool's hash map: its key model and its hasher
     crate::ports::kad::shims::fnv::axiom_fnv_builds_valid_hashers,
     crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf,
-    crate::ports::kad::shims::std_specs::axiom_query_id_key_model,
-};
+    crate::ports::kad::shims::std_specs::axiom_query_id_key_model, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 /// [port, K3, T9-call] `K_VALUE`, a constant outside `verus!`.
 #[verifier::external_body]

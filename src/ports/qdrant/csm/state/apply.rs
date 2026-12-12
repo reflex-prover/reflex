@@ -14,6 +14,8 @@ use crate::protocol::Qdrant::types as qt;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 impl ClusterState {
     /// Apply one action. Cannot fail.
     #[verifier::deprecated_postcondition_mut_ref_style(false)]

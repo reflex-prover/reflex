@@ -52,6 +52,8 @@ crate::ports::kad::shims::uint::construct_uint! {
 /// `Key`s have an XOR metric as defined in the Kademlia paper, i.e. the bitwise XOR of
 /// the hash digests, interpreted as an integer. See [`Key::distance`].
 verus! { // [port, K2] the key types are visible to the verifier
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 // [port, K3, T9-derive] `#[derive(Clone)]` -> the same clone, written out below with its contract
 #[derive(Copy, Debug)]
 pub struct Key<T> {

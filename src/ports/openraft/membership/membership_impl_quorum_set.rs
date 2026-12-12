@@ -14,6 +14,8 @@ use vstd::prelude::*;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 impl<NID, N> QuorumSet for Membership<NID, N>
 where
     NID: NodeId,

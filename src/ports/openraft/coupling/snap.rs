@@ -17,7 +17,7 @@ use crate::ports::openraft::coupling::gstate::GhostState;
 
 verus! {
 
-broadcast use crate::ports::openraft::coupling::grows::group_log_grows; // [O11] the step contract's growth, chained
+broadcast use {crate::ports::openraft::coupling::grows::group_log_grows, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs // [O11] the step contract's growth, chained
 
 
 /// The snapshot's content in the view: the sender's log prefix up to the snapshot's last id (K row 47).

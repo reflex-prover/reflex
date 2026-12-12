@@ -25,6 +25,8 @@ use crate::ports::openraft::shims::verus_glue::UnwrapGlue;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 /// Tracks per-node progress and the greatest value accepted by a quorum.
 ///
 /// `Entry` stores a node ID, an ordered progress value, and optional

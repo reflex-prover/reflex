@@ -25,6 +25,8 @@ pub use self::state::ClusterState;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 #[derive(Clone, Debug)]
 pub struct ConsensusStateMachine {
     state: ClusterState,

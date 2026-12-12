@@ -15,6 +15,8 @@ use vstd::prelude::*;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 /// VoteResult indicates the outcome of a vote.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)] // [port, T9] Structural: exec `==` visible to specs
 pub enum VoteResult {

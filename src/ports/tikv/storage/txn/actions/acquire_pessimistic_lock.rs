@@ -38,7 +38,7 @@ use crate::ports::tikv::storage::{
 
 verus! { // [port, T4b] the acquire of one key, with its specification (`acquire_step`)
 
-broadcast use crate::ports::tikv::storage::mvcc::group_error_not_shrink; // [T4c-H3f]
+broadcast use {crate::ports::tikv::storage::mvcc::group_error_not_shrink, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs // [T4c-H3f]
 
 /// [T4b] The acquire of one key on the batch: nothing written (an error; the transaction's own pessimistic lock at a
 /// `for_update_ts` as large; `lock_only_if_exists` on a missing value), or one `PessimisticLock` entry for the key with

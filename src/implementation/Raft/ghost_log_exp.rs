@@ -69,6 +69,8 @@ use crate::implementation::Raft::ghost_log_support::*;
 
 verus! {
 
+
+broadcast use crate::ports::hash_wf::group_tables_wf; // [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 /// Experimental node: the marked fields of the vote + replication +
 /// vote-counting paths, plus the ghost log. Still unmarked: timers,
 /// match_index / next_index (leader bookkeeping is future work).

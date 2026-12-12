@@ -36,7 +36,7 @@ use crate::ports::tikv::txn_types::{Key, Lock, TimeStamp};
 
 verus! {
 
-broadcast use axiom_lock_enc, axiom_with_ts, crate::ports::tikv::surface::state_match::lemma_couple_format;
+broadcast use {axiom_lock_enc, axiom_with_ts, crate::ports::tikv::surface::state_match::lemma_couple_format, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 // ---------------------------------------------------------------------------------------------------------------
 // the pending locks

@@ -56,6 +56,47 @@ pub broadcast proof fn lemma_btree_set_inv_of_wf<Key: Ord>(m: &BTreeSet<Key>)
 {
 }
 
+/// [trusted, Verus 0.2026.12] Every hash table and B-tree the ports hold is well formed.
+///
+/// Verus releases up to 0.2026.10 assumed this of every table; newer ones track it (`hash_map_wf` and the others are
+/// uninterpreted, given by the constructors and kept by the operations). These four axioms state the old assumption
+/// for the ports, so that the proofs written against it keep their meaning. They are to be replaced, case by case,
+/// by invariants that carry the facts (as `StreamsState::wf_open` and `RangeSet::wf` in the quinn port already do).
+/// What they exclude is a table built by unverified code with a key type whose `Clone`, `Hash` or `Borrow`
+/// disagrees with its `Eq`/`Ord`; the ports' key types derive these.
+pub broadcast axiom fn axiom_hash_map_wf<Key, Value, S, A: Allocator>(m: &HashMap<Key, Value, S, A>)
+    ensures
+        #[trigger] hash_map_wf(m),
+;
+
+pub broadcast axiom fn axiom_hash_set_wf<Key, S, A: Allocator>(m: &HashSet<Key, S, A>)
+    ensures
+        #[trigger] hash_set_wf(m),
+;
+
+pub broadcast axiom fn axiom_btree_map_wf<Key, Value>(m: &BTreeMap<Key, Value>)
+    ensures
+        #[trigger] btree_map_wf(m),
+;
+
+pub broadcast axiom fn axiom_btree_set_wf<Key>(m: &BTreeSet<Key>)
+    ensures
+        #[trigger] btree_set_wf(m),
+;
+
+/// The lemmas above with the four trusted axioms: what a module that has not yet been moved to carried invariants
+/// uses.
+pub broadcast group group_tables_wf {
+    axiom_hash_map_wf,
+    axiom_hash_set_wf,
+    axiom_btree_map_wf,
+    axiom_btree_set_wf,
+    lemma_hash_map_inv_of_wf,
+    lemma_hash_set_inv_of_wf,
+    lemma_btree_map_inv_of_wf,
+    lemma_btree_set_inv_of_wf,
+}
+
 pub broadcast group group_hash_wf {
     lemma_hash_map_inv_of_wf,
     lemma_hash_set_inv_of_wf,

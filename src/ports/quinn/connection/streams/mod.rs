@@ -40,10 +40,10 @@ pub(crate) mod exec_bridge; // [Q8-6] quinn as an instance of the run model (doc
 
 verus! {
 
-broadcast use crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, lemma_wf_def, lemma_counted_def, lemma_queue_ok_def, lemma_send_accessors_def, axiom_stream_id_key_model, crate::ports::quinn::support_specs::axiom_stream_id_concrete_eq,
+broadcast use {crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, lemma_wf_def, lemma_counted_def, lemma_queue_ok_def, lemma_send_accessors_def, axiom_stream_id_key_model, crate::ports::quinn::support_specs::axiom_stream_id_concrete_eq,
     axiom_varint_bound,
     crate::ports::raftrs::shims::group_get_mut, crate::ports::hash_wf::group_hash_wf, lemma_insert_existing_dom, lemma_insert_same, lemma_remove_absent,
-    vstd::std_specs::hash::group_hash_axioms;
+    vstd::std_specs::hash::group_hash_axioms, crate::ports::hash_wf::group_tables_wf}; // group_tables_wf: [trusted, Verus 0.2026.12] see ports/hash_wf.rs
 
 /// Access to streams
 pub struct Streams<'a> {
