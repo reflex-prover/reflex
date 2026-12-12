@@ -1,4 +1,4 @@
-<h1 align="center"><img src="https://github.com/reflex-prover/reflex-prover.github.io/raw/main/assets/icon/favicon.ico" width="50" align="center"> ReFlex <br> Verify real-world distributed systems, fast and cheap.</h1>
+<h1 align="center"><img src="https://github.com/reflex-prover/reflex-prover.github.io/raw/main/assets/icon/favicon.ico" width="50" align="center"> ReFlex <br> Verify real-world distributed systems, fast and cheap</h1>
 
 <p align="center">
   <a href="https://reflex-prover.github.io/">
