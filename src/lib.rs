@@ -3,8 +3,10 @@
 // The raft-rs port (src/ports/raftrs/shims.rs) states a vstd-style spec for
 // `Vec::capacity`, whose signature names the allocator type parameter.
 #![feature(allocator_api)]
+#![feature(sized_hierarchy)] // [Verus 0.2026.12] `AsRef`, declared to the verifier in src/ports/kad/shims/std_specs.rs, is bounded by `PointeeSized`
 #![feature(min_specialization)] // [T1a] TiKV's error conversions (`default fn from`, src/ports/tikv)
-// [T-slice] TiKV matches errors with `box` patterns (src/ports/tikv/storage/txn); Verus enables `box_patterns` itself
+// [T-slice] TiKV matches errors through boxes with `deref!` patterns (src/ports/tikv/storage/txn; `box` patterns upstream, which rustc 1.100
+// removed); Verus enables `deref_patterns` itself
 // Logical/concrete identifiers retain their correspondence with the verified specs.
 #![allow(non_snake_case)]
 #![verifier::deprecated_postcondition_mut_ref_style(true)]

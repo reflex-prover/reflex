@@ -1631,7 +1631,7 @@ impl<'a> PrewriteMutation<'a> {
                 txn,
             );
             fail_point!("after_calculate_min_commit_ts");
-            if let Err(Error(box ErrorInner::CommitTsTooLarge { .. })) = &res {
+            if let Err(Error(deref!(ErrorInner::CommitTsTooLarge { .. }))) = &res {
                 try_one_pc = false;
                 lock.use_one_pc = false;
                 lock.use_async_commit = false;
@@ -2293,7 +2293,7 @@ pub mod tests {
         .unwrap_err();
         assert!(matches!(
             err,
-            Error(box ErrorInner::CommitTsTooLarge { .. })
+            Error(deref!(ErrorInner::CommitTsTooLarge { .. }))
         ));
 
         let modifies = txn.into_modifies();
@@ -2478,7 +2478,7 @@ pub mod tests {
         .unwrap_err();
         assert!(matches!(
             err,
-            Error(box ErrorInner::CommitTsTooLarge { .. })
+            Error(deref!(ErrorInner::CommitTsTooLarge { .. }))
         ));
 
         fallback_1pc_locks(&mut txn);
@@ -2866,7 +2866,7 @@ pub mod tests {
         );
         assert!(matches!(
             err,
-            Error(box ErrorInner::PessimisticLockNotFound { .. })
+            Error(deref!(ErrorInner::PessimisticLockNotFound { .. }))
         ));
         // Commit repeatedly, these operations should have no effect.
         must_commit(&mut engine, b"k1", 10, 25);
@@ -2897,7 +2897,7 @@ pub mod tests {
         );
         assert!(matches!(
             err,
-            Error(box ErrorInner::PessimisticLockNotFound { .. })
+            Error(deref!(ErrorInner::PessimisticLockNotFound { .. }))
         ));
         must_unlocked(&mut engine, b"k2");
 
@@ -2914,7 +2914,7 @@ pub mod tests {
         );
         assert!(matches!(
             err,
-            Error(box ErrorInner::PessimisticLockNotFound { .. })
+            Error(deref!(ErrorInner::PessimisticLockNotFound { .. }))
         ));
         must_unlocked(&mut engine, b"k2");
         // Committing still does nothing.
@@ -2934,7 +2934,7 @@ pub mod tests {
         );
         assert!(matches!(
             err,
-            Error(box ErrorInner::PessimisticLockNotFound { .. })
+            Error(deref!(ErrorInner::PessimisticLockNotFound { .. }))
         ));
         must_unlocked(&mut engine, b"k2");
         // However conflict still won't be checked if there's a non-retry request
@@ -2997,7 +2997,7 @@ pub mod tests {
             0,
         );
         assert!(
-            matches!(err, Error(box ErrorInner::WriteConflict { .. })),
+            matches!(err, Error(deref!(ErrorInner::WriteConflict { .. }))),
             "{:?}",
             err
         );
@@ -3353,7 +3353,7 @@ pub mod tests {
                     assertion,
                     assertion_level,
                 );
-                assert!(matches!(err, Error(box ErrorInner::AssertionFailed { .. })));
+                assert!(matches!(err, Error(deref!(ErrorInner::AssertionFailed { .. }))));
             }
         }
 
@@ -3595,10 +3595,10 @@ pub mod tests {
         );
         assert!(matches!(
             err,
-            Error(box ErrorInner::WriteConflict {
+            Error(deref!(ErrorInner::WriteConflict {
                 reason: WriteConflictReason::LazyUniquenessCheck,
                 ..
-            })
+            }))
         ));
 
         // 2. unique constraint fail
@@ -3613,7 +3613,7 @@ pub mod tests {
             13,
             DoConstraintCheck,
         );
-        assert!(matches!(err, Error(box ErrorInner::AlreadyExist { .. })));
+        assert!(matches!(err, Error(deref!(ErrorInner::AlreadyExist { .. }))));
 
         // 3. success
         must_prewrite_delete(&mut engine, key, key, 21);
@@ -3939,7 +3939,7 @@ pub mod tests {
                     Some(expected_for_update_ts),
                 );
                 match e {
-                    Error(box ErrorInner::PessimisticLockNotFound { .. }) => (),
+                    Error(deref!(ErrorInner::PessimisticLockNotFound { .. })) => (),
                     e => panic!("unexpected error: {:?}", e),
                 }
                 must_pessimistic_locked(&mut engine, key, start_ts, lock_for_update_ts);
@@ -4163,7 +4163,7 @@ pub mod tests {
                 None,
             )
             .unwrap_err();
-            assert!(matches!(err, Error(box ErrorInner::Other { .. })));
+            assert!(matches!(err, Error(deref!(ErrorInner::Other { .. }))));
         }
     }
 
@@ -4209,14 +4209,14 @@ pub mod tests {
         // TODO: optimistic prewrite should return all the locks inside a shared lock.
         let err = prewrite(false, TimeStamp::from(20)).unwrap_err();
         assert!(
-            matches!(err, Error(box ErrorInner::KeyIsLocked { .. })),
+            matches!(err, Error(deref!(ErrorInner::KeyIsLocked { .. }))),
             "{:?}",
             err
         );
         prewrite(true, start_ts).unwrap();
         let err = prewrite(false, TimeStamp::from(30)).unwrap_err();
         assert!(
-            matches!(err, Error(box ErrorInner::KeyIsLocked { .. })),
+            matches!(err, Error(deref!(ErrorInner::KeyIsLocked { .. }))),
             "{:?}",
             err
         );

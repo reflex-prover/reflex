@@ -15,6 +15,7 @@
 //! - `raft_proto`: re-exports `eraftpb` and its helpers.
 
 use vstd::prelude::*;
+use vstd::std_specs::cmp::PartialEqSpec; // `eq_spec` in the borrowed-key specifications (Verus 0.2026.12)
 
 // ---------------------------------------------------------------------
 // Verified-region shims (A2). raft-rs calls a few std items that vstd does
@@ -61,9 +62,10 @@ pub assume_specification<T, A: core::alloc::Allocator>[Vec::<T, A>::shrink_to](v
 pub assume_specification<T, A: core::alloc::Allocator>[Vec::<T, A>::capacity](v: &Vec<T, A>) -> (r: usize)
     ensures v.len() <= r;
 
-/// `HashMap::get_mut`, which vstd does not specify. Modelled the way vstd
-/// models `Vec`'s `index_mut`: the returned reference starts at the stored
-/// value and the map ends up holding whatever the caller left in it.
+/// `HashMap::get_mut`, which vstd does not specify. Modelled on vstd's `get` (0.2026.12: a borrowed key finds the
+/// stored key it is `eq_spec` to, under the map's well-formedness) and on vstd's `Vec::index_mut`: the returned
+/// reference starts at the stored value and the map ends up holding whatever the caller left in it. Changing a value
+/// moves no key, so well-formedness is kept.
 #[verifier::deprecated_postcondition_mut_ref_style(false)]
 pub assume_specification<
     'a,
@@ -75,14 +77,73 @@ pub assume_specification<
 >[ std::collections::HashMap::<Key, Value, S, A>::get_mut::<Q> ](
     m: &'a mut std::collections::HashMap<Key, Value, S, A>, k: &Q,
 ) -> (result: Option<&'a mut Value>)
+    requires
+        vstd::std_specs::hash::borrowed_key_hashing_matches::<Key, Q>(),
     ensures
-        vstd::std_specs::hash::obeys_key_model::<Key>() && vstd::std_specs::hash::builds_valid_hashers::<S>() ==> match result {
-            Some(v) => vstd::std_specs::hash::maps_borrowed_key_to_value(old(m)@, k, *v)
-                && vstd::std_specs::hash::contains_borrowed_key(old(m)@, k)
-                && final(m)@ == old(m)@.insert(key_of::<Key, Q>(k), *final(v)),
-            None => !vstd::std_specs::hash::contains_borrowed_key(old(m)@, k) && final(m)@ == old(m)@,
+        vstd::std_specs::hash::hash_map_wf(old(m)) ==> vstd::std_specs::hash::hash_map_wf(final(m)),
+        ({
+            &&& vstd::std_specs::hash::obeys_key_model::<Key>()
+            &&& vstd::std_specs::hash::obeys_key_model::<Q>()
+            &&& vstd::std_specs::hash::builds_valid_hashers::<S>()
+            &&& <Key as vstd::std_specs::borrow::BorrowSpec<Q>>::obeys_borrow_spec()
+            &&& vstd::std_specs::hash::hash_map_inv(old(m))
+        }) ==> match result {
+            Some(v) => get_mut_found::<Key, Value, Q>(old(m)@, k, *v, *final(v), final(m)@),
+            None => get_mut_absent::<Key, Value, Q>(old(m)@, k) && final(m)@ == old(m)@,
         },
 ;
+
+/// `get_mut` found `k`: some stored key `k` is `eq_spec` to held `v0`, and the map now holds `v1` there.
+pub open spec fn get_mut_found<Key: core::borrow::Borrow<Q>, Value, Q: PartialEq + ?Sized>(
+    old_m: Map<Key, Value>, k: &Q, v0: Value, v1: Value, new_m: Map<Key, Value>,
+) -> bool {
+    exists|key: Key| {
+        &&& #[trigger] old_m.contains_key(key)
+        &&& k.eq_spec(<Key as vstd::std_specs::borrow::BorrowSpec<Q>>::borrow_spec(&key))
+        &&& old_m[key] == v0
+        &&& new_m == old_m.insert(key, v1)
+    }
+}
+
+/// `get_mut` did not find `k`: no stored key is `eq_spec` to it.
+pub open spec fn get_mut_absent<Key: core::borrow::Borrow<Q>, Value, Q: PartialEq + ?Sized>(
+    old_m: Map<Key, Value>, k: &Q,
+) -> bool {
+    forall|key: Key| #[trigger] old_m.contains_key(key)
+        ==> !k.eq_spec(<Key as vstd::std_specs::borrow::BorrowSpec<Q>>::borrow_spec(&key))
+}
+
+/// For a key type whose `==` is identity (vstd's `obeys_concrete_eq`), `get_mut` found the key itself.
+pub broadcast proof fn lemma_get_mut_found_key<Key: PartialEq, Value>(
+    old_m: Map<Key, Value>, k: &Key, v0: Value, v1: Value, new_m: Map<Key, Value>,
+)
+    requires
+        vstd::laws_eq::obeys_concrete_eq::<Key>(),
+        #[trigger] get_mut_found::<Key, Value, Key>(old_m, k, v0, v1, new_m),
+    ensures
+        old_m.contains_key(*k) && old_m[*k] == v0 && new_m == old_m.insert(*k, v1),
+{
+    reveal(vstd::laws_eq::obeys_concrete_eq);
+}
+
+/// For a key type whose `==` is identity, `get_mut` found nothing: the key is not stored.
+pub broadcast proof fn lemma_get_mut_absent_key<Key: PartialEq, Value>(old_m: Map<Key, Value>, k: &Key)
+    requires
+        vstd::laws_eq::obeys_concrete_eq::<Key>(),
+        #[trigger] get_mut_absent::<Key, Value, Key>(old_m, k),
+    ensures
+        !old_m.contains_key(*k),
+{
+    reveal(vstd::laws_eq::obeys_concrete_eq);
+    if old_m.contains_key(*k) {
+        assert(!k.eq_spec(k));
+    }
+}
+
+pub broadcast group group_get_mut {
+    lemma_get_mut_found_key,
+    lemma_get_mut_absent_key,
+}
 
 /// The key a borrowed `&Q` denotes; pinned to identity when `Key == Q`
 /// (the only case the port uses: `u64` keys).

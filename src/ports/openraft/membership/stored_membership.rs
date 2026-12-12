@@ -177,6 +177,7 @@ where
 
     open spec fn ids_spec(&self) -> Set<NID> { self.membership.ids_spec() }   // [contract audit, B row 51]
 
+    #[verifier::prophetic]
     open spec fn ids_cond() -> bool { <Membership<NID, N> as QuorumSet>::ids_cond() }   // [contract audit, B row 51]
 
     fn ids(&self) -> BTreeSet<NID> {

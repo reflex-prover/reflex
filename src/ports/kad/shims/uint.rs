@@ -9,6 +9,7 @@ verus! {
 /// [K2] Opaque to the verifier (a field of `kbucket::Distance`).
 #[verifier::external_body]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct U256Impl(pub [u64; 4]);
 } // verus!
 impl Default for U256Impl { fn default() -> U256Impl { U256Impl([0; 4]) } }

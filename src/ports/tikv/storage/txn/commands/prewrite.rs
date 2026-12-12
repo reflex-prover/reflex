@@ -2270,17 +2270,17 @@ impl<K: PrewriteKind> Prewriter<K> {
                         }
                     }
                 }
-                Err(MvccError(box MvccErrorInner::WriteConflict {
+                Err(MvccError(deref!(MvccErrorInner::WriteConflict {
                     start_ts,
                     conflict_commit_ts,
                     ..
-                })) if conflict_commit_ts > start_ts => {
+                }))) if conflict_commit_ts > start_ts => {
                     return check_committed_record_on_err(prewrite_result, txn, reader, &key);
                 }
-                Err(MvccError(box MvccErrorInner::PessimisticLockNotFound { .. })) => {
+                Err(MvccError(deref!(MvccErrorInner::PessimisticLockNotFound { .. }))) => {
                     return check_committed_record_on_err(prewrite_result, txn, reader, &key);
                 }
-                Err(MvccError(box MvccErrorInner::CommitTsTooLarge { .. })) => {
+                Err(MvccError(deref!(MvccErrorInner::CommitTsTooLarge { .. }))) => {
                     // The prewrite might be a retry and the record may have been committed.
                     // So, we need to prevent the fallback to avoid duplicate commits.
                     if let Ok(res) =
@@ -2341,13 +2341,13 @@ impl<K: PrewriteKind> Prewriter<K> {
                         }
                     }
                 }
-                Err(MvccError(box MvccErrorInner::KeyIsLocked { .. })) => {
+                Err(MvccError(deref!(MvccErrorInner::KeyIsLocked { .. }))) => {
                     match check_committed_record_on_err(prewrite_result, txn, reader, &key) {
                         Ok(res) => return Ok(res),
                         Err(e) => locks.push(Err(e.into())),
                     }
                 }
-                Err(e @ MvccError(box MvccErrorInner::AssertionFailed { .. })) => {
+                Err(e @ MvccError(deref!(MvccErrorInner::AssertionFailed { .. }))) => {
                     if assertion_failure.is_none() {
                         assertion_failure = Some(e);
                     }
@@ -3190,7 +3190,7 @@ mod tests {
         .unwrap();
         assert_eq!(3, statistic.write.seek);
         match e {
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::KeyIsLocked(_)))) => (),
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::KeyIsLocked(_)))))) => (),
             _ => panic!("error type not match"),
         }
         commit(
@@ -3213,9 +3213,9 @@ mod tests {
         .err()
         .unwrap();
         match e {
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::WriteConflict {
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::WriteConflict {
                 ..
-            }))) => (),
+            }))))) => (),
             _ => panic!("error type not match"),
         }
         let e = prewrite(
@@ -3229,7 +3229,7 @@ mod tests {
         .err()
         .unwrap();
         match e {
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::AlreadyExist { .. }))) => (),
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::AlreadyExist { .. }))))) => (),
             _ => panic!("error type not match"),
         }
 
@@ -3801,7 +3801,7 @@ mod tests {
         macro_rules! assert_max_ts_err {
             ($e:expr) => {
                 match $e {
-                    Err(Error(box ErrorInner::MaxTimestampNotSynced { .. })) => {}
+                    Err(Error(deref!(ErrorInner::MaxTimestampNotSynced { .. }))) => {}
                     _ => panic!("Should have returned an error"),
                 }
             };
@@ -4001,7 +4001,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             res,
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::AlreadyExist { .. })))
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::AlreadyExist { .. })))))
         ));
 
         assert_eq!(cm.max_ts().into_inner(), 15);
@@ -4024,7 +4024,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             res,
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::WriteConflict { .. })))
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::WriteConflict { .. })))))
         ));
     }
 
@@ -4434,9 +4434,9 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             err,
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::PessimisticLockNotFound {
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::PessimisticLockNotFound {
                 ..
-            })))
+            })))))
         ));
         must_unlocked(&mut engine, b"k2");
         // However conflict still won't be checked if there's a non-retry request
@@ -4545,7 +4545,7 @@ mod tests {
             t2_start_ts,
             t2_start_ts,
         );
-        assert!(matches!(err, MvccError(box MvccErrorInner::KeyIsLocked(_))));
+        assert!(matches!(err, MvccError(deref!(MvccErrorInner::KeyIsLocked(_)))));
         must_check_txn_status(
             &mut engine,
             b"row",
@@ -4619,9 +4619,9 @@ mod tests {
         let err = prewrite_command(&mut engine, cm.clone(), &mut stat, cmd).unwrap_err();
         assert!(matches!(
             err,
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::PessimisticLockNotFound {
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::PessimisticLockNotFound {
                 ..
-            })))
+            })))))
         ));
         // Passing keys in different order gets the same result:
         let cmd = PrewritePessimistic::with_defaults(
@@ -4642,9 +4642,9 @@ mod tests {
         let err = prewrite_command(&mut engine, cm, &mut stat, cmd).unwrap_err();
         assert!(matches!(
             err,
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::PessimisticLockNotFound {
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::PessimisticLockNotFound {
                 ..
-            })))
+            })))))
         ));
 
         // If the two keys are sent in different requests, it would be the client's duty
@@ -4665,7 +4665,7 @@ mod tests {
         );
         assert!(matches!(
             err,
-            MvccError(box MvccErrorInner::PessimisticLockNotFound { .. })
+            MvccError(deref!(MvccErrorInner::PessimisticLockNotFound { .. }))
         ));
         let err = must_prewrite_put_err_impl(
             &mut engine,
@@ -4683,7 +4683,7 @@ mod tests {
         );
         assert!(matches!(
             err,
-            MvccError(box MvccErrorInner::PessimisticLockNotFound { .. })
+            MvccError(deref!(MvccErrorInner::PessimisticLockNotFound { .. }))
         ));
     }
 
@@ -5002,9 +5002,9 @@ mod tests {
         };
 
         let must_be_pessimistic_lock_not_found = |e| match e {
-            Error(box ErrorInner::Mvcc(MvccError(
-                box MvccErrorInner::PessimisticLockNotFound { .. },
-            ))) => (),
+            Error(deref!(ErrorInner::Mvcc(MvccError(
+                deref!(MvccErrorInner::PessimisticLockNotFound { .. }),
+            )))) => (),
             e => panic!(
                 "error type not match: expected PessimisticLockNotFound, got {:?}",
                 e
@@ -5127,9 +5127,9 @@ mod tests {
         let err = prewrite_command(&mut engine, cm.clone(), &mut statistics, cmd).unwrap_err();
         assert!(matches!(
             err,
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::PessimisticLockNotFound {
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::PessimisticLockNotFound {
                 ..
-            })))
+            })))))
         ));
 
         // Create a shared lock belonging to another transaction
@@ -5150,9 +5150,9 @@ mod tests {
         let err = prewrite_command(&mut engine, cm, &mut statistics, cmd).unwrap_err();
         assert!(matches!(
             err,
-            Error(box ErrorInner::Mvcc(MvccError(box MvccErrorInner::PessimisticLockNotFound {
+            Error(deref!(ErrorInner::Mvcc(MvccError(deref!(MvccErrorInner::PessimisticLockNotFound {
                 ..
-            })))
+            })))))
         ));
         must_load_shared_lock(&mut engine, key);
     }

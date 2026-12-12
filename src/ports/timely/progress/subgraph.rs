@@ -2504,7 +2504,7 @@ impl<'a, TInner: Timestamp + Refines<TOuter>, TOuter: Timestamp> vstd::std_specs
     #[verifier::prophetic]
     open spec fn remaining(&self) -> Seq<Self::Item> { vstd::std_specs::iter::IteratorSpec::remaining(&self.inner).map_values(outer_entry::<TInner, TOuter>()) }
     #[verifier::prophetic]
-    open spec fn will_return_none(&self) -> bool { vstd::std_specs::iter::IteratorSpec::will_return_none(&self.inner) }
+    open spec fn produces(&self) -> Seq<bool> { vstd::std_specs::iter::IteratorSpec::produces(&self.inner) }
     open spec fn decrease(&self) -> Option<nat> { vstd::std_specs::iter::IteratorSpec::decrease(&self.inner) }
     open spec fn peek(&self, index: int) -> Option<Self::Item> { None }
 }

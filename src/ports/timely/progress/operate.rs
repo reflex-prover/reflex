@@ -499,7 +499,7 @@ pub struct PortIter<'a, TS> {
 impl<'a, TS> vstd::std_specs::iter::IteratorSpecImpl for PortIter<'a, TS> {
     open spec fn obeys_prophetic_iter_laws(&self) -> bool { false }
     uninterp spec fn remaining(&self) -> Seq<Self::Item>;
-    uninterp spec fn will_return_none(&self) -> bool;
+    uninterp spec fn produces(&self) -> Seq<bool>;
     open spec fn decrease(&self) -> Option<nat> { None }
     open spec fn peek(&self, index: int) -> Option<Self::Item> { None }
 }

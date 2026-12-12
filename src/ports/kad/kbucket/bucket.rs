@@ -313,6 +313,7 @@ pub(crate) open spec fn pending_applied<TKey, TVal>(ob: crate::protocol::Kademli
 }
 
 /// [port, K3] A key type whose `clone` keeps the key's bytes (`Key<T>` is one: `lemma_key_clone_keeps_rank`).
+#[verifier::prophetic] // Verus 0.2026.12: `call_ensures` is prophetic
 pub open spec fn clone_keeps_rank<TKey: Clone>() -> bool {
     forall|k: TKey, c: TKey| #[trigger] call_ensures(TKey::clone, (&k,), c) ==> key_rank(c) == key_rank(k)
 }

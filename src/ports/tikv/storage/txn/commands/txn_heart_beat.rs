@@ -345,9 +345,9 @@ pub mod tests {
 
     fn must_primary_mismatch(err: txn::Error, key: &[u8]) {
         match err {
-            txn::Error(box txn::ErrorInner::Mvcc(mvcc::Error(
-                box mvcc::ErrorInner::PrimaryMismatch(lock_info),
-            ))) => {
+            txn::Error(deref!(txn::ErrorInner::Mvcc(mvcc::Error(
+                deref!(mvcc::ErrorInner::PrimaryMismatch(lock_info)),
+            )))) => {
                 assert_eq!(lock_info.key, key);
                 assert_eq!(lock_info.lock_type, Op::SharedLock);
             }

@@ -364,23 +364,23 @@ impl From<crate::ports::tikv::shims::pd_client::Error> for ErrorInner {
 impl From<crate::ports::tikv::txn_types::Error> for ErrorInner {
     fn from(err: crate::ports::tikv::txn_types::Error) -> Self {
         match err {
-            crate::ports::tikv::txn_types::Error(box crate::ports::tikv::txn_types::ErrorInner::Io(e)) => ErrorInner::Io(e),
-            crate::ports::tikv::txn_types::Error(box crate::ports::tikv::txn_types::ErrorInner::Codec(e)) => ErrorInner::Codec(e),
-            crate::ports::tikv::txn_types::Error(box crate::ports::tikv::txn_types::ErrorInner::BadFormatLock)
-            | crate::ports::tikv::txn_types::Error(box crate::ports::tikv::txn_types::ErrorInner::BadFormatWrite) => {
+            crate::ports::tikv::txn_types::Error(deref!(crate::ports::tikv::txn_types::ErrorInner::Io(e))) => ErrorInner::Io(e),
+            crate::ports::tikv::txn_types::Error(deref!(crate::ports::tikv::txn_types::ErrorInner::Codec(e))) => ErrorInner::Codec(e),
+            crate::ports::tikv::txn_types::Error(deref!(crate::ports::tikv::txn_types::ErrorInner::BadFormatLock))
+            | crate::ports::tikv::txn_types::Error(deref!(crate::ports::tikv::txn_types::ErrorInner::BadFormatWrite)) => {
                 ErrorInner::BadFormat(err)
             }
-            crate::ports::tikv::txn_types::Error(box crate::ports::tikv::txn_types::ErrorInner::KeyIsLocked(lock_info)) => {
+            crate::ports::tikv::txn_types::Error(deref!(crate::ports::tikv::txn_types::ErrorInner::KeyIsLocked(lock_info))) => {
                 ErrorInner::KeyIsLocked(lock_info)
             }
-            crate::ports::tikv::txn_types::Error(box crate::ports::tikv::txn_types::ErrorInner::WriteConflict {
+            crate::ports::tikv::txn_types::Error(deref!(crate::ports::tikv::txn_types::ErrorInner::WriteConflict {
                 start_ts,
                 conflict_start_ts,
                 conflict_commit_ts,
                 key,
                 primary,
                 reason,
-            }) => ErrorInner::WriteConflict {
+            })) => ErrorInner::WriteConflict {
                 start_ts,
                 conflict_start_ts,
                 conflict_commit_ts,
@@ -388,7 +388,7 @@ impl From<crate::ports::tikv::txn_types::Error> for ErrorInner {
                 primary,
                 reason,
             },
-            crate::ports::tikv::txn_types::Error(e @ box crate::ports::tikv::txn_types::ErrorInner::InvalidOperation(_)) => {
+            crate::ports::tikv::txn_types::Error(e @ deref!(crate::ports::tikv::txn_types::ErrorInner::InvalidOperation(_))) => {
                 // This error indicates misuse of SharedLocks API. It
                 // should be handled internally.
                 ErrorInner::Other(crate::ports::tikv::surface::host_types::DynError(e)) // [port, T-slice, T9-syntax] the newtype

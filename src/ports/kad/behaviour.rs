@@ -154,7 +154,7 @@ broadcast use { // [port, K3]
     crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, // [A21] a handle is its start state, records and constants
     crate::protocol::Kademlia::ghost_log::lemma_local_seg_grows, crate::protocol::Kademlia::ghost_log::lemma_full_seg_grows, // [H] a segment extends the log
     crate::ports::kad::surface::views::axiom_ticks_nonneg, crate::ports::kad::shims::web_time::axiom_instant_add,
-    crate::ports::kad::surface::views::axiom_views_injective, vstd::std_specs::iter::axiom_from_iterator_ensures,
+    crate::ports::kad::surface::views::axiom_views_injective, crate::ports::kad::shims::std_specs::axiom_from_iterator_ensures,
     crate::ports::kad::surface::views::axiom_key_of_kb, crate::ports::kad::kbucket::axiom_into_kb_key,
     crate::ports::kad::kbucket::axiom_borrow_record_key, crate::ports::kad::record::axiom_into_key_refl,
     // [outputs] a queued message's record, and the queue's, stay as the log grows
@@ -4729,7 +4729,7 @@ where
         ensures // [port, K3] the walk applies pending candidates; the peers are the reply of `reply.rs` over the table
                 // it leaves, cut at `K_VALUE`
             old(self).walked(&*final(self)),
-            r.obeys_prophetic_iter_laws(), r.will_return_none(),
+            r.obeys_prophetic_iter_laws(), r.produces().all(|p: bool| p),
             r.remaining().map_values(|p: KadPeer| peer_rank(p.node_id))
                 == final(self).closest_of(key.spec_bytes(), peer_rank(*source), 20),
     {
@@ -4817,7 +4817,7 @@ where
         let ghost rem = peers.remaining();
         proof {
             lemma_query_cfg(self.queries, gl::replay(peer_rank(self.local_peer_id), self.glog@@).queries /* [ghost-mirrors] gqueries_of(), field-wise: `peers` borrows the table */, self.gcfg@);
-            assert(vstd::std_specs::iter::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
+            assert(crate::ports::kad::shims::std_specs::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
             assert(forall|i: int| 0 <= i < rem.len() ==> kbucket::honest_key(#[trigger] rem[i]));
         }
         let id = self.queries.add_iter_closest(target.clone(), peers, info);
@@ -4962,7 +4962,7 @@ where
         };
         proof {
             lemma_query_cfg(self.queries, gl::replay(peer_rank(self.local_peer_id), self.glog@@).queries /* [ghost-mirrors] gqueries_of(), field-wise: `peers` borrows the table */, self.gcfg@);
-            assert(vstd::std_specs::iter::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
+            assert(crate::ports::kad::shims::std_specs::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
             assert(forall|i: int| 0 <= i < rem.len() ==> kbucket::honest_key(#[trigger] rem[i]));
         }
         // [port, K3, I] the result is bound so that the iterator's segments can be logged before returning
@@ -5373,7 +5373,7 @@ where
         };
         proof {
             lemma_query_cfg(self.queries, gl::replay(peer_rank(self.local_peer_id), self.glog@@).queries /* [ghost-mirrors] gqueries_of(), field-wise: `peers` borrows the table */, self.gcfg@);
-            assert(vstd::std_specs::iter::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
+            assert(crate::ports::kad::shims::std_specs::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
             assert(forall|i: int| 0 <= i < rem.len() ==> kbucket::honest_key(#[trigger] rem[i]));
         }
         let id = self.queries.add_iter_closest(target.clone(), peers, info);
@@ -5525,7 +5525,7 @@ where
         let ghost rem = peers.remaining();
         proof {
             lemma_query_cfg(self.queries, gl::replay(peer_rank(self.local_peer_id), self.glog@@).queries /* [ghost-mirrors] gqueries_of(), field-wise: `peers` borrows the table */, self.gcfg@);
-            assert(vstd::std_specs::iter::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
+            assert(crate::ports::kad::shims::std_specs::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
             assert(forall|i: int| 0 <= i < rem.len() ==> kbucket::honest_key(#[trigger] rem[i]));
         }
         let id = self.queries.add_iter_closest(target.clone(), peers, info);
@@ -6403,7 +6403,7 @@ where
         let ghost rem = peers.remaining();
         proof {
             lemma_query_cfg(self.queries, gl::replay(peer_rank(self.local_peer_id), self.glog@@).queries /* [ghost-mirrors] gqueries_of(), field-wise: `peers` borrows the table */, self.gcfg@);
-            assert(vstd::std_specs::iter::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
+            assert(crate::ports::kad::shims::std_specs::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
         }
         self.queries.continue_iter_closest(query_id, target, peers, info, phase); // [fix, KAD-02] the next phase
         // [port, K7-2] the new paths are fresh. [StateMatch, coupling.md §20.5] Right after the call that ensures it:
@@ -7184,7 +7184,7 @@ where
         let ghost rem = peers.remaining();
         proof {
             lemma_query_cfg(self.queries, gl::replay(peer_rank(self.local_peer_id), self.glog@@).queries /* [ghost-mirrors] gqueries_of(), field-wise: `peers` borrows the table */, self.gcfg@);
-            assert(vstd::std_specs::iter::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
+            assert(crate::ports::kad::shims::std_specs::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
             assert(forall|i: int| 0 <= i < rem.len() ==> kbucket::honest_key(#[trigger] rem[i]));
         }
         // [port, K3-7, I] the result is bound so that the iterator's segments can be logged
@@ -7233,7 +7233,7 @@ where
         };
         proof {
             lemma_query_cfg(self.queries, gl::replay(peer_rank(self.local_peer_id), self.glog@@).queries /* [ghost-mirrors] gqueries_of(), field-wise: `peers` borrows the table */, self.gcfg@);
-            assert(vstd::std_specs::iter::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
+            assert(crate::ports::kad::shims::std_specs::into_iter_remaining::<kbucket::Key<PeerId>, _>(peers) == rem);
             assert(forall|i: int| 0 <= i < rem.len() ==> kbucket::honest_key(#[trigger] rem[i]));
         }
         // [port, K3-7, I] the result is bound so that the iterator's segments can be logged

@@ -273,15 +273,25 @@ pub fn nonzero_min(a: core::num::NonZeroUsize, b: core::num::NonZeroUsize) -> (r
     core::num::NonZeroUsize::min(a, b)
 }
 
+/// [K3] The items `into_iter()` of an `IntoIterator` value yields. vstd stated this function, with the axiom below, up
+/// to 0.2026.12, when its new iterator specifications removed both; the port keeps them as its own (category 1a:
+/// `IntoIterator` on an iterator is the identity, as vstd's `into_iter` specification states).
+pub uninterp spec fn into_iter_remaining<A, T>(iter: T) -> Seq<A>;
+
+/// [K3] Trusted (vstd's former `axiom_from_iterator_ensures`): an iterator's `into_iter()` yields what it has left.
+pub broadcast proof fn axiom_from_iterator_ensures<A, I: Iterator<Item = A>>(iter: I)
+    ensures #[trigger] into_iter_remaining::<A, I>(iter) == vstd::std_specs::iter::IteratorSpec::remaining(&iter),
+{ admit(); }
+
 /// [K3] Trusted (`ExactSizeIterator`'s contract): `len()` is the number of items the iterator yields.
 pub proof fn axiom_exact_len<I: ExactSizeIterator>(i: I)
-    ensures exact_len(&i) == vstd::std_specs::iter::into_iter_remaining::<<I as Iterator>::Item, I>(i).len(),
+    ensures exact_len(&i) == crate::ports::kad::shims::std_specs::into_iter_remaining::<<I as Iterator>::Item, I>(i).len(),
 { admit(); }
 
 /// [K3] Trusted (std's `IntoIterator for Vec`, as vstd's `into_iter` specification states): a vector yields its
 /// elements in order.
 pub proof fn axiom_vec_into_iter<T>(v: Vec<T>)
-    ensures vstd::std_specs::iter::into_iter_remaining::<T, Vec<T>>(v) == v@,
+    ensures crate::ports::kad::shims::std_specs::into_iter_remaining::<T, Vec<T>>(v) == v@,
 { admit(); }
 
 /// [K3] `it.collect::<Vec<_>>()`: the items the iterator yields, in order (vstd's `collect` specification is a
@@ -411,12 +421,17 @@ pub assume_specification[ u64::checked_shr ](x: u64, rhs: u32) -> (r: Option<u64
 #[verifier::external_body]
 pub struct ExWaker(std::task::Waker);
 
-#[verifier::external_type_specification]
-#[verifier::external_body]
-pub struct ExContext<'a>(std::task::Context<'a>);
+// `std::task::Context` (opaque) and `std::task::Poll`: vstd specifies both types since 0.2026.12.
 
-#[verifier::external_type_specification]
-pub struct ExPoll<T>(std::task::Poll<T>);
+/// [K2] `AsRef`, declared to the verifier: the k-buckets bound their keys by `AsRef<KeyBytes>`. No contract (an
+/// implementation states its own). Verus 0.2026.12 rejects a bound on a trait it has not been told of (a warning
+/// before); the crate declares the trait once, here.
+#[verifier::external_trait_specification]
+pub trait ExAsRef<T: core::marker::PointeeSized>: core::marker::PointeeSized {
+    type ExternalTraitSpecificationFor: core::convert::AsRef<T>;
+
+    fn as_ref(&self) -> &T;
+}
 
 /// [A17] A counter's `+= 1` that aborts instead of wrapping. KG17 / KG19 / KG35 (a query's progress step, provider
 /// count and statistics, the query identifiers, the bootstrap counters) were universal axioms

@@ -37,6 +37,13 @@ verus! {
 #[verifier::external_body]
 pub struct ExDynError(DynError);
 
+/// `std::error::Error`, declared to the verifier (the bound of `DynError::new`). No contract. Verus 0.2026.12 rejects
+/// a bound on a trait it has not been told of (a warning before).
+#[verifier::external_trait_specification]
+pub trait ExError: core::fmt::Debug + core::fmt::Display {
+    type ExternalTraitSpecificationFor: core::error::Error;
+}
+
 pub assume_specification<E: std::error::Error + Send + Sync + 'static>[ DynError::new::<E> ](err: E) -> DynError;
 
 /// `String` obeys vstd's hash-table key model: hashing is deterministic and `==` and `clone` are by content. The

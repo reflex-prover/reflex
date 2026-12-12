@@ -711,7 +711,7 @@ pub(crate) mod tests {
         // "k1" already exist, returns AlreadyExist error.
         assert!(matches!(
             try_prewrite_insert(&mut engine, k1, v2, k1, 3),
-            Err(Error(box ErrorInner::AlreadyExist { .. }))
+            Err(Error(deref!(ErrorInner::AlreadyExist { .. })))
         ));
 
         // Delete "k1"
@@ -720,7 +720,7 @@ pub(crate) mod tests {
         // There is a lock, returns KeyIsLocked error.
         assert!(matches!(
             try_prewrite_insert(&mut engine, k1, v2, k1, 6),
-            Err(Error(box ErrorInner::KeyIsLocked(_)))
+            Err(Error(deref!(ErrorInner::KeyIsLocked(_))))
         ));
 
         must_commit(&mut engine, k1, 4, 5);
@@ -735,7 +735,7 @@ pub(crate) mod tests {
 
         assert!(matches!(
             try_prewrite_insert(&mut engine, k1, v3, k1, 9),
-            Err(Error(box ErrorInner::AlreadyExist { .. }))
+            Err(Error(deref!(ErrorInner::AlreadyExist { .. })))
         ));
 
         // Delete "k1" again
@@ -1354,7 +1354,7 @@ pub(crate) mod tests {
         let v = b"v";
 
         let assert_lock_info_eq = |e, expected_lock_info: &LockInfo| match e {
-            Error(box ErrorInner::KeyIsLocked(info)) => assert_eq!(info, *expected_lock_info),
+            Error(deref!(ErrorInner::KeyIsLocked(info))) => assert_eq!(info, *expected_lock_info),
             _ => panic!("unexpected error"),
         };
 
@@ -1497,7 +1497,7 @@ pub(crate) mod tests {
             15,
             SkipPessimisticCheck,
         ) {
-            Error(box ErrorInner::KeyIsLocked(info)) => assert_eq!(info.get_lock_ttl(), 0),
+            Error(deref!(ErrorInner::KeyIsLocked(info))) => assert_eq!(info.get_lock_ttl(), 0),
             e => panic!("unexpected error: {}", e),
         };
     }

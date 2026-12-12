@@ -111,7 +111,8 @@ where
             && self.progress.inv()   // [O4-3] the replication progress's quorum invariant (O4-Q)
             && self.clock_progress.inv()   // [O4-7] the read clock's quorum invariant (O4-Q)
             && self.ends_ok()   // [contract audit, B row 14]
-            && (QS::ids_cond() ==> self.clock_progress.voters_ok())   // [contract audit, B row 51] the read clock's voters are its quorum set's
+            && self.clock_progress.voters_ok()   // [contract audit, B row 51] the read clock's voters are its quorum set's (stated outright since Verus
+                                                 // 0.2026.12: `ids_cond` is prophetic there, so `new` requires it instead of `wf` guarding on it)
     }
 
     /// [contract audit, B row 14] Every progress entry's search window ends at most one past this leader's last log
@@ -130,7 +131,8 @@ where
         last_leader_log_ids: Option<LeaderLogIds<CommittedLeaderIdOf>>,
         id_gen: SharedIdGenerator,
     ) -> (r: Self)
-        requires match last_leader_log_ids { None => true, Some(l) => <CommittedLeaderIdOf as vstd::std_specs::cmp::PartialOrdSpec>::partial_cmp_spec(&crate::ports::openraft::vote::RaftLeaderId::to_committed_spec(&vote.leader_id), &l.committed_leader_id) matches Some(core::cmp::Ordering::Greater | core::cmp::Ordering::Equal) },
+        requires QS::ids_cond(),   // [contract audit, B row 51] the ids' order and copy (what `voters_ok` in `wf` rests on)
+            match last_leader_log_ids { None => true, Some(l) => <CommittedLeaderIdOf as vstd::std_specs::cmp::PartialOrdSpec>::partial_cmp_spec(&crate::ports::openraft::vote::RaftLeaderId::to_committed_spec(&vote.leader_id), &l.committed_leader_id) matches Some(core::cmp::Ordering::Greater | core::cmp::Ordering::Equal) },
         ensures crate::ports::openraft::shims::verus_glue::clone_is_identity::<QS>() ==> r.progress.quorum_set == quorum_set,   // [O4-3]
             crate::ports::openraft::shims::verus_glue::clone_is_identity::<QS>() ==> r.clock_progress.quorum_set == r.progress.quorum_set,   // [O4-7] the read clock counts the same voters
             forall|j: int| 0 <= j < r.progress.entries@.len() ==> (#[trigger] r.progress.entries@[j]).matching is None,   // [O4-3] a new leader's voters match nothing ([O8-3d] its learners too)

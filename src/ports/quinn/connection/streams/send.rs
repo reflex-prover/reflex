@@ -441,6 +441,7 @@ pub assume_specification[ <Written as Default>::default ]() -> (r: Written)
 
 /// Indicates how many bytes and chunks had been transferred in a write operation
 #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+#[verifier::external_derive(Default)] // [port, Q2] the derive stays outside verification; its contract is the specification above
 pub struct Written {
     /// The amount of bytes which had been written
     pub bytes: usize,

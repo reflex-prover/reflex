@@ -271,73 +271,73 @@ pub fn get_tag_from_header(header: &errorpb::Error) -> &'static str {
 pub fn extract_region_error_from_error(e: &Error) -> Option<errorpb::Error> {
     match e {
         // TODO: use `Error::cause` instead.
-        Error(box ErrorInner::Kv(KvError(box KvErrorInner::Request(ref e))))
-        | Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Engine(KvError(
-            box KvErrorInner::Request(ref e),
-        )))))
-        | Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::Kv(KvError(box KvErrorInner::Request(ref e))),
-        ))))) => Some(e.to_owned()),
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::MaxTimestampNotSynced {
+        Error(deref!(ErrorInner::Kv(KvError(deref!(KvErrorInner::Request(ref e))))))
+        | Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Engine(KvError(
+            deref!(KvErrorInner::Request(ref e)),
+        )))))))
+        | Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::Kv(KvError(deref!(KvErrorInner::Request(ref e))))),
+        ))))))) => Some(e.to_owned()),
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::MaxTimestampNotSynced {
             ..
-        }))) => {
+        }))))) => {
             let mut err = errorpb::Error::default();
             err.set_max_timestamp_not_synced(Default::default());
             Some(err)
         }
-        Error(box ErrorInner::Txn(
-            e @ TxnError(box TxnErrorInner::RawKvMaxTimestampNotSynced { .. }),
-        )) => {
+        Error(deref!(ErrorInner::Txn(
+            e @ TxnError(deref!(TxnErrorInner::RawKvMaxTimestampNotSynced { .. })),
+        ))) => {
             let mut err = errorpb::Error::default();
             err.set_max_timestamp_not_synced(Default::default());
             err.set_message(format!("{}", e));
             Some(err)
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::FlashbackNotPrepared(
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::FlashbackNotPrepared(
             region_id,
-        )))) => {
+        )))))) => {
             let mut err = errorpb::Error::default();
             let mut flashback_not_prepared_err = errorpb::FlashbackNotPrepared::default();
             flashback_not_prepared_err.set_region_id(*region_id);
             err.set_flashback_not_prepared(flashback_not_prepared_err);
             Some(err)
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::InvalidMaxTsUpdate(
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::InvalidMaxTsUpdate(
             invalid_max_ts_update,
-        )))) => {
+        )))))) => {
             let mut err = errorpb::Error::default();
             err.set_message(invalid_max_ts_update.to_string());
             Some(err)
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::InvalidMaxTsUpdate(invalid_max_ts_update),
-        ))))) => {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::InvalidMaxTsUpdate(invalid_max_ts_update)),
+        ))))))) => {
             let mut err = errorpb::Error::default();
             err.set_message(invalid_max_ts_update.to_string());
             Some(err)
         }
-        Error(box ErrorInner::SchedTooBusy) => {
+        Error(deref!(ErrorInner::SchedTooBusy)) => {
             let mut err = errorpb::Error::default();
             let mut server_is_busy_err = errorpb::ServerIsBusy::default();
             server_is_busy_err.set_reason(SCHEDULER_IS_BUSY.to_owned());
             err.set_server_is_busy(server_is_busy_err);
             Some(err)
         }
-        Error(box ErrorInner::GcWorkerTooBusy) => {
+        Error(deref!(ErrorInner::GcWorkerTooBusy)) => {
             let mut err = errorpb::Error::default();
             let mut server_is_busy_err = errorpb::ServerIsBusy::default();
             server_is_busy_err.set_reason(GC_WORKER_IS_BUSY.to_owned());
             err.set_server_is_busy(server_is_busy_err);
             Some(err)
         }
-        Error(box ErrorInner::Closed) => {
+        Error(deref!(ErrorInner::Closed)) => {
             // TiKV is closing, return an RegionError to tell the client that this region is
             // unavailable temporarily, the client should retry the request in other TiKVs.
             let mut err = errorpb::Error::default();
             err.set_message("TiKV is Closing".to_string());
             Some(err)
         }
-        Error(box ErrorInner::DeadlineExceeded) => {
+        Error(deref!(ErrorInner::DeadlineExceeded)) => {
             let mut err = errorpb::Error::default();
             err.set_message(e.to_string());
             set_deadline_exceeded_busy_error(&mut err);
@@ -356,9 +356,9 @@ pub fn extract_region_error<T>(res: &Result<T>) -> Option<errorpb::Error> {
 
 pub fn extract_committed(err: &Error) -> Option<TimeStamp> {
     match *err {
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::Committed { commit_ts, .. },
-        ))))) => Some(commit_ts),
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::Committed { commit_ts, .. }),
+        ))))))) => Some(commit_ts),
         _ => None,
     }
 }
@@ -366,26 +366,26 @@ pub fn extract_committed(err: &Error) -> Option<TimeStamp> {
 pub fn extract_key_error(err: &Error) -> kvrpcpb::KeyError {
     let mut key_error = kvrpcpb::KeyError::default();
     match err {
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::KeyIsLocked(info),
-        )))))
-        | Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Engine(KvError(
-            box KvErrorInner::KeyIsLocked(info),
-        )))))
-        | Error(box ErrorInner::Kv(KvError(box KvErrorInner::KeyIsLocked(info)))) => {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::KeyIsLocked(info)),
+        )))))))
+        | Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Engine(KvError(
+            deref!(KvErrorInner::KeyIsLocked(info)),
+        )))))))
+        | Error(deref!(ErrorInner::Kv(KvError(deref!(KvErrorInner::KeyIsLocked(info)))))) => {
             key_error.set_locked(info.clone());
         }
         // failed in prewrite or pessimistic lock
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::WriteConflict {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::WriteConflict {
                 start_ts,
                 conflict_start_ts,
                 conflict_commit_ts,
                 key,
                 primary,
                 reason,
-            },
-        ))))) => {
+            }),
+        ))))))) => {
             let mut write_conflict = kvrpcpb::WriteConflict::default();
             write_conflict.set_start_ts(start_ts.into_inner());
             write_conflict.set_conflict_ts(conflict_start_ts.into_inner());
@@ -397,37 +397,37 @@ pub fn extract_key_error(err: &Error) -> kvrpcpb::KeyError {
             // for compatibility with older versions.
             key_error.set_retryable(format!("{:?}", err));
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::AlreadyExist { key, .. },
-        ))))) => {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::AlreadyExist { key, .. }),
+        ))))))) => {
             let mut exist = kvrpcpb::AlreadyExist::default();
             exist.set_key(key.clone());
             key_error.set_already_exist(exist);
         }
         // failed in commit
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::TxnLockNotFound { .. },
-        ))))) => {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::TxnLockNotFound { .. }),
+        ))))))) => {
             warn!("txn conflicts"; "err" => ?err);
             key_error.set_retryable(format!("{:?}", err));
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::TxnNotFound { start_ts, key },
-        ))))) => {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::TxnNotFound { start_ts, key }),
+        ))))))) => {
             let mut txn_not_found = kvrpcpb::TxnNotFound::default();
             txn_not_found.set_start_ts(start_ts.into_inner());
             txn_not_found.set_primary_key(key.to_owned());
             key_error.set_txn_not_found(txn_not_found);
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::Deadlock {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::Deadlock {
                 lock_ts,
                 lock_key,
                 deadlock_key_hash,
                 wait_chain,
                 ..
-            },
-        ))))) => {
+            }),
+        ))))))) => {
             warn!("txn deadlocks"; "err" => ?err);
             let mut deadlock = kvrpcpb::Deadlock::default();
             deadlock.set_lock_ts(lock_ts.into_inner());
@@ -436,14 +436,14 @@ pub fn extract_key_error(err: &Error) -> kvrpcpb::KeyError {
             deadlock.set_wait_chain(wait_chain.clone().into());
             key_error.set_deadlock(deadlock);
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::CommitTsExpired {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::CommitTsExpired {
                 start_ts,
                 commit_ts,
                 key,
                 min_commit_ts,
-            },
-        ))))) => {
+            }),
+        ))))))) => {
             let mut commit_ts_expired = kvrpcpb::CommitTsExpired::default();
             commit_ts_expired.set_start_ts(start_ts.into_inner());
             commit_ts_expired.set_attempted_commit_ts(commit_ts.into_inner());
@@ -451,22 +451,22 @@ pub fn extract_key_error(err: &Error) -> kvrpcpb::KeyError {
             commit_ts_expired.set_min_commit_ts(min_commit_ts.into_inner());
             key_error.set_commit_ts_expired(commit_ts_expired);
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::CommitTsTooLarge { min_commit_ts, .. },
-        ))))) => {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::CommitTsTooLarge { min_commit_ts, .. }),
+        ))))))) => {
             let mut commit_ts_too_large = kvrpcpb::CommitTsTooLarge::default();
             commit_ts_too_large.set_commit_ts(min_commit_ts.into_inner());
             key_error.set_commit_ts_too_large(commit_ts_too_large);
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::AssertionFailed {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::AssertionFailed {
                 start_ts,
                 key,
                 assertion,
                 existing_start_ts,
                 existing_commit_ts,
-            },
-        ))))) => {
+            }),
+        ))))))) => {
             let mut assertion_failed = kvrpcpb::AssertionFailed::default();
             assertion_failed.set_start_ts(start_ts.into_inner());
             assertion_failed.set_key(key.to_owned());
@@ -475,9 +475,9 @@ pub fn extract_key_error(err: &Error) -> kvrpcpb::KeyError {
             assertion_failed.set_existing_commit_ts(existing_commit_ts.into_inner());
             key_error.set_assertion_failed(assertion_failed);
         }
-        Error(box ErrorInner::Txn(TxnError(box TxnErrorInner::Mvcc(MvccError(
-            box MvccErrorInner::PrimaryMismatch(lock_info),
-        ))))) => {
+        Error(deref!(ErrorInner::Txn(TxnError(deref!(TxnErrorInner::Mvcc(MvccError(
+            deref!(MvccErrorInner::PrimaryMismatch(lock_info)),
+        ))))))) => {
             let mut primary_mismatch = kvrpcpb::PrimaryMismatch::default();
             primary_mismatch.set_lock_info(lock_info.clone());
             key_error.set_primary_mismatch(primary_mismatch);

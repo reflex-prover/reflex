@@ -396,7 +396,7 @@ impl SchedulerTaskCallback {
         let ghost x = crate::ports::tikv::surface::store::Out { handed: crate::ports::tikv::surface::store::Handed::Result { pr }, rep }; // [TIO-4c] what crosses
         // [TIO-6.2] the crossing first, then the hand-over ("record before hand-out"): the reply leaves after its
         // crossing's instant, which the run theorem's premise on requests reads
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         proof { super::sched_ghost::ghost_store_hand_over(inv, x, tk, cred); } // [TIO-4]
         self.execute(pr);
     }
@@ -4162,7 +4162,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         requires self.wf(),
         ensures tok_is(r.1@, self.k(), r.0, CmdState::Issued),
     {
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let tracked mut out: Map<u64, CmdTok> = Map::tracked_empty();
         let ghost mut newv: u64 = 0;
         let prev;
@@ -4209,7 +4209,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let (cell, handle) = self.sched_worker_pool.acquire_write();
         proof { lemma_pool_inv(self.sched_worker_pool.pred(), cell); }
         let PoolCell { pool: mut pool, half: Tracked(mut half), toks: Tracked(mut toks), fin, ftoks } = cell;
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let tracked mut tok = tok;
         let ghost p0 = pool.ready@;
         proof {
@@ -4298,14 +4298,14 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: mut slot, half: Tracked(mut half) } = cell;
-        let Tracked(cred1) = create_open_invariant_credit();
+        let tracked cred1 = create_open_invariant_credit();
         let tracked mut tok = issued;
         proof { ghost_issued_unslotted(self.inv.borrow(), &half, &tok, cid, cred1); }
         // [port, T2-3b, T3] `task_slot.entry(cid).or_insert_with(|| new_task_context(..))`: the cid is fresh (issued)
         if !slot.contains_key(&cid) {
             let ghost c1 = ctx_view(new_tctx);
             slot.insert(cid, new_tctx);
-            let Tracked(cred2) = create_open_invariant_credit();
+            let tracked cred2 = create_open_invariant_credit();
             proof {
                 ghost_ctx_insert(self.inv.borrow(), &mut half, &mut tok, arr, cid, c1, cred2);
                 assert(half@ =~= slot_view(slot@));
@@ -4358,7 +4358,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
             fail_point!("txn_scheduler_acquire_success");
             tctx.on_schedule();
             let task = tctx.task.take().unwrap();
-            let Tracked(cred3) = create_open_invariant_credit();
+            let tracked cred3 = create_open_invariant_credit();
             // the token is still held (acquiring: the last step owned its hash); the task taken, it says `Taken`
             proof { assert(cfin.holding() && cfin.state() is Acquiring); }
             let tracked mut taken_tok = tokmap.tracked_remove(cid);
@@ -4445,7 +4445,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: mut slot, half: Tracked(mut half) } = cell;
         let tracked mut tok = tok;
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost m0 = slot@;
         let ghost h0 = half@;
         proof {
@@ -4487,7 +4487,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: mut slot, half: Tracked(mut half) } = cell;
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost m0 = slot@;
         let ghost h0 = half@;
         proof {
@@ -4551,7 +4551,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: mut slot, half: Tracked(mut half) } = cell;
-        let Tracked(cred0) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
         proof { ghost_woken_facts(self.inv.borrow(), &half, &wtok, cid, cred0); }
         let ghost m0 = slot@;
         proof { lemma_slot_view(m0); }
@@ -4631,7 +4631,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         if acquired {
             tctx.on_schedule();
             let task = tctx.task.take().unwrap();
-            let Tracked(cred3) = create_open_invariant_credit();
+            let tracked cred3 = create_open_invariant_credit();
             proof { assert(cfin.holding() && cfin.state() is Acquiring); }
             let tracked mut ttok = tokmap.tracked_remove(cid);
             proof { ghost_ctx_take_task(self.inv.borrow(), &mut half, &mut ttok, cid, ctx_view(tctx), cred3); }
@@ -4687,7 +4687,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
     {
         let tracked mut c: RelClient<'_> = RelClient::new(self.inv.borrow(), rel, cid, lock);
         let wakeup_list = self.latches.release::<RelClient<'_>>(&lock, cid, keep_latches_for_next_cmd, toks, Tracked(&mut c));
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost steps = c.steps_;
         let ghost cfin = c;
         let tracked mut wakes = c.finish(cred);
@@ -4853,7 +4853,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let r = pool.next_ready();
         let mut out: Option<(Task, Tracked<CmdTok>)> = None;
         if let Some(task) = r {
-            let Tracked(cred) = create_open_invariant_credit();
+            let tracked cred = create_open_invariant_credit();
             let tracked mut tok = toks.tracked_remove(task.spec_cid());
             proof {
                 ghost_pool_pop(self.inv.borrow(), &mut half, &mut tok, cred);
@@ -5033,7 +5033,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
                 let (start_ts, commit_ts) = known_txn_status[k];
                 self.txn_status_cache
                     .insert_committed(start_ts, commit_ts, now);
-                let Tracked(cred_c) = create_open_invariant_credit();
+                let tracked cred_c = create_open_invariant_credit();
                 proof { super::sched_ghost::ghost_cache_cross(self.inv.borrow(), (start_ts, commit_ts), cred_c); } // [TCH-5] the status crosses to the cache
                 k += 1;
             }
@@ -5237,7 +5237,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: mut slot, half: Tracked(mut half) } = cell;
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost m0 = slot@;
         let ghost h0 = half@;
         proof {
@@ -5278,7 +5278,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: mut slot, half: Tracked(mut half) } = cell;
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost m0 = slot@;
         let ghost h0 = half@;
         proof { lemma_slot_view(m0); }
@@ -5366,14 +5366,14 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
             st_run_ok(st_half@),
     {
         proof { lemma_slots_num(); }
-        let Tracked(cred0) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
         proof { ghost_store_facts(self.inv.borrow(), st_half, cred0); }
         let idx = id_index(cid);
         let (cell, handle) = self.task_slots[idx].acquire_write();
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: mut slot, half: Tracked(mut half) } = cell;
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost m0 = slot@;
         let ghost h0 = half@;
         proof {
@@ -5390,7 +5390,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         }
         let ghost lock = tctx.lock;
         slot.insert(cid, tctx);
-        let Tracked(cred1) = create_open_invariant_credit();
+        let tracked cred1 = create_open_invariant_credit();
         proof {
             lemma_slot_view(slot@);
             assert(slot@ =~= m0.insert(cid, tctx));
@@ -5436,7 +5436,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: slot, half: Tracked(half) } = cell;
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         proof {
             lemma_slot_view(slot@);
             ghost_exec_facts(self.inv.borrow(), &half, tok, st_half, cid, cred);
@@ -5485,8 +5485,8 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: mut slot, half: Tracked(mut half) } = cell;
-        let Tracked(cred0) = create_open_invariant_credit();
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost m0 = slot@;
         let ghost h0 = half@;
         proof {
@@ -5550,8 +5550,8 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: mut slot, half: Tracked(mut half) } = cell;
-        let Tracked(cred0) = create_open_invariant_credit();
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost m0 = slot@;
         let ghost h0 = half@;
         proof {
@@ -5608,8 +5608,8 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let ghost spred = self.task_slots@[idx as int].pred();
         proof { lemma_task_slot_inv(spred, cell); }
         let TaskSlotCell { map: slot, half: Tracked(mut half) } = cell;
-        let Tracked(cred0) = create_open_invariant_credit();
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost m0 = slot@;
         let ghost h0 = half@;
         proof {
@@ -5725,7 +5725,7 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
             self.e.pred().inv(*cell), cell.e == old(cell).e, cell.st_half == old(cell).st_half,
             r@.id() == self.k().arr_id, r@.value() == cmd,
     {
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let tracked arr = ghost_store_arrive(self.sched.inv.borrow(), cell.st_half.borrow(), cmd, cred);
         Tracked(arr)
     }
@@ -5741,8 +5741,8 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
             cell.e.log() == old(cell).e.log(), cell.e.view() == old(cell).e.view(), cell.e.cfg() == old(cell).e.cfg(),
             cell.e.toks_id() == old(cell).e.toks_id(),
     {
-        let Tracked(cred0) = create_open_invariant_credit();
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost st0 = st_of(&cell.e);
         proof { ghost_store_facts(self.sched.inv.borrow(), cell.st_half.borrow(), cred0); }
         cell.e.begin(Ghost(t));
@@ -5763,8 +5763,8 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
             cell.e.log() == old(cell).e.log(), cell.e.view() == old(cell).e.view(), cell.e.cfg() == old(cell).e.cfg(),
             cell.e.toks_id() == old(cell).e.toks_id(),
     {
-        let Tracked(cred0) = create_open_invariant_credit();
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost st0 = st_of(&cell.e);
         proof { ghost_store_facts(self.sched.inv.borrow(), cell.st_half.borrow(), cred0); }
         cell.e.snapshot_ts(Ghost(ts));
@@ -5791,8 +5791,8 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
             cell.e.log() == old(cell).e.log(), cell.e.view() == old(cell).e.view(), cell.e.cfg() == old(cell).e.cfg(),
             cell.e.toks_id() == old(cell).e.toks_id(),
     {
-        let Tracked(cred0) = create_open_invariant_credit();
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost st0 = st_of(&cell.e);
         proof { ghost_store_facts(self.sched.inv.borrow(), cell.st_half.borrow(), cred0); }
         cell.e.issue_commit(Ghost(t), Ghost(ts));
@@ -5842,10 +5842,10 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
         let ghost t = c.lock_ts.0 as int;
         let ghost ts = c.commit_ts.0 as int;
         let ghost cmd = Command::Commit(c);
-        let Tracked(cred0) = create_open_invariant_credit();
-        let Tracked(cred1) = create_open_invariant_credit();
-        let Tracked(cred) = create_open_invariant_credit();
-        let Tracked(cred3) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
+        let tracked cred1 = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
+        let tracked cred3 = create_open_invariant_credit();
         let ghost st0 = st_of(&cell.e);
         proof { ghost_store_facts(self.sched.inv.borrow(), cell.st_half.borrow(), cred0); }
         let tracked srv_t = super::sched_ghost::ghost_store_cross(self.sched.inv.borrow(), cell.st_half.borrow(), cmd, cred1); // the request crossed
@@ -5901,8 +5901,8 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
             cell.e.log() == old(cell).e.log(), cell.e.view() == old(cell).e.view(), cell.e.env() == old(cell).e.env(), cell.e.cfg() == old(cell).e.cfg(),
             cell.e.toks_id() == old(cell).e.toks_id(),
     {
-        let Tracked(cred0) = create_open_invariant_credit();
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred0 = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         let ghost st0 = st_of(&cell.e);
         proof { ghost_store_facts(self.sched.inv.borrow(), cell.st_half.borrow(), cred0); }
         cell.e.other_step(Ghost(j), Ghost(label));
@@ -5946,9 +5946,9 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
                 && tk_out.tk->Some_0.id() == self.k().pend_id
                 && tk_out.tk->Some_0.value() == (crate::ports::tikv::surface::store::Reply::Read { key: *key, ts, view: old(cell).e.view(), at: cell.e.log().len() as int })),
     {
-        let Tracked(cred0) = create_open_invariant_credit();
-        let Tracked(cred) = create_open_invariant_credit();
-        let Tracked(cred2) = create_open_invariant_credit(); // [CS-3] the reply's
+        let tracked cred0 = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
+        let tracked cred2 = create_open_invariant_credit(); // [CS-3] the reply's
         let ghost st0 = st_of(&cell.e);
         proof { ghost_store_facts(self.sched.inv.borrow(), cell.st_half.borrow(), cred0); }
         // the manager: `max_ts` pushed, the memory lock found checked (`check_ts_conflict`, the read entry points' check)
@@ -6035,7 +6035,7 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
         let mut getter = match builder.build() {
             Ok(g) => g,
             Err(e) => {
-                let Tracked(cred) = create_open_invariant_credit();
+                let tracked cred = create_open_invariant_credit();
                 proof { super::sched_ghost::ghost_store_hand_over(inv, crate::ports::tikv::surface::store::Out { handed: crate::ports::tikv::surface::store::Handed::Value { v: None }, rep: None }, None, cred); }
                 return Err(From::from(e));
             }
@@ -6043,7 +6043,7 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
         let val = match getter.get(key) {
             Ok(v) => v,
             Err(e) => {
-                let Tracked(cred) = create_open_invariant_credit();
+                let tracked cred = create_open_invariant_credit();
                 proof { super::sched_ghost::ghost_store_hand_over(inv, crate::ports::tikv::surface::store::Out { handed: crate::ports::tikv::surface::store::Handed::Value { v: None }, rep: None }, None, cred); }
                 return Err(From::from(e));
             }
@@ -6054,7 +6054,7 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
             }
             assert(crate::ports::tikv::surface::store::read_admitted(v0, *key, ts));
         }
-        let Tracked(cred) = create_open_invariant_credit();
+        let tracked cred = create_open_invariant_credit();
         proof {
             let tracked super::sched_ghost::ReplyTicket { tk } = rt;
             assert(crate::ports::tikv::surface::store::read_out(v0, *key, ts, val));
@@ -6242,7 +6242,7 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
                 // table when it takes them (`try_write_in_memory_pessimistic_locks`), with no proposal; otherwise Raft
                 // [TIO-6] the ticket of the request this command was handed, taken while the command is live (for the status
                 // segment's update, after the effect)
-                let Tracked(cred_s) = create_open_invariant_credit();
+                let tracked cred_s = create_open_invariant_credit();
                 let tracked srv_t;
                 proof { srv_t = ghost_store_served(self.sched.inv.borrow(), &tok, cred_s); }
                 let in_mem = self.sched.in_memory_for(tag)
@@ -6262,8 +6262,8 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
                 // store the `ObserveStatus` record joins the history, and the reply (the transaction committed at the
                 // request's timestamp: `lemma_commit_reply`) joins the replies sent, matched (IOMatch's output half)
                 if let Some(tu) = obs {
-                    let Tracked(cred_o) = create_open_invariant_credit();
-                    let Tracked(cred_r) = create_open_invariant_credit();
+                    let tracked cred_o = create_open_invariant_credit();
+                    let tracked cred_r = create_open_invariant_credit();
                     let ghost t = tu as int;
                     let ghost v1 = e.view();
                     proof {
@@ -6314,7 +6314,7 @@ impl<E: Engine, L: LockManager> CHost<E, L> {
                 }
                 // [DS-W5] a command that recorded no status reply: what its segments told, recorded for the hand-over
                 // (a prewrite's acknowledgements, a fence)
-                let Tracked(cred_t) = create_open_invariant_credit();
+                let tracked cred_t = create_open_invariant_credit();
                 proof {
                     if rep_g is None {
                         let r = crate::ports::tikv::surface::store::Reply::Told { reps: crate::ports::tikv::surface::store::told_since(h, e.log()), at: e.log().len() as int };

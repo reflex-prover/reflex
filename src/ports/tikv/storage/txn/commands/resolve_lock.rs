@@ -323,7 +323,7 @@ impl<S: Snapshot, L: LockManager> WriteCommand<S, L> for ResolveLock {
                         }
                         res
                     }
-                    Err(MvccError(box MvccErrorInner::TxnLockNotFound { .. }))
+                    Err(MvccError(deref!(MvccErrorInner::TxnLockNotFound { .. })))
                         if current_lock.is_pessimistic_lock() =>
                     {
                         None

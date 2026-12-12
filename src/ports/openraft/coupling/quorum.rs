@@ -439,6 +439,7 @@ pub proof fn lemma_prefix_ids_of<Entry: VecProgressEntry, QS: QuorumSet<Id = Ent
 
 
 /// The default value is the bottom of the order (bool's `false`, `Option`'s `None`).
+#[verifier::prophetic] // Verus 0.2026.12: `call_ensures` is prophetic
 pub open spec fn default_bottom<P: PartialOrd + Default>() -> bool {
     forall|d: P| #[trigger] call_ensures(<P as Default>::default, (), d) ==> forall|p: P| #[trigger] p_ge(p, d)
 }
@@ -822,11 +823,13 @@ pub proof fn lemma_ids_kept_pointwise<E: VecProgressEntry>(o: Seq<E>, s1: Seq<E>
 }
 
 /// `e` is a result of `f`.
+#[verifier::prophetic] // Verus 0.2026.12: `call_ensures` is prophetic
 pub open spec fn is_fresh<A, E, F: Fn(A) -> E>(f: F, e: E) -> bool {
     exists|x: A| #[trigger] call_ensures(f, (x,), e)
 }
 
 /// The first `n` elements are results of `f` (fresh entries).
+#[verifier::prophetic] // uses `is_fresh` (prophetic: `call_ensures`)
 pub open spec fn all_fresh<A, E, F: Fn(A) -> E>(f: F, es: Seq<E>, n: int) -> bool {
     forall|t: int| #![trigger es[t]] 0 <= t < n ==> is_fresh(f, es[t])
 }
@@ -837,12 +840,14 @@ pub open spec fn kept_in<K, E>(m: Map<K, E>, e: E) -> bool {
 }
 
 /// Every element is kept from the map or fresh (`f`'s result).
+#[verifier::prophetic] // uses `is_fresh` (prophetic: `call_ensures`)
 pub open spec fn kept_or_fresh_map<K, A, E, F: Fn(A) -> E>(f: F, m: Map<K, E>, es: Seq<E>) -> bool {
     forall|t: int| #![trigger es[t]] 0 <= t < es.len() ==> kept_in(m, es[t]) || is_fresh(f, es[t])
 }
 
 /// Every element is one of the old entries (the same value) or fresh: `upgrade_quorum_set` keeps the progress of
 /// the ids that stay and starts the new ones with `f`.
+#[verifier::prophetic] // uses `is_fresh` (prophetic: `call_ensures`)
 pub open spec fn kept_or_fresh<A, E, F: Fn(A) -> E>(f: F, olds: Seq<E>, news: Seq<E>) -> bool {
     forall|t: int| #![trigger news[t]] 0 <= t < news.len() ==> olds.contains(news[t]) || is_fresh(f, news[t])
 }
@@ -974,6 +979,7 @@ pub proof fn lemma_union_step<ID>(cs: Seq<std::collections::BTreeSet<ID>>, n: in
 }
 
 /// A constructor of entries that gives each the id it was called with.
+#[verifier::prophetic] // Verus 0.2026.12: `call_ensures` is prophetic
 pub open spec fn keeps_id<E: VecProgressEntry, F: Fn(E::Id) -> E>(f: F) -> bool {
     forall|i: E::Id, e: E| #[trigger] call_ensures(f, (i,), e) ==> e.id_spec() == i
 }

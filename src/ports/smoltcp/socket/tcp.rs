@@ -53,7 +53,7 @@ verus! {
 
 use crate::protocol::ghost_log_handle::GLog; // [A21]
 use crate::protocol::Tcp::ghost_log::TcpP; // [A21]
-broadcast use {crate::ports::smoltcp::storage::RingBuffer::lemma_content_len, crate::protocol::ghost_log_handle::GLog::lemma_spec_of, crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, crate::protocol::ghost_log_handle::GLog::lemma_of_view}; // [N3]; [A21] a handle is its records
+broadcast use {crate::ports::smoltcp::shims::std_specs::lemma_usize_leading_zeros_bounds, crate::ports::smoltcp::storage::RingBuffer::lemma_content_len, crate::protocol::ghost_log_handle::GLog::lemma_spec_of, crate::protocol::ghost_log_handle::GLog::lemma_spec_of_from, crate::protocol::ghost_log_handle::GLog::lemma_of_view}; // [N3]; [A21] a handle is its records
 
 /// Error returned by [`Socket::listen`]
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Structural)] // [port, NT6] `Structural`: `==` is structural equality for Verus

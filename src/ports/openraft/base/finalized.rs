@@ -39,6 +39,8 @@
 ///     }
 /// }
 /// ```
+vstd::prelude::verus! { // [port, Verus 0.2026.12] a trait named in a verified bound (`RaftEntry`'s `Self: Final`) must be declared to the verifier
 pub trait Final {}
 
 impl<T> Final for T {}
+} // verus!

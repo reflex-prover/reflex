@@ -199,6 +199,7 @@ impl<T> Hash for Key<T> {
 verus! { // [port, K2]
 #[verifier::external_body] // [port, K2] opaque to the verifier
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct KeyBytes(Array<u8, U32>);
 } // verus! [port, K2]
 
@@ -222,6 +223,7 @@ impl KeyBytes {
 // comparisons of the `U256`, written out with their specification (below); `Default` moves outside
 #[verifier::external_body]
 #[derive(Copy, Clone, Debug)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct Distance(pub U256);
 
 /// [port, K3] The hashed bytes of a byte string (SHA-256 into the key space; trusted injective, KG1).

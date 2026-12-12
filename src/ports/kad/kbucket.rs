@@ -1049,7 +1049,7 @@ impl vstd::std_specs::iter::IteratorSpecImpl for ClosestBucketsIter { // [port, 
     #[verifier::prophetic]
     open spec fn remaining(&self) -> Seq<BucketIndex> { Seq::empty() }
     #[verifier::prophetic]
-    open spec fn will_return_none(&self) -> bool { false }
+    open spec fn produces(&self) -> Seq<bool> { Seq::empty() }
     open spec fn decrease(&self) -> Option<nat> { None }
     open spec fn peek(&self, index: int) -> Option<BucketIndex> { None }
 }

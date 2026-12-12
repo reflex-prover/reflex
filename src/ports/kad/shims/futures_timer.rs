@@ -12,6 +12,7 @@ verus! {
 
 #[verifier::external_body]
 #[derive(Debug)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct Delay { deadline: Instant }
 
 pub uninterp spec fn delay_fired(d: Delay) -> bool;

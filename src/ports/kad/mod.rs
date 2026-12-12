@@ -98,7 +98,11 @@ pub use record::{Key as RecordKey, ProviderRecord, Record, store};
 /// DHT should agree on the choices made for (1) and (2).
 ///
 /// The current value is `20`.
+vstd::prelude::verus! {
+// [port, Verus 0.2026.12] inside `verus!` (opaque, as before) so that the verified structs can name it in an array length
+#[verifier::external_body]
 pub const K_VALUE: NonZeroUsize = NonZeroUsize::new(20).unwrap();
+} // verus!
 
 /// The `α` parameter of the Kademlia specification.
 ///

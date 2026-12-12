@@ -331,7 +331,8 @@ impl<'a> LatchClient for AcqClient<'a> {
         let cid = self.cid;
         let idx = id_index_spec(cid);
         lemma_slots_num();
-        open_atomic_invariant_in_proof!(cred => self.inv => g => {
+        let tracked inv = self.inv; // Verus 0.2026.12: the invariant opened must be a proof-mode value, not a field read
+        open_atomic_invariant_in_proof!(cred => inv => g => {
             let v = g.view(k);
             g.lat.tracked_borrow(p.s).agree(half);
             g.slots.tracked_borrow(idx).agree(&self.slot_half);
@@ -364,7 +365,8 @@ impl<'a> LatchClient for AcqClient<'a> {
         let ghost c1 = SchedView::ctx_after_acq(c0, st);
         let ghost st_after = SchedView::state_after_acq(st);
         lemma_slots_num();
-        open_atomic_invariant_in_proof!(cred => self.inv => g => {
+        let tracked inv = self.inv; // Verus 0.2026.12: the invariant opened must be a proof-mode value, not a field read
+        open_atomic_invariant_in_proof!(cred => inv => g => {
             let ghost v0 = g.view(k);
             g.lat.tracked_borrow(st.s).agree(half);
             g.slots.tracked_borrow(idx).agree(&self.slot_half);
@@ -597,7 +599,8 @@ impl<'a> LatchClient for RelClient<'a> {
     proof fn observe(tracked &self, tracked half: &GhostVar<Latch>, cl: &CLatches, p: StepPre, tracked cred: OpenInvariantCredit) {
         let k = self.k();
         let cid = self.cid;
-        open_atomic_invariant_in_proof!(cred => self.inv => g => {
+        let tracked inv = self.inv; // Verus 0.2026.12: the invariant opened must be a proof-mode value, not a field read
+        open_atomic_invariant_in_proof!(cred => inv => g => {
             let v = g.view(k);
             g.lat.tracked_borrow(p.s).agree(half);
             self.tok.agree(&g.cmd);
@@ -615,7 +618,8 @@ impl<'a> LatchClient for RelClient<'a> {
         let ghost lock0 = self.lock0;
         let ghost wake = step_wake(st.kind);
         let ghost steps0 = self.steps_;
-        open_atomic_invariant_in_proof!(cred => self.inv => g => {
+        let tracked inv = self.inv; // Verus 0.2026.12: the invariant opened must be a proof-mode value, not a field read
+        open_atomic_invariant_in_proof!(cred => inv => g => {
             let ghost v0 = g.view(k);
             g.lat.tracked_borrow(st.s).agree(half);
             self.tok.agree(&g.cmd);

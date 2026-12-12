@@ -410,10 +410,26 @@ pub mod std_specs {
     ;
 
     /// `leading_zeros` of a `usize` (64 bits): at most 64; at least 33 for a value up to 2^30, exactly 33
-    /// at 2^30 (the facts `Socket::new` / `reset` use; partial, and true).
-    pub assume_specification[ usize::leading_zeros ](x: usize) -> (r: u32)
-        ensures r <= 64, x <= 0x4000_0000 ==> r >= 33, x == 0x4000_0000 ==> r == 33,
-    ;
+    /// at 2^30 (the facts `Socket::new` / `reset` use). Verus 0.2026.12 specifies `usize::leading_zeros` itself
+    /// (`usize_leading_zeros`, with its bit facts); these are proved from that, no longer assumed.
+    pub broadcast proof fn lemma_usize_leading_zeros_bounds(x: usize)
+        ensures
+            #[trigger] vstd::std_specs::bits::usize_leading_zeros(x) <= 64,
+            x <= 0x4000_0000 ==> vstd::std_specs::bits::usize_leading_zeros(x) >= 33,
+            x == 0x4000_0000 ==> vstd::std_specs::bits::usize_leading_zeros(x) == 33,
+    {
+        vstd::std_specs::bits::axiom_usize_leading_zeros(x);
+        let lz = vstd::std_specs::bits::usize_leading_zeros(x);
+        if x <= 0x4000_0000 && x != 0 && lz <= 32 {
+            let s: usize = (63 - lz) as usize;
+            assert(x >> s == 0) by (bit_vector) requires x <= 0x4000_0000usize, 31 <= s < 64;
+            assert((x >> s) & 1usize == 0usize) by (bit_vector) requires x >> s == 0usize;
+        }
+        if x == 0x4000_0000 && lz >= 34 {
+            let s: usize = (64 - lz) as usize;
+            assert(x >> s != 0) by (bit_vector) requires x == 0x4000_0000usize, s <= 30;
+        }
+    }
 
     /// `div_ceil`: the quotient rounded up.
     pub assume_specification[ u32::div_ceil ](x: u32, rhs: u32) -> (r: u32)
@@ -421,12 +437,8 @@ pub mod std_specs {
         ensures r == (x as int + rhs - 1) / (rhs as int),
     ;
 
-    pub assume_specification<T, E>[ Result::<T, E>::unwrap_or ](r: Result<T, E>, d: T) -> (x: T)
-        ensures x == (match r { Ok(v) => v, Err(_) => d }),
-    ;
-
-    // `cmp::min` and `cmp::max`: one crate-wide specification, in `ports/openraft/shims/verus_glue.rs` (the same
-    // result for a total order, plus `r == a || r == b`); an `assume_specification` cannot be stated twice.
+    // `Result::unwrap_or`, `cmp::min` and `cmp::max`: vstd states them since 0.2026.12 (`unwrap_or` with the same
+    // contract), so the crate's own specifications are gone.
 
     // `Option<&T>::copied` (assembler `add`): vstd states it since 0.2026.10.18, with the same `ensures`.
 

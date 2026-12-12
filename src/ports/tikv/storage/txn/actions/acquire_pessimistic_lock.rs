@@ -730,7 +730,7 @@ impl ConflictInfo {
 }
 
 fn is_already_exist(res: &MvccError) -> bool {
-    matches!(res, MvccError(box ErrorInner::AlreadyExist { .. }))
+    matches!(res, MvccError(deref!(ErrorInner::AlreadyExist { .. })))
 }
 
 } // verus!
@@ -1419,13 +1419,13 @@ pub mod tests {
         must_prewrite_put(&mut engine, k, v, k, 10);
         // KeyIsLocked
         match must_err_return_value(&mut engine, k, k, 20, 20, false) {
-            MvccError(box ErrorInner::KeyIsLocked(_)) => (),
+            MvccError(deref!(ErrorInner::KeyIsLocked(_))) => (),
             e => panic!("unexpected error: {}", e),
         };
         must_commit(&mut engine, k, 10, 20);
         // WriteConflict
         match must_err_return_value(&mut engine, k, k, 15, 15, false) {
-            MvccError(box ErrorInner::WriteConflict { .. }) => (),
+            MvccError(deref!(ErrorInner::WriteConflict { .. })) => (),
             e => panic!("unexpected error: {}", e),
         };
         assert_eq!(
@@ -1499,10 +1499,10 @@ pub mod tests {
             true,
             false,
         ) {
-            MvccError(box ErrorInner::LockIfExistsFailed {
+            MvccError(deref!(ErrorInner::LockIfExistsFailed {
                 start_ts: _,
                 key: _,
-            }) => (),
+            })) => (),
             e => panic!("unexpected error: {}", e),
         };
 
@@ -2325,7 +2325,7 @@ pub mod tests {
             1,
         )
         .unwrap_err();
-        assert!(matches!(err, MvccError(box ErrorInner::KeyIsLocked(_))));
+        assert!(matches!(err, MvccError(deref!(ErrorInner::KeyIsLocked(_)))));
         let err = acquire_pessimistic_lock_allow_lock_with_conflict(
             &mut engine,
             b"k1",
@@ -2339,7 +2339,7 @@ pub mod tests {
             1,
         )
         .unwrap_err();
-        assert!(matches!(err, MvccError(box ErrorInner::KeyIsLocked(_))));
+        assert!(matches!(err, MvccError(deref!(ErrorInner::KeyIsLocked(_)))));
         must_pessimistic_locked(&mut engine, b"k1", 10, 50);
         must_pessimistic_rollback(&mut engine, b"k1", 10, 50);
         must_unlocked(&mut engine, b"k1");
@@ -2410,7 +2410,7 @@ pub mod tests {
             );
             assert!(matches!(
                 error,
-                MvccError(box ErrorInner::AlreadyExist { .. })
+                MvccError(deref!(ErrorInner::AlreadyExist { .. }))
             ));
             must_pessimistic_prewrite_lock(&mut engine, key, key, 30, 30, DoPessimisticCheck);
             must_commit(&mut engine, key, 30, 39);
@@ -2432,7 +2432,7 @@ pub mod tests {
             );
             assert!(matches!(
                 error,
-                MvccError(box ErrorInner::AlreadyExist { .. })
+                MvccError(deref!(ErrorInner::AlreadyExist { .. }))
             ));
             must_pessimistic_prewrite_delete(&mut engine, key, key, 40, 40, DoPessimisticCheck);
             must_commit(&mut engine, key, 40, 49);
@@ -2499,7 +2499,7 @@ pub mod tests {
         )
         .unwrap_err();
         match e {
-            MvccError(box ErrorInner::WriteConflict { .. }) => (),
+            MvccError(deref!(ErrorInner::WriteConflict { .. })) => (),
             e => panic!("unexpected error: {:?}", e),
         }
         must_unlocked(&mut engine, b"k1");
@@ -2521,7 +2521,7 @@ pub mod tests {
         )
         .unwrap_err();
         match e {
-            MvccError(box ErrorInner::WriteConflict { .. }) => (),
+            MvccError(deref!(ErrorInner::WriteConflict { .. })) => (),
             e => panic!("unexpected error: {:?}", e),
         }
         must_pessimistic_locked(&mut engine, b"k1", 10, 30);
@@ -2544,7 +2544,7 @@ pub mod tests {
         )
         .unwrap_err();
         match e {
-            MvccError(box ErrorInner::WriteConflict { .. }) => (),
+            MvccError(deref!(ErrorInner::WriteConflict { .. })) => (),
             e => panic!("unexpected error: {:?}", e),
         }
         must_pessimistic_locked(&mut engine, b"k1", 10, 40);
@@ -2700,7 +2700,7 @@ pub mod tests {
         )
         .unwrap_err();
         match e {
-            MvccError(box ErrorInner::AlreadyExist { .. }) => (),
+            MvccError(deref!(ErrorInner::AlreadyExist { .. })) => (),
             e => panic!("unexpected error: {:?}", e),
         }
         must_unlocked(&mut engine, b"k2");
@@ -2722,7 +2722,7 @@ pub mod tests {
         )
         .unwrap_err();
         match e {
-            MvccError(box ErrorInner::AlreadyExist { .. }) => (),
+            MvccError(deref!(ErrorInner::AlreadyExist { .. })) => (),
             e => panic!("unexpected error: {:?}", e),
         }
         must_pessimistic_locked(&mut engine, b"k2", 40, 40);
@@ -2749,7 +2749,7 @@ pub mod tests {
         )
         .unwrap_err();
         match e {
-            MvccError(box ErrorInner::AlreadyExist { .. }) => (),
+            MvccError(deref!(ErrorInner::AlreadyExist { .. })) => (),
             e => panic!("unexpected error: {:?}", e),
         }
         must_pessimistic_locked(&mut engine, b"k2", 40, 50);
@@ -2769,7 +2769,7 @@ pub mod tests {
         )
         .unwrap_err();
         match e {
-            MvccError(box ErrorInner::AlreadyExist { .. }) => (),
+            MvccError(deref!(ErrorInner::AlreadyExist { .. })) => (),
             e => panic!("unexpected error: {:?}", e),
         }
         must_pessimistic_locked(&mut engine, b"k2", 40, 50);
@@ -2856,7 +2856,7 @@ pub mod tests {
         )
         .unwrap_err();
         match e {
-            MvccError(box ErrorInner::WriteConflict { .. }) => (),
+            MvccError(deref!(ErrorInner::WriteConflict { .. })) => (),
             e => panic!("unexpected error: {:?}", e),
         }
         must_unlocked(&mut engine, b"k1");
@@ -3101,7 +3101,7 @@ pub mod tests {
 
         let err = must_err(&mut engine, key, pk, 30, 30);
         match err {
-            MvccError(box ErrorInner::NotInShrinkMode(shared_locks)) => {
+            MvccError(deref!(ErrorInner::NotInShrinkMode(shared_locks))) => {
                 assert!(!shared_locks.is_shrink_only());
                 assert_eq!(shared_locks.len(), 1);
             }
@@ -3141,7 +3141,7 @@ pub mod tests {
 
         let err = must_err_shared_lock(&mut engine, key, pk, 20, 20);
         match err {
-            MvccError(box ErrorInner::KeyIsLocked(lock_info)) => {
+            MvccError(deref!(ErrorInner::KeyIsLocked(lock_info))) => {
                 assert_eq!(lock_info.get_lock_type(), crate::ports::tikv::shims::kvproto::kvrpcpb::Op::SharedLock);
             }
             other => panic!("expected KeyIsLocked, got {:?}", other),

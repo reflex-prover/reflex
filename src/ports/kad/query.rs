@@ -246,7 +246,7 @@ impl QueryPool {
             forall|q: QueryId| q != r && #[trigger] old(self).pool().contains_key(q) ==> self.pool()[q] == old(self).pool()[q],
             self.pool()[r].spec_id() == r && self.pool()[r].spec_info() == info && !self.pool()[r].looks_up()
                 && !self.pool()[r].spec_finished() && !self.pool()[r].is_disjoint()
-                && self.pool()[r].members() == vstd::std_specs::iter::into_iter_remaining::<PeerId, I>(peers).to_set(),
+                && self.pool()[r].members() == crate::ports::kad::shims::std_specs::into_iter_remaining::<PeerId, I>(peers).to_set(),
             self.pool()[r].emitted() == Set::<PeerId>::empty(), // [port, K3-5]
     {
         let id = self.next_query_id();
@@ -263,8 +263,8 @@ impl QueryPool {
         I: IntoIterator<Item = Key<PeerId>>,
         requires // [port, K3] contract
             old(self).wf(),
-            forall|i: int| 0 <= i < vstd::std_specs::iter::into_iter_remaining::<Key<PeerId>, I>(peers).len() ==>
-                crate::ports::kad::kbucket::honest_key(#[trigger] vstd::std_specs::iter::into_iter_remaining::<Key<PeerId>, I>(peers)[i]),
+            forall|i: int| 0 <= i < crate::ports::kad::shims::std_specs::into_iter_remaining::<Key<PeerId>, I>(peers).len() ==>
+                crate::ports::kad::kbucket::honest_key(#[trigger] crate::ports::kad::shims::std_specs::into_iter_remaining::<Key<PeerId>, I>(peers)[i]),
         ensures
             self.pool()[r].spec_phase() == 0, // [fix, KAD-02] a new query's first phase
             r.idx() == old(self).spec_next_id(), self.spec_next_id() == old(self).spec_next_id() + 1,
@@ -282,8 +282,8 @@ impl QueryPool {
             self.pool()[r].spec_num_results() == num_results_of(info, old(self).spec_config()),
             // the lookup starts from the first `K_VALUE` peers given, none contacted
             forall|x: spec::PeerId| #[trigger] self.pool()[r].cands().contains_key(x) <==> exists|j: int|
-                0 <= j < vstd::std_specs::iter::into_iter_remaining::<Key<PeerId>, I>(peers).len() && j < 20
-                && peer_rank((#[trigger] vstd::std_specs::iter::into_iter_remaining::<Key<PeerId>, I>(peers)[j]).spec_preimage()) == x,
+                0 <= j < crate::ports::kad::shims::std_specs::into_iter_remaining::<Key<PeerId>, I>(peers).len() && j < 20
+                && peer_rank((#[trigger] crate::ports::kad::shims::std_specs::into_iter_remaining::<Key<PeerId>, I>(peers)[j]).spec_preimage()) == x,
             forall|x: spec::PeerId| #[trigger] self.pool()[r].cands().contains_key(x)
                 ==> self.pool()[r].cands()[x] == spec::Cand::NotContacted,
     {
@@ -332,8 +332,8 @@ impl QueryPool {
         I: IntoIterator<Item = Key<PeerId>>,
         requires // [port, K7-1] contract (the bootstrap arms continue a query under its identifier)
             old(self).wf(), !old(self).pool().contains_key(id), id.idx() < old(self).spec_next_id(),
-            forall|i: int| 0 <= i < vstd::std_specs::iter::into_iter_remaining::<Key<PeerId>, I>(peers).len() ==>
-                crate::ports::kad::kbucket::honest_key(#[trigger] vstd::std_specs::iter::into_iter_remaining::<Key<PeerId>, I>(peers)[i]),
+            forall|i: int| 0 <= i < crate::ports::kad::shims::std_specs::into_iter_remaining::<Key<PeerId>, I>(peers).len() ==>
+                crate::ports::kad::kbucket::honest_key(#[trigger] crate::ports::kad::shims::std_specs::into_iter_remaining::<Key<PeerId>, I>(peers)[i]),
         ensures
             self.wf(), self.spec_next_id() == old(self).spec_next_id(), self.spec_config() == old(self).spec_config(),
             self.pool().dom() == old(self).pool().dom().insert(id),
@@ -350,8 +350,8 @@ impl QueryPool {
             self.pool()[id].spec_num_results() == num_results_of(info, old(self).spec_config()),
             // the lookup starts from the first `K_VALUE` peers given, none contacted
             forall|x: spec::PeerId| #[trigger] self.pool()[id].cands().contains_key(x) <==> exists|j: int|
-                0 <= j < vstd::std_specs::iter::into_iter_remaining::<Key<PeerId>, I>(peers).len() && j < 20
-                && peer_rank((#[trigger] vstd::std_specs::iter::into_iter_remaining::<Key<PeerId>, I>(peers)[j]).spec_preimage()) == x,
+                0 <= j < crate::ports::kad::shims::std_specs::into_iter_remaining::<Key<PeerId>, I>(peers).len() && j < 20
+                && peer_rank((#[trigger] crate::ports::kad::shims::std_specs::into_iter_remaining::<Key<PeerId>, I>(peers)[j]).spec_preimage()) == x,
             forall|x: spec::PeerId| #[trigger] self.pool()[id].cands().contains_key(x)
                 ==> self.pool()[id].cands()[x] == spec::Cand::NotContacted,
     {
@@ -380,7 +380,7 @@ impl QueryPool {
             self.pool().dom() == old(self).pool().dom().insert(id),
             forall|q: QueryId| q != id && #[trigger] old(self).pool().contains_key(q) ==> self.pool()[q] == old(self).pool()[q],
             self.pool()[id].spec_id() == id && self.pool()[id].spec_info() == info && !self.pool()[id].looks_up()
-                && self.pool()[id].members() == vstd::std_specs::iter::into_iter_remaining::<PeerId, I>(peers).to_set()
+                && self.pool()[id].members() == crate::ports::kad::shims::std_specs::into_iter_remaining::<PeerId, I>(peers).to_set()
                 && !self.pool()[id].spec_finished() && !self.pool()[id].is_disjoint(),
             self.pool()[id].emitted() == Set::<PeerId>::empty(), // [port, K3-5]
             self.pool()[id].spec_phase() == phase, // [fix, KAD-02]
@@ -913,7 +913,7 @@ impl QueryPeers {
                                 // disjoint iterator's `ResultIter`, which merges the paths' results without duplicates)
     pub(crate) fn into_peerids_iter(self) -> (r: impl Iterator<Item = PeerId>)
         ensures // [port, K3] the lookup's result (`into_result`)
-            r.obeys_prophetic_iter_laws(), r.will_return_none(),
+            r.obeys_prophetic_iter_laws(), r.produces().all(|p: bool| p),
             self.result_is(r.remaining().map_values(|p: PeerId| peer_rank(p))),
     {
         match self.peer_iter {
@@ -948,7 +948,7 @@ verus! { // [port, K3]
 #[verifier::external_body]
 pub(crate) fn peerinfos_k3(peers: QueryPeers) -> (r: impl Iterator<Item = PeerInfo>)
     ensures
-        r.obeys_prophetic_iter_laws(), r.will_return_none(),
+        r.obeys_prophetic_iter_laws(), r.produces().all(|p: bool| p),
         peers.result_is(r.remaining().map_values(|pi: PeerInfo| peer_rank(pi.peer_id))),
 {
     peers.into_peerinfos_iter()

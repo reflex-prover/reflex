@@ -315,7 +315,7 @@ impl<S: Snapshot, L: LockManager> WriteCommand<S, L> for AcquirePessimisticLock 
                     // MutationType is unknown in AcquirePessimisticLock stage.
                     insert_old_value_if_resolved(&mut old_values, k, txn.start_ts, old_value, None);
                 }
-                Err(MvccError(box MvccErrorInner::KeyIsLocked(lock_info))) => {
+                Err(MvccError(deref!(MvccErrorInner::KeyIsLocked(lock_info)))) => {
                     // [port, T4c-H3f, T9-call] the request's parameters and the waiter's record built by a forwarded
                     // helper (`waiter_lock_info`)
                     let lock_info = waiter_lock_info(&ctx, &self.primary, start_ts, self.lock_ttl, self.for_update_ts,
@@ -329,7 +329,7 @@ impl<S: Snapshot, L: LockManager> WriteCommand<S, L> for AcquirePessimisticLock 
                     proof { cleared = true; }
                     break;
                 }
-                Err(MvccError(box MvccErrorInner::NotInShrinkMode(shared_locks))) => {
+                Err(MvccError(deref!(MvccErrorInner::NotInShrinkMode(shared_locks)))) => {
                     // [T4c-H3f] dead: the action's error is never the shared-lock refusal (`not_shrink`)
                     proof { assert(false); }
                     // [port, T4c-H3f, T9-call] the arm's body forwarded whole (`shrink_arm`)

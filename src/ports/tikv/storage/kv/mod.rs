@@ -114,6 +114,7 @@ impl Modify {
 
 #[derive(Default, Debug, Clone)]
 #[verifier::allow(autoderive_clone_without_spec)]
+#[verifier::external_derive(Default)] // [T4c-H3f] the derive stays outside verification; its contract is in surface/host_types.rs
 pub struct WriteData {
     pub modifies: Vec<Modify>,
     pub extra: TxnExtra,

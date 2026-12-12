@@ -307,6 +307,7 @@ impl<T: PartialOrder + Ord> Stamp<T> {
 }
 
 /// [D6] `y` is the image of some element of `s` under `f` (`map_into`'s contract).
+#[verifier::prophetic] // Verus 0.2026.12: `call_ensures` is prophetic
 pub open spec fn mapped_from<T, T2, F: Fn(&T) -> Option<T2>>(f: F, s: Seq<T>, y: T2) -> bool {
     exists|i: int| 0 <= i < s.len() && #[trigger] f.ensures((&s[i],), Some(y))
 }

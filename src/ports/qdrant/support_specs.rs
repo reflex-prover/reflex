@@ -5,6 +5,7 @@
 #![allow(unused_imports, unused_variables)]
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use vstd::prelude::*;
+use vstd::std_specs::cmp::PartialEqSpec; // `eq_spec` in the borrowed-key specifications (Verus 0.2026.12)
 
 use crate::ports::qdrant::deps::*;
 use crate::ports::qdrant::csm::action::CollectionConfigDiff;
@@ -331,40 +332,121 @@ pub broadcast proof fn axiom_str_key_view(chars: Seq<char>)
     admit();
 }
 
-pub broadcast proof fn axiom_string_contains_str<V>(m: Map<String, V>, k: &str)
-    ensures #[trigger] vstd::std_specs::hash::contains_borrowed_key::<String, V, str>(m, k) == m.contains_key(str_key(k@)),
+// Verus 0.2026.12 specifies borrowed lookups itself (`String: Borrow<str>` included): a `&str` finds the stored `String`
+// it is `eq_spec` to, under the map's well-formedness (`hash_map_inv`). The lemmas below turn those postconditions into
+// the `str_key` form the proofs use; they are proved from the two axioms above, replacing the three axioms that stated
+// the form for vstd's earlier borrowed-key functions.
+
+/// The facts vstd states about `String` and `str` keys, in one place for the proofs below.
+proof fn string_str_key_facts()
+    ensures
+        vstd::std_specs::hash::obeys_key_model::<String>(),
+        vstd::std_specs::hash::obeys_key_model::<str>(),
+        <String as vstd::std_specs::borrow::BorrowSpec<str>>::obeys_borrow_spec(),
+        forall|key: String| #[trigger] <String as vstd::std_specs::borrow::BorrowSpec<str>>::borrow_spec(&key)@ == key@,
 {
-    admit();
+    broadcast use vstd::std_specs::hash::group_hash_axioms, vstd::std_specs::borrow::group_borrow_axioms;
 }
 
-pub broadcast proof fn axiom_string_maps_str<V>(m: Map<String, V>, k: &str, v: V)
-    ensures #[trigger] vstd::std_specs::hash::maps_borrowed_key_to_value::<String, V, str>(m, k, v)
-        == (m.contains_key(str_key(k@)) && m[str_key(k@)] == v),
+/// `m.get(k)` with `k: &str` on a `HashMap<String, V>`: the value under the `String` with `k`'s characters.
+pub broadcast proof fn lemma_string_get_str<V, S: core::hash::BuildHasher, A: core::alloc::Allocator>(
+    m: &HashMap<String, V, S, A>, k: &str, r: Option<&V>,
+)
+    requires
+        vstd::std_specs::hash::builds_valid_hashers::<S>(),
+        vstd::std_specs::hash::hash_map_inv(m),
+        #[trigger] vstd::std_specs::hash::hash_map_get_ensures::<String, V, S, A, str>(m, k, r),
+    ensures
+        match r {
+            Some(v) => m@.contains_key(str_key(k@)) && m@[str_key(k@)] == *v,
+            None => !m@.contains_key(str_key(k@)),
+        },
 {
-    admit();
+    string_str_key_facts();
+    broadcast use axiom_str_key_of_string, axiom_str_key_view;
+    if r is None && m@.contains_key(str_key(k@)) {
+        assert(k.eq_spec(<String as vstd::std_specs::borrow::BorrowSpec<str>>::borrow_spec(&str_key(k@))));
+    }
 }
 
-pub broadcast proof fn axiom_string_removed_str<V>(old_m: Map<String, V>, new_m: Map<String, V>, k: &str)
-    ensures #[trigger] vstd::std_specs::hash::borrowed_key_removed::<String, V, str>(old_m, new_m, k)
-        == (new_m == old_m.remove(str_key(k@))),
+/// `m.contains_key(k)` with `k: &str` on a `HashMap<String, V>`: whether the `String` with `k`'s characters is stored.
+pub broadcast proof fn lemma_string_contains_str<V, S: core::hash::BuildHasher, A: core::alloc::Allocator>(
+    m: &HashMap<String, V, S, A>, k: &str, r: bool,
+)
+    requires
+        vstd::std_specs::hash::builds_valid_hashers::<S>(),
+        vstd::std_specs::hash::hash_map_inv(m),
+        #[trigger] vstd::std_specs::hash::hash_map_contains_key_ensures::<String, V, S, A, str>(m, k, r),
+    ensures
+        r == m@.contains_key(str_key(k@)),
 {
-    admit();
+    string_str_key_facts();
+    broadcast use axiom_str_key_of_string, axiom_str_key_view;
+    if m@.contains_key(str_key(k@)) {
+        assert(k.eq_spec(<String as vstd::std_specs::borrow::BorrowSpec<str>>::borrow_spec(&str_key(k@))));
+    }
 }
 
-/// The raft-rs port's `key_of` (the key a borrowed `&Q` denotes, in its `HashMap::get_mut` spec), for `String` keys.
-pub broadcast proof fn axiom_key_of_str(k: &str)
-    ensures #[trigger] crate::ports::raftrs::shims::key_of::<String, str>(k) == str_key(k@),
+/// `m.remove(k)` with `k: &str` on a `HashMap<String, V>`: the `String` with `k`'s characters removed.
+pub broadcast proof fn lemma_string_remove_str<V, S: core::hash::BuildHasher, A: core::alloc::Allocator>(
+    old_m: &HashMap<String, V, S, A>, final_m: &HashMap<String, V, S, A>, k: &str, r: Option<V>,
+)
+    requires
+        vstd::std_specs::hash::builds_valid_hashers::<S>(),
+        vstd::std_specs::hash::hash_map_inv(old_m),
+        #[trigger] vstd::std_specs::hash::hash_map_remove_ensures::<String, V, S, A, str>(old_m, final_m, k, r),
+    ensures
+        vstd::std_specs::hash::hash_map_inv(final_m),
+        final_m@ == old_m@.remove(str_key(k@)),
+        match r {
+            Some(v) => old_m@.contains_key(str_key(k@)) && old_m@[str_key(k@)] == v,
+            None => !old_m@.contains_key(str_key(k@)),
+        },
 {
-    admit();
+    string_str_key_facts();
+    broadcast use axiom_str_key_of_string, axiom_str_key_view;
+    if r is None && old_m@.contains_key(str_key(k@)) {
+        assert(k.eq_spec(<String as vstd::std_specs::borrow::BorrowSpec<str>>::borrow_spec(&str_key(k@))));
+    }
+    if r is None {
+        assert(final_m@ == old_m@.remove(str_key(k@)));
+    }
+}
+
+/// The raft-rs port's `HashMap::get_mut` specification (`raftrs::shims::get_mut_found`), for `String` keys and a `&str`:
+/// found under the `String` with `k`'s characters.
+pub broadcast proof fn lemma_string_get_mut_found_str<V>(old_m: Map<String, V>, k: &str, v0: V, v1: V, new_m: Map<String, V>)
+    requires
+        #[trigger] crate::ports::raftrs::shims::get_mut_found::<String, V, str>(old_m, k, v0, v1, new_m),
+    ensures
+        old_m.contains_key(str_key(k@)) && old_m[str_key(k@)] == v0 && new_m == old_m.insert(str_key(k@), v1),
+{
+    string_str_key_facts();
+    broadcast use axiom_str_key_of_string, axiom_str_key_view;
+}
+
+/// `raftrs::shims::get_mut_absent` for `String` keys and a `&str`: the `String` with `k`'s characters is not stored.
+pub broadcast proof fn lemma_string_get_mut_absent_str<V>(old_m: Map<String, V>, k: &str)
+    requires
+        #[trigger] crate::ports::raftrs::shims::get_mut_absent::<String, V, str>(old_m, k),
+    ensures
+        !old_m.contains_key(str_key(k@)),
+{
+    string_str_key_facts();
+    broadcast use axiom_str_key_of_string, axiom_str_key_view;
+    if old_m.contains_key(str_key(k@)) {
+        assert(k.eq_spec(<String as vstd::std_specs::borrow::BorrowSpec<str>>::borrow_spec(&str_key(k@))));
+    }
 }
 
 pub broadcast group group_string_keys {
-    axiom_key_of_str,
     axiom_str_key_of_string,
     axiom_str_key_view,
-    axiom_string_contains_str,
-    axiom_string_maps_str,
-    axiom_string_removed_str,
+    lemma_string_get_str,
+    lemma_string_contains_str,
+    lemma_string_remove_str,
+    lemma_string_get_mut_found_str,
+    lemma_string_get_mut_absent_str,
 }
 
 // ---- [QT13] collection's `LazyLock<Version>` statics, as functions returning the version

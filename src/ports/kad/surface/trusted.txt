@@ -195,7 +195,6 @@ shims/smallvec.rs:shrink_to_fit                      external_body  `SmallVec`, 
 # shims/std_specs.rs
 shims/std_specs.rs:BTreeIterMutK                     external_type  [perf, P-K2] Trusted (std's `BTreeMap::iter_mut`): the entries in increasing key order, each value lent mutably once. `remaining` are the ke
 shims/std_specs.rs:ExBuildHasherDefault              external_type  the std `BuildHasherDefault` type behind the shim (an opaque hasher builder)
-shims/std_specs.rs:ExContext                         external_type  the std `Context` type behind the shim (an opaque type)
 shims/std_specs.rs:ExIoError                         external_type  the std `io::Error` type behind the shim (an opaque type)
 shims/std_specs.rs:ExWaker                           external_type  the std `Waker` type behind the shim (an opaque type)
 shims/std_specs.rs:HashIterMutK                      external_type  [perf, P-K2] Trusted (std's `HashMap::iter_mut`): the entries in the map's iteration order, each value lent mutably once; `remaining`, `orig
@@ -203,6 +202,7 @@ shims/std_specs.rs:abort                             external_body  the panic es
 shims/std_specs.rs:addrs_collect_k3                  external_body  [K3-5] `peer.multiaddrs.iter().cloned().collect()` into a query's address list; the call sites use this forward (T9-call). Not specified: th
 shims/std_specs.rs:addrs_insert_k3                   external_body  [K3-5] `m.insert(k, v);` on a query's address map (the old value dropped); the call sites use this forward (T9-call). Not specified, as `add
 shims/std_specs.rs:as_secs                           assume_spec    `Duration::as_secs`: the whole seconds.
+shims/std_specs.rs:axiom_from_iterator_ensures       admit          [K3] Trusted (vstd's former `axiom_from_iterator_ensures`): an iterator's `into_iter()` yields what it has left.
 shims/std_specs.rs:axiom_exact_len                   admit          [K3] Trusted (`ExactSizeIterator`'s contract): `len()` is the number of items the iterator yields.
 shims/std_specs.rs:axiom_query_id_key_model          admit          [K3] Trusted: `QueryId`'s `Eq` and `Hash` are those of the `usize` it wraps (derived), so it obeys vstd's key model for hash maps.
 shims/std_specs.rs:axiom_vec_into_iter               admit          [K3] Trusted (std's `IntoIterator for Vec`, as vstd's `into_iter` specification states): a vector yields its elements in order.

@@ -1165,7 +1165,10 @@ impl<'a, K, T: Clone> vstd::std_specs::iter::IteratorSpecImpl for Run<'a, K, T> 
     closed spec fn remaining(&self) -> Seq<Self::Item> {
         if self.pos <= self.items@.len() { run_remaining(self.items@, self.pos as int) } else { Seq::empty() }
     }
-    open spec fn will_return_none(&self) -> bool { true }
+    closed spec fn produces(&self) -> Seq<bool> {
+        let rem = if self.pos <= self.items@.len() { run_remaining(self.items@, self.pos as int) } else { Seq::<Self::Item>::empty() };
+        Seq::new(rem.len(), |_i: int| true)
+    }
     closed spec fn decrease(&self) -> Option<nat> { Some(run_len(self)) }
     closed spec fn peek(&self, index: int) -> Option<Self::Item> {
         if 0 <= index < run_len(self) { Some(run_remaining(self.items@, self.pos as int)[index]) } else { None }

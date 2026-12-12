@@ -609,6 +609,7 @@ impl RaftState
 
         let last_leader_log_ids = self.log_ids.by_last_leader();
         proof { crate::ports::openraft::coupling::quorum::lemma_clone_qs(); }   // [O4-7]
+        proof { broadcast use vstd::laws_cmp::group_laws_cmp; assert(<LeaderQuorumSet as crate::ports::openraft::quorum_set::QuorumSet>::ids_cond()); }   // [contract audit, B row 51] `Leader::new` requires it
 
         let learners = em.learner_ids();   // [contract audit, T3] the argument named for its proof (B row 13)
         let r = Leader::new(   // [contract audit, T3] the result named for its proof (B row 13)

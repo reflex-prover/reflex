@@ -14,11 +14,13 @@ verus! {
 /// [K2] Opaque to the verifier.
 #[verifier::external_body]
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct ConnectionId(usize);
 
 /// [K2] Opaque to the verifier (`Clone` is written out below the block).
 #[verifier::external_body]
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct StreamProtocol { inner: std::borrow::Cow<'static, str> }
 } // verus!
 impl Clone for StreamProtocol { fn clone(&self) -> StreamProtocol { StreamProtocol { inner: self.inner.clone() } } }
@@ -58,12 +60,15 @@ verus! {
 /// [K3-4b] Opaque to the verifier.
 #[verifier::external_body]
 #[derive(Debug)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct ConnectionDenied { inner: Box<dyn std::error::Error + Send + Sync + 'static> }
 /// [K3-4b] Opaque to the verifier.
 #[verifier::external_body]
 #[derive(Debug)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct ConnectionError { _private: () }
 #[derive(Debug)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct TransportError<E>(pub E);
 
 #[derive(Debug)]
@@ -90,6 +95,7 @@ pub mod dial_opts {
     /// [K2] Opaque to the verifier.
     #[verifier::external_body]
     #[derive(Debug)]
+    #[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
     pub struct DialOpts { peer_id: Option<PeerId>, condition: PeerCondition, addresses: Vec<Multiaddr>, extend_addresses_through_behaviour: bool }
     /// [K3] Opaque to the verifier.
     #[verifier::external_body]
@@ -119,10 +125,12 @@ verus! {
 /// [K2] Opaque to the verifier.
 #[verifier::external_body]
 #[derive(Debug)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct ListenOpts { _private: () }
 /// [K2] Opaque to the verifier.
 #[verifier::external_body]
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct ListenerId(u64);
 
 // ---------------------------------------------------------------- the behaviour side
@@ -149,10 +157,12 @@ pub enum ToSwarm<TOutEvent, TInEvent> {
 /// [K2] Opaque to the verifier (`Clone` and `Default` are written out below the block).
 #[verifier::external_body]
 #[derive(Debug)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct ExternalAddresses { addresses: Vec<Multiaddr> }
 /// [K2] Opaque to the verifier (`Clone` and `Default` are written out below the block).
 #[verifier::external_body]
 #[derive(Debug)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct ListenAddresses { addresses: HashSet<Multiaddr> }
 impl Default for ExternalAddresses {
     #[verifier::external_body]
@@ -232,8 +242,10 @@ pub struct ListenerError<'a> { pub listener_id: ListenerId, pub err: &'a (dyn st
 #[verifier::external_body]
 pub struct ListenerClosed<'a> { pub listener_id: ListenerId, pub reason: Result<(), &'a std::io::Error> }
 #[derive(Debug, Clone, Copy)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct NewExternalAddrCandidate<'a> { pub addr: &'a Multiaddr }
 #[derive(Debug, Clone, Copy)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct ExternalAddrConfirmed<'a> { pub addr: &'a Multiaddr }
 #[derive(Debug, Clone, Copy)]
 pub struct ExternalAddrExpired<'a> { pub addr: &'a Multiaddr }

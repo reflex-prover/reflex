@@ -492,7 +492,7 @@ pub mod collections {
         open spec fn obeys_prophetic_iter_laws(&self) -> bool { true }
         open spec fn remaining(&self) -> Seq<Self::Item> { once_remaining(self) }
         // (a prophecy, constant across `next`: this iterator always ends)
-        open spec fn will_return_none(&self) -> bool { true }
+        open spec fn produces(&self) -> Seq<bool> { Seq::new(once_remaining(self).len(), |_i: int| true) }
         open spec fn decrease(&self) -> Option<nat> { Some(once_remaining(self).len()) }
         open spec fn peek(&self, index: int) -> Option<Self::Item> {
             if 0 <= index < once_remaining(self).len() { Some(once_remaining(self)[index]) } else { None }
@@ -953,7 +953,7 @@ pub mod smallvec {
             true
         }
         uninterp spec fn remaining(&self) -> Seq<Self::Item>;
-        uninterp spec fn will_return_none(&self) -> bool;
+        uninterp spec fn produces(&self) -> Seq<bool>;
         uninterp spec fn decrease(&self) -> Option<nat>;
         open spec fn peek(&self, index: int) -> Option<Self::Item> {
             None
@@ -981,7 +981,7 @@ pub mod smallvec {
             true
         }
         uninterp spec fn remaining(&self) -> Seq<Self::Item>;
-        uninterp spec fn will_return_none(&self) -> bool;
+        uninterp spec fn produces(&self) -> Seq<bool>;
         uninterp spec fn decrease(&self) -> Option<nat>;
         open spec fn peek(&self, index: int) -> Option<Self::Item> {
             None
@@ -1340,7 +1340,7 @@ pub mod smallvec {
             true
         }
         uninterp spec fn remaining(&self) -> Seq<Self::Item>;
-        uninterp spec fn will_return_none(&self) -> bool;
+        uninterp spec fn produces(&self) -> Seq<bool>;
         uninterp spec fn decrease(&self) -> Option<nat>;
         open spec fn peek(&self, index: int) -> Option<Self::Item> {
             None

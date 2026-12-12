@@ -30,7 +30,7 @@ progress/frontier.rs:clone_from                      external_body  `clone_from`
 
 # progress/operate.rs
 progress/operate.rs:remaining                        uninterp       vstd's iterator-contract hooks for a shim iterator (`remaining`): used in specifications only
-progress/operate.rs:will_return_none                 uninterp       vstd's iterator-contract hooks for a shim iterator (`will_return_none`): used in specifications only
+progress/operate.rs:produces                         uninterp       vstd's iterator-contract hooks for a shim iterator (`produces`): used in specifications only
 
 # progress/reachability.rs
 progress/reachability.rs:TrackerLogger               external_type  timely's reachability logger (outside the subset); nothing relied on
@@ -114,7 +114,7 @@ shims.rs:split2                                      external_body  [P-2] The tw
 shims.rs:split_last                                  assume_spec    `<[T]>::split_last` has no vstd spec.
 shims.rs:update                                      external_body  `ChangeBatch::update` through the guard (the contract is that method's).
 shims.rs:view                                        uninterp       `std::collections::BinaryHeap<E>`, opaque; viewed as the sequence of its elements in insertion order.
-shims.rs:will_return_none*3                          uninterp       vstd's iterator-contract hooks for a shim iterator (`will_return_none`); used in specifications only
+shims.rs:produces*3                                  uninterp       vstd's iterator-contract hooks for a shim iterator (`produces`); used in specifications only
 shims.rs:wrapping_add_i64                            external_body  `i64::wrapping_add` (no vstd spec); contract: the sum modulo 2^64 (the change batches' deltas)
 shims.rs:wrapping_neg_i64                            external_body  `-x` on an `i64` delta (`i64::MIN` has no negation and wraps to itself, as the original's does in release).
 shims.rs:zero_of                                     external_body  [D4, G10] `Default::default()` of a path summary is the zero summary (`spec_zero`), as the trait's documentation promises ("`Self::default()

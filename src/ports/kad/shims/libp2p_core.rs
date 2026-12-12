@@ -9,9 +9,11 @@ pub mod multihash {
     /// [K2] Opaque to the verifier.
     #[verifier::external_body]
     #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+    #[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
     pub struct Multihash<const S: usize> { code: u64, size: u8, digest: [u8; 64] }
     } // verus!
     #[derive(Debug)]
+    #[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
     pub struct Error;
     impl<const S: usize> Multihash<S> {
         pub fn wrap(code: u64, input: &[u8]) -> Result<Multihash<S>, Error> {
@@ -66,6 +68,7 @@ verus! {
 /// [K2] Opaque to the verifier.
 #[verifier::external_body]
 #[derive(PartialOrd, Ord, Hash)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct Multiaddr { bytes: Vec<u8> }
 
 /// The address's byte encoding; two addresses are equal exactly when their encodings are.

@@ -9,6 +9,7 @@ verus! {
 /// [K2] Opaque to the verifier; two peer ids are equal exactly when their byte encodings are.
 #[verifier::external_body]
 #[derive(Clone, Copy, PartialOrd, Ord, Hash)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct PeerId { multihash: Multihash<64> }
 
 /// The peer id's byte encoding (what `to_bytes` returns).

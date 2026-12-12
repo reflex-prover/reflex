@@ -341,12 +341,12 @@ impl<S: Snapshot, L: LockManager> WriteCommand<S, L> for AcquirePessimisticLockR
                         None,
                     );
                 }
-                Err(MvccError(box MvccErrorInner::KeyIsLocked(lock_info))) => {
+                Err(MvccError(deref!(MvccErrorInner::KeyIsLocked(lock_info)))) => {
                     // [port, PL-6b, T9-call] the arm's body forwarded whole (`waiting_arm`)
                     waiting_arm(lock_info, params, key, should_not_exist, lock_wait_token, req_states, &mut res,
                         &mut encountered_locks);
                 }
-                Err(MvccError(box MvccErrorInner::NotInShrinkMode(shared_locks))) => {
+                Err(MvccError(deref!(MvccErrorInner::NotInShrinkMode(shared_locks)))) => {
                     // [PL-6b] dead: the action's error is never the shared-lock refusal (`not_shrink`)
                     proof { assert(false); }
                     // [port, PL-6b, T9-call] the arm's body forwarded whole (`shrink_arm`)

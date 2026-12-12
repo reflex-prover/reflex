@@ -111,8 +111,8 @@ impl vstd::std_specs::iter::IteratorSpecImpl for DirIter {
         if self.next == 0 { seq![Dir::Bi, Dir::Uni] } else if self.next == 1 { seq![Dir::Uni] } else { Seq::empty() }
     }
 
-    open spec fn will_return_none(&self) -> bool {
-        true
+    open spec fn produces(&self) -> Seq<bool> {
+        Seq::new(if self.next == 0 { 2 } else if self.next == 1 { 1 } else { 0 }, |_i: int| true)
     }
 
     open spec fn decrease(&self) -> Option<nat> {

@@ -14,6 +14,7 @@ pub struct ExStdInstant(std::time::Instant);
 
 #[verifier::external_body]
 #[derive(Clone, Copy, Debug, Hash)]
+#[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct Instant(std::time::Instant);
 
 /// The instant as a point in time (abstract units).

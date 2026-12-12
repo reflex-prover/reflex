@@ -207,7 +207,7 @@ where CLID: RaftCommittedLeaderId
     #[verifier::prophetic]
     open spec fn remaining(&self) -> Seq<LogId<CLID>> { Seq::empty() }
     #[verifier::prophetic]
-    open spec fn will_return_none(&self) -> bool { false }
+    open spec fn produces(&self) -> Seq<bool> { Seq::empty() }
     open spec fn decrease(&self) -> Option<nat> { None }
     open spec fn peek(&self, index: int) -> Option<LogId<CLID>> { None }
 }

@@ -1318,7 +1318,7 @@ impl ClosestPeersIter {
     #[verifier::external_body] // [port, K3] iterator adapters over the map's values; trusted for what it states
     pub fn into_result(self) -> (r: impl Iterator<Item = PeerId>)
         ensures // [port, K3] the first `num_results` answered peers, in distance order
-            r.obeys_prophetic_iter_laws(), r.will_return_none(),
+            r.obeys_prophetic_iter_laws(), r.produces().all(|p: bool| p),
             self.result_is(r.remaining().map_values(|p: PeerId| peer_rank(p))),
     {
         self.closest_peers

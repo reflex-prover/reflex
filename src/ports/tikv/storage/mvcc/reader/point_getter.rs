@@ -1734,7 +1734,7 @@ mod tests {
         // When load_commit_ts is true, `access_locks` should be ignored and
         // the lock should be seen as conflict
         let err = must_get_entry_err(&mut getter, key, true);
-        assert!(matches!(err.0, box ErrorInner::KeyIsLocked { .. }));
+        assert!(matches!(err.0, deref!(ErrorInner::KeyIsLocked { .. })));
     }
 
     #[test]

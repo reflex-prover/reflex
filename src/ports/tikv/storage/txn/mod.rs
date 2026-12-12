@@ -112,9 +112,9 @@ impl ProcessResult {
         match self {
             ProcessResult::PessimisticLockRes {
                 res:
-                    Err(StorageError(box StorageErrorInner::Txn(Error(box ErrorInner::Mvcc(
-                        MvccError(box MvccErrorInner::KeyIsLocked(lock_info)),
-                    ))))),
+                    Err(StorageError(deref!(StorageErrorInner::Txn(Error(deref!(ErrorInner::Mvcc(
+                        MvccError(deref!(MvccErrorInner::KeyIsLocked(lock_info))),
+                    ))))))),
             } => Some(lock_info),
             _ => None,
         }

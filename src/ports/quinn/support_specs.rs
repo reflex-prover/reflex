@@ -286,10 +286,8 @@ pub broadcast proof fn axiom_byte_vec_len(v: &Vec<u8>)
 pub assume_specification<T>[ Option::<Option<T>>::flatten ](o: Option<Option<T>>) -> (r: Option<T>)
     ensures r == (match o { Some(x) => x, None => None });
 
-/// `Result::inspect_err`: calls `f` on the error, returns the result unchanged.
-pub assume_specification<T, E, F: FnOnce(&E)>[ Result::<T, E>::inspect_err ](r: Result<T, E>, f: F) -> (ret: Result<T, E>)
-    requires r matches Err(e) ==> f.requires((&e,)),
-    ensures ret == r;
+// `Result::inspect_err` (calls `f` on the error, returns the result unchanged): vstd states it since 0.2026.12, with the
+// same contract, so the port's own specification is gone.
 
 /// Overwriting a key a map already holds leaves its domain (proved).
 pub broadcast proof fn lemma_insert_existing_dom<K, V>(m: Map<K, V>, k: K, v: V)

@@ -356,17 +356,9 @@ pub assume_specification[ sm::Command::name ](c: &sm::Command) -> SMCommandName;
 
 // ---- std operations without a vstd specification -------------------------------------------------
 
-pub assume_specification<T: Ord>[ core::cmp::max::<T> ](a: T, b: T) -> (r: T)
-    ensures
-        r == a || r == b,
-        // [O3] std: `max(a, b)` is `a` when `a > b`, else `b`
-        <T as vstd::std_specs::cmp::OrdSpec>::obeys_cmp_spec() ==> (if <T as vstd::std_specs::cmp::OrdSpec>::cmp_spec(&a, &b) == core::cmp::Ordering::Greater { r == a } else { r == b });
-
-pub assume_specification<T: Ord>[ core::cmp::min::<T> ](a: T, b: T) -> (r: T)
-    ensures
-        r == a || r == b,
-        // [O4-4] std: `min(a, b)` is `b` when `a > b`, else `a`
-        <T as vstd::std_specs::cmp::OrdSpec>::obeys_cmp_spec() ==> (if <T as vstd::std_specs::cmp::OrdSpec>::cmp_spec(&a, &b) == core::cmp::Ordering::Greater { r == b } else { r == a });
+// `core::cmp::max` / `core::cmp::min`: vstd states them since 0.2026.12 (through `Ord::max` / `Ord::min`: the larger /
+// smaller by `cmp_spec`, `max` taking the second and `min` the first on a tie), so the port's own specifications of
+// both are gone.
 
 pub assume_specification<T>[ core::mem::replace::<T> ](dest: &mut T, src: T) -> (r: T)
     ensures *dest == src, r == *old(dest);
@@ -389,13 +381,8 @@ pub assume_specification<T, A: core::alloc::Allocator>[ VecDeque::<T, A>::front 
         d@.len() == 0 ==> r is None,
         d@.len() > 0 ==> r is Some && *r.unwrap() == d@[0];
 
-pub assume_specification<T: ?Sized, A: core::alloc::Allocator>[ <Arc<T, A> as AsRef<T>>::as_ref ](a: &Arc<T, A>) -> &T;
-/// [O4-3] `Arc::clone` is a new handle to the same value (Verus views an `Arc<T>` as its `T`).
-// [2026-10-28] `A: AllocatorClone`: what rustc 1.99 (Verus 0.2026.10.18+) requires of `Arc<T, A>: Clone`; the trait
-// is under `allocator_api` (rustc 1.97, the pinned release, does not have it, but that release no longer compiles the
-// crate for other reasons)
-pub assume_specification<T: ?Sized, A: core::alloc::AllocatorClone>[ <Arc<T, A> as Clone>::clone ](a: &Arc<T, A>) -> (r: Arc<T, A>)
-    ensures r == *a;
+// `<Arc as AsRef>::as_ref` and [O4-3] `<Arc as Clone>::clone` (a new handle to the same value): vstd states both since
+// 0.2026.12 (`&**a` and `*a`), so the port's own specifications are gone.
 
 // [O3] `bool`'s order (`false < true`; vstd has no specification for it): `RefVote::partial_cmp` orders two
 // votes with equal leader ids by their committed flags
@@ -528,6 +515,7 @@ pub fn abort_host() -> ! {
 
 // ---- [O3] generic order and clone facts the progress vectors require of their progress type -------
 /// Every result of `T::clone` equals its argument.
+#[verifier::prophetic] // Verus 0.2026.12: `call_ensures` is prophetic
 pub open spec fn clone_is_identity<T: Clone>() -> bool {
     forall|a: &T, b: T| #[trigger] call_ensures(<T as Clone>::clone, (a,), b) ==> b == *a
 }
@@ -1012,6 +1000,15 @@ pub proof fn lemma_total_order_instant()
 // ---- external traits in the bounds of verified items ---------------------------------------------
 // `AppData` (`D: AppData` of the payload types) and the runtime's `Instant` (`I: Instant` of the
 // leased vote); the mirror repeats each trait's own supertrait list.
+/// [O4-8] `ToString`, declared to the verifier (`ReplicationClosed::new` takes an `impl ToString`). No contract. Verus
+/// 0.2026.12 rejects a bound on a trait it has not been told of (a warning before).
+#[verifier::external_trait_specification]
+pub trait ExToString {
+    type ExternalTraitSpecificationFor: std::string::ToString;
+
+    fn to_string(&self) -> String;
+}
+
 #[verifier::external_trait_specification]
 pub trait ExAppData: crate::ports::openraft::base::OptionalFeatures + core::fmt::Debug + core::fmt::Display + 'static {
     type ExternalTraitSpecificationFor: crate::ports::openraft::AppData;

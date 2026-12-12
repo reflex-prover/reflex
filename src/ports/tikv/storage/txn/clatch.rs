@@ -740,8 +740,8 @@ impl CLatches {
             let (cell, handle) = self.slots[idx].acquire_write();
             let SlotCell { latch: mut latch, half: Tracked(mut half) } = cell;
             let ghost before = latch;
-            let Tracked(cred1) = create_open_invariant_credit();
-            let Tracked(cred2) = create_open_invariant_credit();
+            let tracked cred1 = create_open_invariant_credit();
+            let tracked cred2 = create_open_invariant_credit();
             proof {
                 assert(self.slots@[s].pred() == (SlotPred { size: self.size, tok_id: self.tok_id@, s, var_id: self.var_ids@[s] }));
                 c.observe(&half, self, StepPre { s, h: key_hash, who, kind: PreKind::Acq }, cred1);
@@ -902,8 +902,8 @@ impl CLatches {
         let (cell, handle) = self.slots[idx].acquire_write();
         let SlotCell { latch: mut latch, half: Tracked(mut half) } = cell;
         let ghost before = latch;
-        let Tracked(cred1) = create_open_invariant_credit();
-        let Tracked(cred2) = create_open_invariant_credit();
+        let tracked cred1 = create_open_invariant_credit();
+        let tracked cred2 = create_open_invariant_credit();
         proof {
             assert(self.slots@[s].pred() == (SlotPred { size: self.size, tok_id: self.tok_id@, s, var_id: self.var_ids@[s] }));
             c.observe(&half, self, StepPre { s, h: key_hash, who, kind: PreKind::Collect }, cred1);
@@ -1010,8 +1010,8 @@ impl CLatches {
             let (cell, handle) = self.slots[idx].acquire_write();
             let SlotCell { latch: mut latch, half: Tracked(mut half) } = cell;
             let ghost before = latch;
-            let Tracked(cred1) = create_open_invariant_credit();
-            let Tracked(cred2) = create_open_invariant_credit();
+            let tracked cred1 = create_open_invariant_credit();
+            let tracked cred2 = create_open_invariant_credit();
             proof {
                 assert(self.slots@[s].pred() == (SlotPred { size: self.size, tok_id: self.tok_id@, s, var_id: self.var_ids@[s] }));
                 c.observe(&half, self, StepPre { s, h: key_hash, who, kind: mode0 }, cred1);
