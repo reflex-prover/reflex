@@ -4617,7 +4617,7 @@ impl<L: LockManager> CTxnSchedulerInner<L> {
         let acquired = self.latches.acquire::<AcqClient<'_>>(&mut tctx.lock, cid, Tracked(tctx.toks.borrow_mut()), Tracked(&mut c));
         tctx.parked = Ghost(!acquired);
         let ghost cfin = c;
-        let tracked (half, mut tokmap) = c.into_parts();
+        let tracked (mut half, mut tokmap) = c.into_parts();
         proof {
             assert(cfin.frozen() == cinit.frozen());
             assert(cfin.k() == self.k() && cfin.c_init == c0);

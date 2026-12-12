@@ -53,6 +53,7 @@ pub assume_specification[ <u64 as From<VarInt>>::from ](v: VarInt) -> (r: u64)
 
 /// [port, Q3] `VarInt`'s derived order (`#[derive(PartialOrd)]` on its one `u64` field) compares the integers it
 /// holds (trusted, as the other `VarInt` specifications; it gives `<`, `>` and the rest their meaning).
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialOrdSpecImpl for VarInt {
     open spec fn obeys_partial_cmp_spec() -> bool { true }
     open spec fn partial_cmp_spec(&self, other: &VarInt) -> Option<core::cmp::Ordering> {
@@ -128,6 +129,7 @@ pub trait ExBufMut {
         ensures final(self).bytes() == old(self).bytes() + src@;
 }
 
+#[verifier::assume_external_impl]
 impl BufMutSpecImpl for Vec<u8> { open spec fn bytes(&self) -> Seq<u8> { self@ } }
 
 /// [port, Q3] The codec's encodings (trusted support, as its preconditions): a value's, a `VarInt`'s (the QUIC
@@ -187,26 +189,36 @@ pub struct ExIpv4Addr(std::net::Ipv4Addr);
 #[verifier::external_body]
 pub struct ExIpv6Addr(std::net::Ipv6Addr);
 
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for u8 { open spec fn encodable(&self) -> bool { true } open spec fn enc(&self) -> Seq<u8> { codec_enc(*self) } }
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for u16 { open spec fn encodable(&self) -> bool { true } open spec fn enc(&self) -> Seq<u8> { codec_enc(*self) } }
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for u32 { open spec fn encodable(&self) -> bool { true } open spec fn enc(&self) -> Seq<u8> { codec_enc(*self) } }
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for u64 { open spec fn encodable(&self) -> bool { true } open spec fn enc(&self) -> Seq<u8> { codec_enc(*self) } }
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for std::net::Ipv4Addr {
     open spec fn encodable(&self) -> bool { true } open spec fn enc(&self) -> Seq<u8> { codec_enc(*self) } }
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for std::net::Ipv6Addr {
     open spec fn encodable(&self) -> bool { true } open spec fn enc(&self) -> Seq<u8> { codec_enc(*self) } }
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for VarInt { open spec fn encodable(&self) -> bool { true } open spec fn enc(&self) -> Seq<u8> { var_enc(vi(*self)) } }
 /// A frame type encodes as the `VarInt` of its number (frame.rs: `write_var(self.0)`).
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for FrameType {
     open spec fn encodable(&self) -> bool { true }
     open spec fn enc(&self) -> Seq<u8> { var_enc(crate::ports::quinn::frame::ft_val(*self)) }
 }
 /// A stream id encodes as the `VarInt` of its value.
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for StreamId {
     open spec fn encodable(&self) -> bool { self.spec_value() < varint_bound() }
     open spec fn enc(&self) -> Seq<u8> { var_enc(self.spec_value()) }
 }
 /// Error codes (`write_var` of the code): not written by the core.
+#[verifier::assume_external_impl]
 impl CodecSpecImpl for crate::ports::quinn::transport_error::Code {
     uninterp spec fn encodable(&self) -> bool;
     uninterp spec fn enc(&self) -> Seq<u8>;

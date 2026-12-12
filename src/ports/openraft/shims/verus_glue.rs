@@ -826,10 +826,12 @@ pub proof fn lemma_bool_order()
 
 pub uninterp spec fn instant_cmp(a: HostInstant, b: HostInstant) -> core::cmp::Ordering;
 
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialOrdSpecImpl for HostInstant {
     open spec fn obeys_partial_cmp_spec() -> bool { true }
     open spec fn partial_cmp_spec(&self, other: &HostInstant) -> Option<core::cmp::Ordering> { Some(instant_cmp(*self, *other)) }
 }
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::OrdSpecImpl for HostInstant {
     open spec fn obeys_cmp_spec() -> bool { true }
     open spec fn cmp_spec(&self, other: &HostInstant) -> core::cmp::Ordering { instant_cmp(*self, *other) }
@@ -849,6 +851,7 @@ pub proof fn lemma_instant_order(a: HostInstant, b: HostInstant, c: HostInstant)
 
 /// [O4-7] The host clock's equality is structural (trusted: `HostInstant` derives `PartialEq` over `std::time::Instant`,
 /// whose equality is the derived one).
+#[verifier::assume_external_impl]
 impl vstd::std_specs::cmp::PartialEqSpecImpl for HostInstant {
     open spec fn obeys_eq_spec() -> bool { true }
     open spec fn eq_spec(&self, other: &HostInstant) -> bool { *self == *other }

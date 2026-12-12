@@ -27,6 +27,7 @@ verus! {
 /// voters.
 #[derive(Debug)]
 #[derive(PartialEq, Eq)]
+#[verifier::external_derive] // recursive through `Batch(Vec<Self>)`: a verified derive is a cyclic definition for Verus
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize), serde(bound = ""))]
 pub enum ChangeMembers<NID, N>
 where

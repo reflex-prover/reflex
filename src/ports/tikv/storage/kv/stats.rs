@@ -100,6 +100,7 @@ impl CfStatistics {
 }
 
 #[derive(Default, Debug)]
+#[verifier::external_derive(Debug)] // recursive through `Option<Box<Self>>`: a verified derive is a cyclic definition for Verus
 pub struct Statistics {
     pub lock: CfStatistics,
     pub write: CfStatistics,

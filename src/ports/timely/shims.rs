@@ -389,10 +389,12 @@ pub mod collections {
         open spec fn obeys_eq_spec() -> bool { <T as PartialEqSpec>::obeys_eq_spec() }
         open spec fn eq_spec(&self, other: &Self) -> bool { self.0.eq_spec(&other.0) }
     }
+    #[verifier::assume_external_impl]
     impl<T: PartialOrd> vstd::std_specs::cmp::PartialOrdSpecImpl for Reverse<T> {
         open spec fn obeys_partial_cmp_spec() -> bool { <T as PartialOrdSpec>::obeys_partial_cmp_spec() }
         open spec fn partial_cmp_spec(&self, other: &Self) -> Option<core::cmp::Ordering> { other.0.partial_cmp_spec(&self.0) }
     }
+    #[verifier::assume_external_impl]
     impl<T: Ord> vstd::std_specs::cmp::OrdSpecImpl for Reverse<T> {
         open spec fn obeys_cmp_spec() -> bool { <T as OrdSpec>::obeys_cmp_spec() }
         open spec fn cmp_spec(&self, other: &Self) -> core::cmp::Ordering { other.0.cmp_spec(&self.0) }
