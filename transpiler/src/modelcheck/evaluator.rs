@@ -1332,6 +1332,20 @@ pub fn eval_builtin_static_call(
         }
     }
 
+    // `set_int_range(lo, hi)`: the integers in [lo, hi). TLA+ `a..b` is translated to
+    // `vstd::set_lib::set_int_range(a, b + 1)`.
+    if args.len() == 2 && func.segments.last().is_some_and(|s| s == "set_int_range") {
+        let as_int = |value: &RuntimeValue| match value {
+            RuntimeValue::Int(v) => Some(*v),
+            RuntimeValue::Nat(v) => Some(*v as i128),
+            _ => None,
+        };
+        if let (Some(lo), Some(hi)) = (as_int(&args[0]), as_int(&args[1])) {
+            let elements: Vec<RuntimeValue> = (lo..hi).map(RuntimeValue::Int).collect();
+            return Ok(Some(RuntimeValue::set_bounded(elements, &bounds)?));
+        }
+    }
+
     let segments = normalized_path_segments(func);
     if segments.len() != 2 {
         return Ok(None);
@@ -2191,6 +2205,42 @@ mod tests {
             )
             .unwrap()
         );
+    }
+
+    #[test]
+    fn test_eval_set_int_range_is_half_open() {
+        // TLA+ `a..b` is translated to `vstd::set_lib::set_int_range(a, b + 1)` (#32).
+        let path = Path {
+            segments: vec![
+                "vstd".to_string(),
+                "set_lib".to_string(),
+                "set_int_range".to_string(),
+            ],
+        };
+        let range = |lo: i128, hi: i128| {
+            eval_builtin_static_call(
+                &path,
+                &[RuntimeValue::Int(lo), RuntimeValue::Int(hi)],
+                test_bounds(),
+            )
+            .unwrap()
+            .expect("set_int_range is a builtin")
+        };
+        let len = |value: &RuntimeValue| match value {
+            RuntimeValue::Set(items) => items.len(),
+            other => panic!("expected a set, got {:?}", other),
+        };
+        let has = |value: &RuntimeValue, n: i128| match value {
+            RuntimeValue::Set(items) => items.contains(&RuntimeValue::Int(n)),
+            other => panic!("expected a set, got {:?}", other),
+        };
+
+        let one_to_three = range(1, 4);
+        assert_eq!(len(&one_to_three), 3);
+        assert!(has(&one_to_three, 1) && has(&one_to_three, 3));
+        assert!(!has(&one_to_three, 0) && !has(&one_to_three, 4));
+        assert_eq!(len(&range(2, 2)), 0, "empty when lo == hi");
+        assert_eq!(len(&range(3, 1)), 0, "empty when lo > hi");
     }
 
     #[test]
