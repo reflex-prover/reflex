@@ -16,6 +16,8 @@ mod std_specs {
     use vstd::prelude::*;
     verus! {
     /// `cmp::max`: one of its arguments, the larger under a lawful order (the crate-wide specification's text).
+    /// vstd states it itself from Verus 0.2026.12 on.
+    #[cfg(not(vstd_hash_wf))]
     pub assume_specification<T: Ord>[ core::cmp::max::<T> ](a: T, b: T) -> (r: T)
         ensures
             r == a || r == b,
