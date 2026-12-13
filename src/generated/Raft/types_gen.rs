@@ -327,7 +327,7 @@ impl Clone for CConfChange {
             CConfChange::NoChange => CConfChange::NoChange,
             CConfChange::AddVoter { node } => CConfChange::AddVoter { node: *node },
             CConfChange::RemoveVoter { node } => CConfChange::RemoveVoter { node: *node },
-            CConfChange::EnterJoint { adds, removes } => CConfChange::EnterJoint { adds: clone_hashset_u64(adds), removes: clone_hashset_u64(removes) },
+            CConfChange::EnterJoint { adds, removes } => { proof { crate::common::collections::hash_wf::trusted_hash_set_ok(adds); crate::common::collections::hash_wf::trusted_hash_set_ok(removes); } CConfChange::EnterJoint { adds: clone_hashset_u64(adds), removes: clone_hashset_u64(removes) } },
             CConfChange::LeaveJoint => CConfChange::LeaveJoint,
         }
     }

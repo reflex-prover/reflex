@@ -919,13 +919,21 @@ ensures
                             (s_mid, vec![])
 
                         } else {
+                                                        proof {
+                                assert(s_mid@.log =~= s@.log);
+                                assert(s_mid@.log.len() == s@.log.len());
+                            }
                             CHandleAppendResponse(&s_mid, c, term, success, match_index, follower_id, &follower, &new_match_index)
+
                         } }
 
                     }
                 } else {
                                         let follower = ((*follower_id) as u64);
-                    CHandleAppendReject(&s_mid, c, term, success, match_index, follower_id, &follower)
+                    { proof {
+                        assert(s_mid@.log =~= s@.log);
+                        assert(s_mid@.log.len() == s@.log.len());
+                    }; CHandleAppendReject(&s_mid, c, term, success, match_index, follower_id, &follower) }
 
                 }
             }

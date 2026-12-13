@@ -2841,10 +2841,16 @@ impl Translator {
     /// requires properties of `s.field`.
     ///
     /// Generates: `proof { assert(s_mid@.field =~= s@.field); }`
-    /// for each field mentioned in `extra_requires` of any called function.
+    /// for each field mentioned in `extra_requires` of any called function, or of the
+    /// enclosing function itself (`own_requires`): a bound the caller assumes of
+    /// `s.field` reaches the delegated call only through the helper's result, and the
+    /// callee's preconditions need not name the field (`CHandleAppendResponse` asks
+    /// for `*new_match_index < u64::MAX`, which follows from the caller's bound on
+    /// `s.log` once `s_mid` is known to keep the log).
     fn inject_helper_preserves_proofs(
         body: ExecExpr,
         extra_requires: &HashMap<String, Vec<String>>,
+        own_requires: &[String],
     ) -> ExecExpr {
         // Find Let bindings of helper calls: let s_mid = Chelper(s, ...)
         // Then scan for Call expressions that use s_mid and have extra_requires mentioning s.field
@@ -2852,7 +2858,7 @@ impl Translator {
         if helper_bindings.is_empty() {
             return body;
         }
-        Self::inject_preserves_in_branches(body, &helper_bindings, extra_requires)
+        Self::inject_preserves_in_branches(body, &helper_bindings, extra_requires, own_requires)
     }
 
     /// Find let bindings of the form `let var = Chelper(input, ...)` in the top-level block.
@@ -2895,6 +2901,7 @@ impl Translator {
         expr: ExecExpr,
         helper_bindings: &[(String, String)],
         extra_requires: &HashMap<String, Vec<String>>,
+        own_requires: &[String],
     ) -> ExecExpr {
         match expr {
             ExecExpr::If {
@@ -2907,20 +2914,26 @@ impl Translator {
                     *then_branch,
                     helper_bindings,
                     extra_requires,
+                    own_requires,
                 )),
                 else_branch: else_branch.map(|eb| {
                     Box::new(Self::inject_preserves_in_branches(
                         *eb,
                         helper_bindings,
                         extra_requires,
+                        own_requires,
                     ))
                 }),
             },
             ExecExpr::Block(stmts) => {
                 let mut new_stmts = Vec::new();
                 for stmt in stmts {
-                    let stmt =
-                        Self::inject_preserves_in_branches(stmt, helper_bindings, extra_requires);
+                    let stmt = Self::inject_preserves_in_branches(
+                        stmt,
+                        helper_bindings,
+                        extra_requires,
+                        own_requires,
+                    );
                     new_stmts.push(stmt);
                 }
                 ExecExpr::Block(new_stmts)
@@ -2945,10 +2958,25 @@ impl Translator {
                     if let Some((_, original_input)) =
                         helper_bindings.iter().find(|(bound, _)| bound == &arg_name)
                     {
-                        // Check if the callee has extra_requires mentioning fields
-                        if let Some(requires) = extra_requires.get(&callee_name) {
+                        // Check if the callee, or the enclosing function, has
+                        // extra_requires mentioning fields
+                        let callee_requires = extra_requires
+                            .get(&callee_name)
+                            .map(|v| v.as_slice())
+                            .unwrap_or(&[]);
+                        {
                             let mut proof_stmts = Vec::new();
-                            for req in requires {
+                            let own_first = if callee_requires
+                                .iter()
+                                .any(|req| req.contains(&format!("{}.log", original_input)))
+                            {
+                                None
+                            } else {
+                                own_requires
+                                    .iter()
+                                    .find(|req| req.contains(&format!("{}.log", original_input)))
+                            };
+                            for req in callee_requires.iter().chain(own_first) {
                                 // Extract field names from requires like "s.log@.len() < u64::MAX as int"
                                 // Look for patterns: original_input.field
                                 let field_pattern = format!("{}.log", original_input);
@@ -7143,7 +7171,7 @@ impl Translator {
         let body = Self::strip_double_ref_on_inputs(body, &ctx);
 
         // If generate_proofs is enabled, analyze the body and append proof blocks
-        let body = self.maybe_append_proof_block(body, &return_type);
+        let body = self.maybe_append_proof_block_in(body, &return_type, Some(&exec_name));
 
         // When assume_postconditions is enabled, use targeted proof reduction where possible.
         // Otherwise keep the existing trusted fallback.
@@ -7221,7 +7249,7 @@ impl Translator {
         let body = Self::strip_double_ref_on_inputs(body, &ctx);
 
         // If generate_proofs is enabled, analyze the body and append proof blocks
-        let body = self.maybe_append_proof_block(body, &return_type);
+        let body = self.maybe_append_proof_block_in(body, &return_type, Some(&exec_name));
 
         // For string-constant helpers (e.g., Follower == "follower"),
         // the ensures clause may be hard to verify automatically.
@@ -7334,7 +7362,20 @@ impl Translator {
     ///   `StructExpr { ... }`
     /// into:
     ///   `Block [ Let { result = StructExpr }, ProofBlock { lemma_calls }, Var(result) ]`
+    #[cfg(test)]
     fn maybe_append_proof_block(&self, body: ExecExpr, return_type: &ExecType) -> ExecExpr {
+        self.maybe_append_proof_block_in(body, return_type, None)
+    }
+
+    /// `maybe_append_proof_block` for the body of the function named `fn_name`
+    /// (its exec name), whose own `extra_requires` then take part in the
+    /// field-preservation proofs.
+    fn maybe_append_proof_block_in(
+        &self,
+        body: ExecExpr,
+        return_type: &ExecType,
+        fn_name: Option<&str>,
+    ) -> ExecExpr {
         if !self.config.generate_proofs {
             return body;
         }
@@ -7398,7 +7439,11 @@ impl Translator {
         // result (e.g., s_mid from Cstep_down_if_needed) is passed to a delegated
         // call whose extra_requires reference fields of the original input.
         let body = if needs.has_delegating_call_in_conditional {
-            Self::inject_helper_preserves_proofs(body, &self.config.extra_requires)
+            let own_requires = fn_name
+                .and_then(|name| self.config.extra_requires.get(name))
+                .map(|v| v.as_slice())
+                .unwrap_or(&[]);
+            Self::inject_helper_preserves_proofs(body, &self.config.extra_requires, own_requires)
         } else {
             body
         };

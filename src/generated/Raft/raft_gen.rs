@@ -1030,7 +1030,10 @@ ensures
                     }
                 } else {
                                         let follower = ((*follower_id) as u64);
-                    CHandleAppendRejectStrict(&s_mid, c, term, success, match_index, follower_id, &follower)
+                    { proof {
+                        assert(s_mid@.log =~= s@.log);
+                        assert(s_mid@.log.len() == s@.log.len());
+                    }; CHandleAppendRejectStrict(&s_mid, c, term, success, match_index, follower_id, &follower) }
 
                 }
             }

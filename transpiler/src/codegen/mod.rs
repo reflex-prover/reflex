@@ -650,15 +650,34 @@ impl TypeGenerator {
                         .zip(types.iter())
                         .map(|(n, t)| self.clone_bound_field(n, t))
                         .collect();
-                    format!(
-                        "{}::{}({}) => {}::{}({}),",
-                        exec_name,
-                        vn,
-                        names.join(", "),
-                        exec_name,
-                        vn,
-                        clones.join(", ")
-                    )
+                    let trusted: Vec<String> = names
+                        .iter()
+                        .zip(types.iter())
+                        .filter(|(_, t)| Self::is_hashset_u64(t))
+                        .map(|(n, _)| Self::trusted_hash_set_ok(n))
+                        .collect();
+                    if trusted.is_empty() {
+                        format!(
+                            "{}::{}({}) => {}::{}({}),",
+                            exec_name,
+                            vn,
+                            names.join(", "),
+                            exec_name,
+                            vn,
+                            clones.join(", ")
+                        )
+                    } else {
+                        format!(
+                            "{}::{}({}) => {{ proof {{ {} }} {}::{}({}) }},",
+                            exec_name,
+                            vn,
+                            names.join(", "),
+                            trusted.join(" "),
+                            exec_name,
+                            vn,
+                            clones.join(", ")
+                        )
+                    }
                 }
                 VariantFields::Struct(fields) => {
                     let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
@@ -666,20 +685,49 @@ impl TypeGenerator {
                         .iter()
                         .map(|f| format!("{}: {}", f.name, self.clone_bound_field(&f.name, &f.ty)))
                         .collect();
-                    format!(
-                        "{}::{} {{ {} }} => {}::{} {{ {} }},",
-                        exec_name,
-                        vn,
-                        names.join(", "),
-                        exec_name,
-                        vn,
-                        clones.join(", ")
-                    )
+                    let trusted: Vec<String> = fields
+                        .iter()
+                        .filter(|f| Self::is_hashset_u64(&f.ty))
+                        .map(|f| Self::trusted_hash_set_ok(&f.name))
+                        .collect();
+                    if trusted.is_empty() {
+                        format!(
+                            "{}::{} {{ {} }} => {}::{} {{ {} }},",
+                            exec_name,
+                            vn,
+                            names.join(", "),
+                            exec_name,
+                            vn,
+                            clones.join(", ")
+                        )
+                    } else {
+                        format!(
+                            "{}::{} {{ {} }} => {{ proof {{ {} }} {}::{} {{ {} }} }},",
+                            exec_name,
+                            vn,
+                            names.join(", "),
+                            trusted.join(" "),
+                            exec_name,
+                            vn,
+                            clones.join(", ")
+                        )
+                    }
                 }
             };
             code.push_str(&format!("{}        {}\n", self.indent, arm));
         }
         code.push_str(&format!("{}    }}\n{}}}\n}}\n\n", self.indent, self.indent));
+    }
+
+    /// The proof step that a hash-set payload bound in a `match` arm is well
+    /// formed. An enum's validity predicate does not carry this yet (a
+    /// struct's does), so the verified clone takes it from the crate's trusted
+    /// lemma; `clone_hashset_u64` only describes the copy of a well-formed set.
+    fn trusted_hash_set_ok(name: &str) -> String {
+        format!(
+            "crate::common::collections::hash_wf::trusted_hash_set_ok({});",
+            name
+        )
     }
 
     /// The clone of a field bound by reference in a `match` arm.
