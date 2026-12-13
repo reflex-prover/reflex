@@ -91,7 +91,7 @@ The following command checks the top theorem of the OpenRaft demo.
 
 ```bash
 git clone https://github.com/reflex-prover/reflex.git && cd reflex
-verus --crate-type=dylib src/lib.rs --verify-module ports::openraft_exec_bridge
+verus --cfg vstd_hash_wf --crate-type=dylib src/lib.rs --verify-module ports::openraft_exec_bridge
 # verification results:: 39 verified, 0 errors
 ```
 

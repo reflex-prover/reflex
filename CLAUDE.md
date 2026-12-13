@@ -65,24 +65,29 @@ Read these before working:
 
 ```bash
 # One module (targeted; Verus still loads the whole crate, so expect minutes)
-"$VERUS_BIN" --crate-type=dylib src/lib.rs --verify-module ports::deltars::coupling::dist_bridge
+"$VERUS_BIN" --cfg vstd_hash_wf --crate-type=dylib src/lib.rs --verify-module ports::deltars::coupling::dist_bridge
 
 # One function
-"$VERUS_BIN" --crate-type=dylib src/lib.rs --verify-only-module <module> --verify-function <name>
+"$VERUS_BIN" --cfg vstd_hash_wf --crate-type=dylib src/lib.rs --verify-only-module <module> --verify-function <name>
 
 # The whole crate: library, specs, safety proofs, every case
-"$VERUS_BIN" --crate-type=dylib src/lib.rs
+"$VERUS_BIN" --cfg vstd_hash_wf --crate-type=dylib src/lib.rs
 
 # The GitHub Actions workflow, locally (one log per job under ci-local/)
 scripts/ci_local.sh            # all jobs
-scripts/ci_local.sh verify     # a subset: format test lint verify rolling drift mako
+scripts/ci_local.sh rolling    # a subset: format test lint verify rolling drift
 ```
+
+`--cfg vstd_hash_wf` is for Verus 0.2026.12 and later, whose standard-library specifications track hash-table
+well-formedness (`scripts/verus_cfg.sh "$VERUS_BIN"` prints the flag for the Verus at hand). The cases need such
+a release; `src/ports/hash_wf.rs` and `docs/dev/verus-2026-12.md` say what the ports take on trust there.
 
 Verify at Verus's default resource limit; CI does. A change to `src/protocol/ghost_log_*.rs` or to a spec
 needs the whole crate, because every case depends on them.
 
-**Requirements:** Verus (CI pin: release/0.2026.08.02.b677dd5 with rustc 1.97.1; rolling job: the newest
-release), Python 3, and `scons` (`pip install scons`) for the full build
+**Requirements:** Verus 0.2026.12.11 or newer (rustc 1.100.1; the `rolling` job runs the newest release; the pinned
+`verify` job, release/0.2026.08.02.b677dd5 with rustc 1.97.1, predates what the cases need and is not part of the
+gate), Python 3, and `scons` (`pip install scons`) for the full build
 (`scons --verus-path=/path/to/verus`).
 
 ## Code Organization

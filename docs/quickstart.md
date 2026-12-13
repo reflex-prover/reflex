@@ -7,44 +7,47 @@ of your own.
 
 We test on x86-64 Linux. You need:
 
-- Verus `0.2026.10.18.7d82994` with Rust `1.99.1`. The numbers below were measured with this version.
+- Verus `0.2026.12.11.db8bdff` with Rust `1.100.1`. The numbers below were measured with this version.
+  With this release and later ones, pass `--cfg vstd_hash_wf` as the commands below do: it tells the crate
+  that the standard library's specifications track hash-table well-formedness
+  (`scripts/verus_cfg.sh "$VERUS_BIN"` prints the flag for whichever Verus you have).
 - Python 3 for the scripts. `scons` and .NET 6 are needed only for the full CI build.
 
 ```bash
 git clone https://github.com/reflex-prover/reflex.git && cd reflex
 
 # Verus: a release binary and its matching Rust toolchain
-V=0.2026.10.18.7d82994
-curl -LO https://github.com/verus-lang/verus/releases/download/release/$V/verus-$V-x86-linux.zip
-unzip -q verus-$V-x86-linux.zip -d "$HOME" && rustup toolchain install 1.99.1
+V=0.2026.12.11.db8bdff
+curl -LO https://github.com/verus-lang/verus/releases/download/release/rolling/$V/verus-$V-x86-linux.zip
+unzip -q verus-$V-x86-linux.zip -d "$HOME" && rustup toolchain install 1.100.1
 export VERUS_BIN="$HOME/verus-x86-linux/verus"
 ```
 
 **1. Check a small example** (a toy append service with batching, compaction and recovery):
 
 ```bash
-"$VERUS_BIN" --crate-type=lib src/lib.rs \
+"$VERUS_BIN" --cfg vstd_hash_wf --crate-type=lib src/lib.rs \
   --verify-only-module examples::ghost_log_toy::model \
   --verify-only-module examples::ghost_log_toy::image \
   --verify-only-module examples::ghost_log_toy::server \
   --verify-only-module examples::ghost_log_toy::path
-# verification results:: 32 verified, 0 errors
+# verification results:: 35 verified, 0 errors
 ```
 
 This takes a few minutes, most of which Verus spends loading the crate.
 
-**2. Check one case's top theorem** (OpenRaft, about nine minutes):
+**2. Check one case's top theorem** (OpenRaft, about six minutes):
 
 ```bash
-"$VERUS_BIN" --crate-type=dylib src/lib.rs --verify-module ports::openraft_exec_bridge
+"$VERUS_BIN" --cfg vstd_hash_wf --crate-type=dylib src/lib.rs --verify-module ports::openraft_exec_bridge
 # verification results:: 39 verified, 0 errors
 ```
 
 **3. Check everything** (the library, every spec and safety proof, every case):
 
 ```bash
-"$VERUS_BIN" --crate-type=dylib src/lib.rs
-# verification results:: 12217 verified, 0 errors     (about 20 minutes on a 64-core server)
+"$VERUS_BIN" --cfg vstd_hash_wf --crate-type=dylib src/lib.rs
+# verification results:: 13259 verified, 0 errors     (about 12 minutes on a 64-core server)
 ```
 
 `scripts/ci_local.sh` runs the full CI locally: formatting, transpiler tests, lints, verification,

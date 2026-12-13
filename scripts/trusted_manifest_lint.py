@@ -24,6 +24,7 @@ if '--port' in sys.argv:
 if '--manifest' in sys.argv:
     MANIFEST = os.path.join(ROOT, sys.argv[sys.argv.index('--manifest') + 1])
 FN = re.compile(r'\bfn\s+([A-Za-z_][A-Za-z0-9_]*)')
+CONST = re.compile(r'\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*:')
 TYPE = re.compile(r'\b(?:struct|enum|union)\s+([A-Za-z_][A-Za-z0-9_]*)')
 
 
@@ -38,9 +39,11 @@ def scan():
             if s.startswith('#[verifier::external_body]') or s.startswith('#[verifier(external_body)]'):
                 j = i + 1
                 # the item the attribute is on: the next function, or the next type (a struct the shim hides)
-                while j < len(lines) and not FN.search(lines[j].split('//')[0]) and not TYPE.search(lines[j].split('//')[0]):
+                while (j < len(lines) and not FN.search(lines[j].split('//')[0]) and not TYPE.search(lines[j].split('//')[0])
+                       and not CONST.search(lines[j].split('//')[0])):
                     j += 1
-                m = FN.search(lines[j].split('//')[0])
+                code = lines[j].split('//')[0]
+                m = FN.search(code) or (None if TYPE.search(code) else CONST.search(code))   # a const whose initializer the verifier does not read
                 if m:
                     found[(rel, m.group(1), 'external_body')] += 1
                     docs.setdefault((rel, m.group(1)), doc_at(lines, i))

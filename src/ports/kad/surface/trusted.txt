@@ -11,6 +11,8 @@
 # shims/libp2p_swarm.rs
 # shims/sha2.rs
 
+# mod.rs
+mod.rs:K_VALUE                                       external_body  [Verus 0.2026.12] the constant `20`, inside `verus!` so that verified structs can name it in an array length; its initializer (`NonZeroUsize::new(20).unwrap()`) stays unread, as before
 # behaviour.rs
 behaviour.rs:addrs_vec_k3                            external_body  [port, K3-9, T9-call] `a.iter().cloned().collect::<Vec<_>>()` on a table entry's addresses (the transport's, D9): not specified.
 behaviour.rs:applied_event_k3                        external_body  [port, K3, T13-shell] The applied-candidate arm of `NetworkBehaviour::poll`, verbatim: it reports a candidate the table applied, walking to
@@ -72,6 +74,7 @@ kbucket/key.rs:axiom_log2_bound                      admit          [port, K3] T
 kbucket/key.rs:axiom_rank_of_kb_injective            admit          the XOR metric and the key codec (KG1, the `U256` arithmetic): stated in the item's doc
 kbucket/key.rs:axiom_top_bit                         admit          [port, K3] Trusted (the `U256` arithmetic): the integer part of the logarithm of a non-zero distance is a set bit.
 kbucket/key.rs:borrow_bytes                          uninterp       [port, K3] The bytes a preimage hashes (its `Borrow<[u8]>`); pinned for the preimages the port uses.
+kbucket/key.rs:clone                                 assume_spec    [Verus 0.2026.12] the derived `Clone` of `KeyBytes` (a `Copy` byte array) returns its argument; older Verus gave a derived clone this contract by itself
 kbucket/key.rs:cmp                                   external_body  a derived trait impl (`cmp`) outside the subset; contract: by the value view (bytes, ticks) (T3)
 kbucket/key.rs:dist_bit                              uninterp       [port, K3] Bit `i` of a distance (the `U256`'s `bit(i)`).
 kbucket/key.rs:dist_val                              uninterp       [port, K2] The distance as an integer (the `U256`'s value).
@@ -206,6 +209,7 @@ shims/std_specs.rs:axiom_from_iterator_ensures       admit          [K3] Trusted
 shims/std_specs.rs:axiom_exact_len                   admit          [K3] Trusted (`ExactSizeIterator`'s contract): `len()` is the number of items the iterator yields.
 shims/std_specs.rs:axiom_query_id_key_model          admit          [K3] Trusted: `QueryId`'s `Eq` and `Hash` are those of the `usize` it wraps (derived), so it obeys vstd's key model for hash maps.
 shims/std_specs.rs:axiom_vec_into_iter               admit          [K3] Trusted (std's `IntoIterator for Vec`, as vstd's `into_iter` specification states): a vector yields its elements in order.
+shims/std_specs.rs:into_iter_remaining               uninterp       [K3] the items `into_iter()` yields; vstd stated this function up to 0.2026.12 and the port keeps it as its own (its axioms are the `axiom_*` lines here)
 shims/std_specs.rs:btree_get_mut                     external_body  `m.get_mut(k)` on a `BTreeMap`, which the pinned vstd does not specify (the rolling one does, so an `assume_specification` here would clash
 shims/std_specs.rs:btree_insert_k3                   external_body  [K3-5] `m.insert(k, v)`, `m.len()`, `m.pop_last()` on a `BTreeMap` (a GET query's caching candidates); the call sites use these forwards (T9
 shims/std_specs.rs:btree_iter_mut                    external_body  [perf, P-K2] `m.iter_mut()` (T9-call): see `BTreeIterMutK`.
