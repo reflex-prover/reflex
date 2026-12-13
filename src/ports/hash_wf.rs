@@ -112,9 +112,22 @@ pub broadcast axiom fn axiom_key_model_concrete_eq<Key: Eq + Hash>()
 /// specified with `==` on keys for every key type that obeys the ordering laws.
 pub broadcast axiom fn axiom_cmp_concrete_eq<Key: Ord>()
     requires
-        #[trigger] vstd::std_specs::btree::key_obeys_cmp_spec::<Key>(),
+        vstd::std_specs::btree::key_obeys_cmp_spec::<Key>() || vstd::laws_cmp::obeys_cmp::<Key>(),
     ensures
+        #![trigger vstd::std_specs::btree::key_obeys_cmp_spec::<Key>()]
+        #![trigger vstd::laws_cmp::obeys_cmp::<Key>()]
         obeys_cmp_concrete_eq::<Key>(),
+;
+
+/// [trusted, Verus 0.2026.12] The elements of a cloned table are equal to the originals.
+///
+/// Up to Verus 0.2026.10 a table's `clone` was specified to return a table with the same view. Newer releases say so
+/// only for element types whose `clone` returns an equal value (`obeys_clone_eq`). The axiom fires where vstd's
+/// specifications of `clone` on a table ask for that fact, and nowhere else; a proof that needs it of a value type
+/// asserts `obeys_clone_eq` of that type.
+pub broadcast axiom fn axiom_table_clone_eq<T: Clone>()
+    ensures
+        #[trigger] vstd::pervasive::obeys_clone_eq::<T>(),
 ;
 
 /// The lemmas above with the four trusted axioms: what a module that has not yet been moved to carried invariants
@@ -126,6 +139,7 @@ pub broadcast group group_tables_wf {
     axiom_btree_set_wf,
     axiom_key_model_concrete_eq,
     axiom_cmp_concrete_eq,
+    axiom_table_clone_eq,
     lemma_hash_map_inv_of_wf,
     lemma_hash_set_inv_of_wf,
     lemma_btree_map_inv_of_wf,

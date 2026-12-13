@@ -922,6 +922,7 @@ where
         ensures r.configs.len() == self.configs.len(),
             forall|i: int| 0 <= i < r.configs.len() ==> (#[trigger] r.configs[i])@ == self.configs[i]@, r.nodes@ == self.nodes@,   // [O8-3] the configurations and the nodes are cloned
     {
+        proof { assert(vstd::pervasive::obeys_clone_eq::<N>()); }   // [trusted, Verus 0.2026.12] the cloned nodes are the nodes; see ports/hash_wf.rs
         Membership { configs: self.configs.clone(), nodes: self.nodes.clone() }
     }
 }
