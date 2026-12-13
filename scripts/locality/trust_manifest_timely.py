@@ -19,7 +19,7 @@ GROUPS = {
     "T4 std gaps": """
         progress/frontier.rs:clone_from external_body
         progress/operate.rs:remaining uninterp
-        progress/operate.rs:will_return_none uninterp
+        progress/operate.rs:produces uninterp
         shims.rs:abort external_body
         shims.rs:binary_search_port external_body
         shims.rs:checked_add_*12 external_body
@@ -53,7 +53,7 @@ GROUPS = {
         shims.rs:split2 external_body
         shims.rs:split_last assume_spec
         shims.rs:view uninterp
-        shims.rs:will_return_none*3 uninterp
+        shims.rs:produces*3 uninterp
         shims.rs:wrapping_add_i64 external_body
         shims.rs:wrapping_neg_i64 external_body
     """,

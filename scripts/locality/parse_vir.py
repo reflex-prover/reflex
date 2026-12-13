@@ -44,7 +44,9 @@ def refs_in(toks, lo, hi):
 
 
 def parse_item(text):
-    toks = TOK.findall(text)
+    # Verus 0.2026.12 marks every type-namespace path segment (a module, a type) with `t%`:
+    # `lib::t%ports::t%raftrs::...`. Drop the marker so paths read as they did before.
+    toks = [t if t.startswith('"') else t.replace('::t%', '::') for t in TOK.findall(text)]
     # unwrap (@ "span" (Function ...))
     start = 0
     top_span = None

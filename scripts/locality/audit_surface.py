@@ -55,7 +55,7 @@ CASES = {
         names=[
             ('bindings', r'sent_ok|send_at|send_need|entry_need|entry_ok|queue_ok|event_ok|event_pred|event_need|out_need|recorded|found_output|providers_output|put_output_matches|put_key|ranks_of|reports_event|response_output|says|request_body|reply_body_ok|rpc_ok|is_message|carries_message|stream_rpc|proto_ttl|delivers_reply'),
             ('coupling', r'^inv$|live_ok|table_inv|touched_ok|query_inv|pq_ok|queries_view|puts_ok|waits_ok|boot_ok|announce_ok|jobs_ok|own_ok|node_view|^g[a-z]+$|^maint$|bucket_maint|pending_applied|keeps_key|walked|^zin$|^zout$|placed|^holds$|^mid0$|^sched|^class$|^pset$|cow_rec|answered_seq|waiting_ok|waiting_set|merged|^agree$|result_is|emitted|members|outcomes_ok|is_contacted|^pool$|key_order|^requests$|disabled|kg16|unread_now'),
-            ('structural', r'^wf$|_wf$|well_formed|bounded|sorted|no_dup|len_ok|is_disjoint|it_disjoint|udom|uowner|NUM_BUCKETS|num_buckets|num_nodes|^cap$|has_room|^index$|^n$|^pos$|^fin$|^orig$|^remaining$|exact_len|delay_fired'),
+            ('structural', r'^wf$|_wf$|well_formed|bounded|sorted|no_dup|len_ok|is_disjoint|it_disjoint|udom|uowner|NUM_BUCKETS|num_buckets|num_nodes|^cap$|has_room|^index$|^n$|^pos$|^fin$|^orig$|^remaining$|^into_iter_remaining$|^K_VALUE$|exact_len|delay_fired'),
             ('views', r'view|rank|key_of|value_of|addr|deadline|ticks|time_of|anon|model_config|peer_bytes|bucket_of|cands|seeds_of'
                       r'|^spec_|_of$|_at$|^at$|^it_|npaths|owner|path|^idx$|resp_cand|honest_key|asref_kb|dur_secs|looks_up|gnext_seq|own_snapshot|log2|dist_bit|dist_val|kb_dist|into_kb|into_key|from_spec|borrow_bytes|app_key_bytes|instant_|^own_key$'),
         ],
@@ -96,7 +96,7 @@ CASES = {
             ('scope', r'^gate$|laws_hold|acyclic|tables_ok|tables_exact|exact$|view_exact|out_flags|guarded|obeys_summary_spec|^io_bound$'),
             ('bindings', r'told|outputs_ok|scope_out|out_pending|sent|sends_of|spec_sent|received|out_view|outs_since|pushed|^io_step$'),
             ('coupling', r'logs_core|^logs$|init_ready|refines|reachable|records|init_lview|consts|replay_fields_inv'),
-            ('structural', r'^wf$|_wf$|wf_at|wf_ord|well_formed|bounded|shape|frame_parts|same_view|loc_ok|^structural$|distinct_|frame_ok|source_ok|target_ok|node0_rows_empty|obeys_order_spec|^bound$|exposes|count_inv|nonzero_delta|key_in|keys_subset|^remaining$|will_return_none|^decrease$|^batch$'),
+            ('structural', r'^wf$|_wf$|wf_at|wf_ord|well_formed|bounded|shape|frame_parts|same_view|loc_ok|^structural$|distinct_|frame_ok|source_ok|target_ok|node0_rows_empty|obeys_order_spec|^bound$|exposes|count_inv|nonzero_delta|key_in|keys_subset|^remaining$|produces|^decrease$|^batch$'),
             ('views', r'view|pconfig_of|dataflow_of|zmset_of|batch_msg|reloc|loc_index|loc_of_index|num_locations|node_offset|ext_of|worklist|pending|frontier|image|ent_img|summaries|conn|tables_of|stash|builder'
                       r'|^spec_|count_true|^dataflow$|^ext$|^inputs$|^outputs$|log_of|tracks|n0_source|n0_target'),
         ],

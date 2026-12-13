@@ -82,12 +82,12 @@ how the code's values read as the spec's (the meaning of every comparison the th
 | `conn_flat` | `src/ports/timely/alpha.rs:1168` | 9 | An input's connectivity flattened to `(output, summary)` pairs, in order: what `allocate_from`'s `flat_map` builds for the tracker's `nodes` table. |
 | `loc_of_index` | `src/ports/timely/alpha.rs:434` | 9 | The location at index `i`. |
 | `tables_of` | `src/ports/timely/alpha.rs:1235` | 8 | What the constructor delivers about the tracker's fixed tables, in the builder's terms: the shape is the builder's, each input's `nodes` row is its connectiv... |
-| `view` | `src/ports/timely/shims.rs:923` | 8 |  |
+| `view` | `src/ports/timely/shims.rs:925` | 8 |  |
 | `sm_of` | `src/ports/timely/alpha.rs:54` | 7 | The spec's summary monoid of `T::Summary`: `spec_less_equal`, `spec_zero`, `spec_followed_by`. |
 | `summary_between_parts` | `src/ports/timely/alpha.rs:1100` | 7 | The spec's `summary(l1, l2)`: inside an operator, from an input to an output, the connectivity's summaries; along an edge, from an output to the input it fee... |
 | `ext_of` | `src/ports/timely/refine.rs:1452` | 6 | [D7] The external pointstamps of a scope with this shape: child 0's sources (the scope's inputs) and targets (its outputs). At the root scope child 0 has no ... |
 | `loc_index` | `src/ports/timely/alpha.rs:414` | 6 | The location's index. |
-| `spec_port` | `src/ports/timely/progress/reachability.rs:1305` | 6 | [D3] The state of a port (its pointstamps and implications), for the view. |
+| `spec_port` | `src/ports/timely/progress/reachability.rs:1308` | 6 | [D3] The state of a port (its pointstamps and implications), for the view. |
 | `abs_sum` | `src/ports/timely/alpha.rs:560` | 5 | The total absolute delta of the entries (the bound under which `i64` arithmetic on them is exact: every partial sum of a subset is within it). |
 | `count_true` | `src/ports/timely/progress/subgraph.rs:361` | 5 | [D2] The number of `true` flags (the meaning of `incomplete_count`). |
 | `node_of_index_from` | `src/ports/timely/alpha.rs:423` | 5 | The operator whose locations hold index `i`: the first `n` (from `from`) with `i < node_offset(n + 1)`. |
@@ -117,8 +117,8 @@ how the code's values read as the spec's (the meaning of every comparison the th
 | `results_in_of` | `src/ports/timely/alpha.rs:63` | 3 | The spec's `results_in`: the summary's action, total. |
 | `spec_changes` | `src/ports/timely/progress/frontier.rs:615` | 3 | [D3] The pending frontier changes (the `changes` batch, drained by `update_iter`). |
 | `spec_clean` | `src/ports/timely/progress/change_batch.rs:70` | 3 | [D2] The `clean` field, for contracts (the field is private). |
-| `spec_edge_entries` | `src/ports/timely/progress/reachability.rs:1623` | 3 | [D3] The targets of the edges from output `o` of operator `n`. |
-| `spec_edges` | `src/ports/timely/progress/reachability.rs:1361` | 3 |  |
+| `spec_edge_entries` | `src/ports/timely/progress/reachability.rs:1626` | 3 | [D3] The targets of the edges from output `o` of operator `n`. |
+| `spec_edges` | `src/ports/timely/progress/reachability.rs:1364` | 3 |  |
 | `spec_entries` | `src/ports/timely/progress/operate.rs:479` | 3 | [D2] The entries, for contracts (the field is private). |
 | `spec_entries` | `src/ports/timely/shims.rs:186` | 3 | The `p`-th inner list of outer element `n`. |
 | `spec_get` | `src/ports/timely/shims.rs:152` | 3 | The `i`-th inner list. |
@@ -128,13 +128,13 @@ how the code's values read as the spec's (the meaning of every comparison the th
 | `spec_len` | `src/ports/timely/shims.rs:172` | 3 |  |
 | `spec_lo` | `src/ports/timely/shims.rs:145` | 3 |  |
 | `spec_lo` | `src/ports/timely/shims.rs:175` | 3 |  |
-| `spec_node_entries` | `src/ports/timely/progress/reachability.rs:1352` | 3 | [D3] An operator's internal connectivity from input `p`: `(output, summary)` pairs. |
-| `spec_nodes` | `src/ports/timely/progress/reachability.rs:1358` | 3 | [D3] The connectivity tables themselves (fixed at construction): what the spec's dataflow is built from, so that it is one value across the tracker's states. |
-| `spec_out_batch` | `src/ports/timely/progress/reachability.rs:1327` | 3 | [D7] An output's pending batch (`output_changes[o]`), and whether every output batch's accumulation stayed exact. |
-| `spec_outputs` | `src/ports/timely/progress/reachability.rs:1292` | 3 | [D2] The number of scope outputs (`output_changes.len()`), for contracts. |
+| `spec_node_entries` | `src/ports/timely/progress/reachability.rs:1355` | 3 | [D3] An operator's internal connectivity from input `p`: `(output, summary)` pairs. |
+| `spec_nodes` | `src/ports/timely/progress/reachability.rs:1361` | 3 | [D3] The connectivity tables themselves (fixed at construction): what the spec's dataflow is built from, so that it is one value across the tracker's states. |
+| `spec_out_batch` | `src/ports/timely/progress/reachability.rs:1330` | 3 | [D7] An output's pending batch (`output_changes[o]`), and whether every output batch's accumulation stayed exact. |
+| `spec_outputs` | `src/ports/timely/progress/reachability.rs:1295` | 3 | [D2] The number of scope outputs (`output_changes.len()`), for contracts. |
 | `spec_ports` | `src/ports/timely/shims.rs:182` | 3 | The number of inner lists of outer element `n`. |
 | `spec_updates` | `src/ports/timely/progress/frontier.rs:630` | 3 | [D3] The accumulated updates, for the view (the signed multiset they fold to). |
-| `spec_worklist` | `src/ports/timely/progress/reachability.rs:1313` | 3 | [D3] The worklist's entries, for the view. |
+| `spec_worklist` | `src/ports/timely/progress/reachability.rs:1316` | 3 | [D3] The worklist's entries, for the view. |
 | `tagged` | `src/ports/timely/alpha.rs:1162` | 3 | `(port, s)` for each `s`, in order. |
 | `tracks` | `src/ports/timely/progress/frontier.rs:1196` | 3 | [D3] The functional invariant: for a lawful element type, while the updates are exact, `frontier` lists (once each) the frontier of the updates' multiset: it... |
 | `view` | `src/ports/timely/progress/change_batch.rs:49` | 3 |  |
@@ -142,27 +142,27 @@ how the code's values read as the spec's (the meaning of every comparison the th
 | `work_at` | `src/ports/timely/alpha.rs:1064` | 3 | The worklist at a location (the spec's `work`). |
 | `zmset_of` | `src/ports/timely/alpha.rs:547` | 3 | The signed multiset a list of `(key, delta)` entries folds to (a `fold_left`, so vstd's permutation lemma applies: compaction permutes the entries). |
 | `zmset_step` | `src/ports/timely/alpha.rs:541` | 3 | One entry folded into a signed multiset. |
-| `inputs` | `src/ports/timely/shims.rs:2130` | 1 | The number of inputs (frontiers / consumeds) the contents carry. |
-| `inputs` | `src/ports/timely/shims.rs:2160` | 1 |  |
+| `inputs` | `src/ports/timely/shims.rs:2132` | 1 | The number of inputs (frontiers / consumeds) the contents carry. |
+| `inputs` | `src/ports/timely/shims.rs:2162` | 1 |  |
 | `log_of` | `src/ports/timely/progress/subgraph.rs:469` | 1 | [D3] The ghost log, its views and its segment ends, for contracts. [R2] The log itself. |
-| `outputs` | `src/ports/timely/shims.rs:2132` | 1 | The number of outputs (internals / produceds) the contents carry. |
-| `outputs` | `src/ports/timely/shims.rs:2161` | 1 |  |
-| `pending` | `src/ports/timely/shims.rs:2287` | 1 |  |
+| `outputs` | `src/ports/timely/shims.rs:2134` | 1 | The number of outputs (internals / produceds) the contents carry. |
+| `outputs` | `src/ports/timely/shims.rs:2163` | 1 |  |
+| `pending` | `src/ports/timely/shims.rs:2289` | 1 |  |
 | `spec_followed_by` | `src/ports/timely/progress/timestamp.rs:44` | 1 | [D3] The composition of two summaries, as a total specification. |
 | `spec_less_equal` | `src/ports/timely/order.rs:26` | 1 | [D3] The order as a specification: what `less_equal` computes, for the types that obey it (`obeys_order_spec`). The coupling's partial order `PO<T>` is this ... |
 | `spec_less_than` | `src/ports/timely/order.rs:29` | 1 | [D3] What `less_than` computes (`less_equal && !=`, as the original's default body; the coupling's `PO::lt` once equality is `==`, `alpha::order_laws`). |
 | `spec_minimum` | `src/ports/timely/progress/timestamp.rs:32` | 1 |  |
 | `spec_results_in` | `src/ports/timely/progress/timestamp.rs:42` | 1 | [D3] The action of the summary on a timestamp, as a total specification (the integer instances saturate where `results_in` returns `None`: G3). `results_in` ... |
-| `spec_source_changes` | `src/ports/timely/progress/reachability.rs:1370` | 1 |  |
-| `spec_ssums` | `src/ports/timely/progress/reachability.rs:1339` | 1 |  |
+| `spec_source_changes` | `src/ports/timely/progress/reachability.rs:1373` | 1 |  |
+| `spec_ssums` | `src/ports/timely/progress/reachability.rs:1342` | 1 |  |
 | `spec_summarize` | `src/ports/timely/progress/timestamp.rs:400` | 1 |  |
-| `spec_target_changes` | `src/ports/timely/progress/reachability.rs:1369` | 1 | [D3] The pending pointstamp changes (the two batches), for the view, and their exactness. |
+| `spec_target_changes` | `src/ports/timely/progress/reachability.rs:1372` | 1 | [D3] The pending pointstamp changes (the two batches), for the view, and their exactness. |
 | `spec_to_inner` | `src/ports/timely/progress/timestamp.rs:399` | 1 | [D7] `to_inner` and `summarize` as functions, and whether `to_inner` / `summarize` are specified by them (the identity and `Product`; the integers refining `... |
 | `spec_to_outer` | `src/ports/timely/progress/timestamp.rs:396` | 1 | [D7] `to_outer` as a function, for contracts (the scope's output report). |
-| `spec_tsums` | `src/ports/timely/progress/reachability.rs:1338` | 1 |  |
+| `spec_tsums` | `src/ports/timely/progress/reachability.rs:1341` | 1 |  |
 | `spec_zero` | `src/ports/timely/progress/timestamp.rs:46` | 1 | [D3] The identity summary (`Default::default()`). |
-| `view` | `src/ports/timely/shims.rs:419` | 1 |  |
-| `view` | `src/ports/timely/shims.rs:665` | 1 |  |
+| `view` | `src/ports/timely/shims.rs:421` | 1 |  |
+| `view` | `src/ports/timely/shims.rs:667` | 1 |  |
 
 ## scope (23 items, 64 lines)
 
@@ -183,14 +183,14 @@ which executions the theorem covers (the gate, the laws and flags it assumes).
 | `io_bound` | `src/ports/timely/progress/subgraph.rs:734` | 3 | [§8.6] The guard under which the I/O records are bound to the log (`logs_core`'s): lawful types, the gate, an exact view. |
 | `no_zero_path` | `src/ports/timely/acyclic.rs:32` | 3 | No proper cycle sums to zero. |
 | `ord_compat` | `src/ports/timely/surface/scope.rs:97` | 3 | `Ord` is a linear extension of the partial order (roadmap G4: what makes the sorted compacted updates rebuild the frontier without displacing an element). |
-| `spec_out_exact` | `src/ports/timely/progress/reachability.rs:1330` | 3 |  |
+| `spec_out_exact` | `src/ports/timely/progress/reachability.rs:1333` | 3 |  |
 | `obeys_summary_spec` | `src/ports/timely/progress/timestamp.rs:48` | 1 | [D3] Whether `results_in` / `followed_by` are specified by the two functions above. |
-| `pending_exact` | `src/ports/timely/progress/reachability.rs:1371` | 1 |  |
-| `spec_acyclic` | `src/ports/timely/progress/reachability.rs:1628` | 1 | [G1] Whether the gated `build` checked this tracker's graph. |
-| `spec_exact` | `src/ports/timely/progress/reachability.rs:1381` | 1 |  |
+| `pending_exact` | `src/ports/timely/progress/reachability.rs:1374` | 1 |  |
+| `spec_acyclic` | `src/ports/timely/progress/reachability.rs:1631` | 1 | [G1] Whether the gated `build` checked this tracker's graph. |
+| `spec_exact` | `src/ports/timely/progress/reachability.rs:1384` | 1 |  |
 | `spec_exact` | `src/ports/timely/progress/subgraph.rs:478` | 1 |  |
-| `spec_guarded` | `src/ports/timely/progress/reachability.rs:1382` | 1 |  |
-| `spec_tables_exact` | `src/ports/timely/progress/reachability.rs:1629` | 1 |  |
+| `spec_guarded` | `src/ports/timely/progress/reachability.rs:1385` | 1 |  |
+| `spec_tables_exact` | `src/ports/timely/progress/reachability.rs:1632` | 1 |  |
 | `spec_tables_ok` | `src/ports/timely/progress/subgraph.rs:604` | 1 | [D7] Whether the scope's table is known complete (`build_tracker`'s flag). |
 | `updates_exact` | `src/ports/timely/progress/frontier.rs:621` | 1 | [D3] The batches' exactness flags (`ChangeBatch::exact`): the updates' multiset is the one the operations describe; the pending changes are the frontier deltas. |
 
@@ -211,8 +211,8 @@ the invariant tying the code to the log and the log to the spec (`Couple`), with
 | `logs_core` | `src/ports/timely/progress/subgraph.rs:718` | 13 | [D3] The log part of `logs`. |
 | `init_ready` | `src/ports/timely/progress/subgraph.rs:796` | 5 | [D4] Ready for `initialize`'s injection: nothing sent, nothing tracked, no action logged (what `assemble` delivers, G13). |
 | `logs` | `src/ports/timely/progress/subgraph.rs:568` | 5 | [D3] The refinement of the Combined model's worker: the views run along the log (for a lawful type, inside the gate, while exact) and end at the current view... |
-| `refines` | `src/ports/timely/progress/reachability.rs:1388` | 4 | [D3] The refinement: the tracker's configuration (`pconfig_of`) is the last of a behavior of the spec's propagation model over its dataflow (`dataflow_of`), ... |
-| `reachable` | `src/ports/timely/progress/reachability.rs:1378` | 3 | [D3] The ghost trace and flags, for contracts. [R4 2026-10-16] The configuration is reachable in the propagation model: some behavior ends at it. (The behavi... |
+| `refines` | `src/ports/timely/progress/reachability.rs:1391` | 4 | [D3] The refinement: the tracker's configuration (`pconfig_of`) is the last of a behavior of the spec's propagation model over its dataflow (`dataflow_of`), ... |
+| `reachable` | `src/ports/timely/progress/reachability.rs:1381` | 3 | [D3] The ghost trace and flags, for contracts. [R4 2026-10-16] The configuration is reachable in the propagation model: some behavior ends at it. (The behavi... |
 | `replay_fields_inv` | `src/ports/timely/progress/subgraph.rs:558` | 3 | [StateMatch] The ties of the replay's fields to the code (theory/contract-framework.md §8.4; timely roadmap.md §12): none. when: -; relation: true. reason: b... |
 | `consts` | `src/ports/timely/progress/subgraph.rs:471` | 1 | [R2] The run's constants and its initial view (G15: the injected records). |
 | `init_lview` | `src/ports/timely/progress/subgraph.rs:472` | 1 |  |
@@ -241,7 +241,7 @@ what the code emits or consumes against what the log records (the framework's ob
 | `outer_fn` | `src/ports/timely/surface/bindings.rs:125` | 3 | `to_outer`, as a function. |
 | `output_loc` | `src/ports/timely/outputs.rs:24` | 3 | The scope's output `o` as a location of the graph: child 0's input `o`. |
 | `res_of` | `src/ports/timely/surface/bindings.rs:58` | 3 | A summary's action on a timestamp, as a function. |
-| `spec_pushed` | `src/ports/timely/progress/reachability.rs:1296` | 3 | [D2] The pushed changes, for contracts. |
+| `spec_pushed` | `src/ports/timely/progress/reachability.rs:1299` | 3 | [D2] The pushed changes, for contracts. |
 | `received` | `src/ports/timely/progress/broadcast.rs:212` | 1 | [IOMatch-in] What the transport has delivered to this worker (the channel's record). |
 | `sent` | `src/ports/timely/progress/broadcast.rs:210` | 1 | [R8] What this caster has handed the transport (the channel's record). |
 | `spec_received` | `src/ports/timely/progress/subgraph.rs:765` | 1 | [IOMatch-in] What the transport has delivered to the worker (the progcaster's record), for contracts. |
@@ -253,100 +253,100 @@ contracts the verifier takes on faith: `external_body` bodies and axioms of the 
 
 | Definition | Where | Lines | Kind | Says |
 |---|---|---|---|---|
-| `sort_by_first_key` | `src/ports/timely/shims.rs:1208` | 8 | platform | `sort_unstable_by(\|x, y\| x.0.cmp(&y.0))` on pairs: a permutation, sorted by the first component (by `Ord`'s `cmp_spec`, for a key type whose `cmp` is specifi... |
-| `peek` | `src/ports/timely/shims.rs:453` | 7 | platform |  |
-| `pop` | `src/ports/timely/shims.rs:440` | 7 | platform |  |
-| `is_empty` | `src/ports/timely/shims.rs:2302` | 6 | platform | `ChangeBatch::is_empty` through the guard (the contract is that method's). |
-| `sort` | `src/ports/timely/shims.rs:1232` | 6 | platform | `sort`: a permutation, as above. |
-| `drain` | `src/ports/timely/shims.rs:1137` | 5 | platform | `drain(..)`: hands out every element and leaves the vector empty (a heap buffer keeps its capacity; the inline elements are handed out without allocating). |
-| `drain_vec` | `src/ports/timely/shims.rs:1359` | 5 | platform |  |
-| `retain_not_above` | `src/ports/timely/shims.rs:1245` | 5 | platform | [D4] `retain(\|x\| !element.less_equal(x))`: exactly the entries the element does not dominate, in order (the same call, specified; `Antichain::insert`'s pass). |
-| `sort_unstable_by` | `src/ports/timely/shims.rs:1196` | 5 | platform | `sort_unstable_by`: a permutation (what the comparator orders is stated in the caller's terms when a proof needs it, D3). |
-| `update` | `src/ports/timely/shims.rs:2291` | 5 | platform | `ChangeBatch::update` through the guard (the contract is that method's). |
-| `retain` | `src/ports/timely/shims.rs:1256` | 4 | platform | `retain`: keeps a subsequence (which one is the predicate's business). |
-| `retain_nonzero` | `src/ports/timely/shims.rs:1222` | 4 | platform | `retain(\|x\| x.1 != 0)` on `(T, i64)` pairs: exactly the non-zero entries, in order. |
-| `sort_unstable_by_key` | `src/ports/timely/shims.rs:555` | 4 | platform | `Vec::sort_unstable_by_key`: a permutation. |
-| `sort_unstable_dedup` | `src/ports/timely/shims.rs:528` | 4 | platform | `Vec::sort_unstable` then `dedup` on a list of indices (`maybe_shutdown`): a set-preserving contraction (every element kept was present, nothing is invented). |
-| `binary_search_port` | `src/ports/timely/shims.rs:566` | 3 | platform | `binary_search_by_key(&index, \|(port, _)\| *port).ok()` on a list of `(port, _)` pairs: a position holding `index`, if any. |
-| `for_extensions_into` | `src/ports/timely/shims.rs:1950` | 3 | platform | `activations.borrow_mut().for_extensions(path, \|index\| heap.push(Reverse(index)))`: the extensions are children of this scope. |
-| `from_slice` | `src/ports/timely/shims.rs:1322` | 3 | platform | `SmallVec::from(&[T])` (the `From` impl is outside `verus!`). |
-| `new` | `src/ports/timely/shims.rs:2135` | 3 | platform |  |
-| `wrapping_add_i64` | `src/ports/timely/shims.rs:729` | 3 | platform |  |
-| `wrapping_neg_i64` | `src/ports/timely/shims.rs:739` | 3 | platform | `-x` on an `i64` delta (`i64::MIN` has no negation; the original wraps in release). |
-| `abort` | `src/ports/timely/shims.rs:628` | 2 | platform |  |
-| `borrow_mut` | `src/ports/timely/shims.rs:2152` | 2 | platform | `borrow_mut()`. |
-| `borrow_mut` | `src/ports/timely/shims.rs:2277` | 2 | platform | `borrow_mut()`: the invariant holds of what the guard sees. |
-| `checked_add_` | `src/ports/timely/shims.rs:756` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:765` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:774` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:783` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:792` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:801` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:810` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:819` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:828` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:837` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:846` | 2 | platform |  |
-| `checked_add_` | `src/ports/timely/shims.rs:855` | 2 | platform |  |
-| `clone_handle` | `src/ports/timely/shims.rs:2144` | 2 | platform | `Rc::clone`: the same contents. |
-| `clone_of` | `src/ports/timely/shims.rs:694` | 2 | platform |  |
-| `deref` | `src/ports/timely/shims.rs:2176` | 2 | platform |  |
-| `deref` | `src/ports/timely/shims.rs:2219` | 2 | platform |  |
-| `deref_mut` | `src/ports/timely/shims.rs:2186` | 2 | platform |  |
-| `deref_mut` | `src/ports/timely/shims.rs:2229` | 2 | platform |  |
-| `from_batch` | `src/ports/timely/shims.rs:2269` | 2 | platform | A cell holding `batch`, nothing pending. |
-| `from_buf` | `src/ports/timely/shims.rs:1374` | 2 | platform | `SmallVec::from_buf(buf)`: the array's elements, in order. [P-2] Inline without a `Vec` for one or two elements (a message's stamp is built this way, once pe... |
-| `is_empty` | `src/ports/timely/shims.rs:472` | 2 | platform |  |
-| `is_zero` | `src/ports/timely/shims.rs:714` | 2 | platform | [port, G1] `summary == &Default::default()`: the default is the zero summary (G10), and `==` is equality on every summary type the port runs with (the intege... |
-| `len` | `src/ports/timely/shims.rs:465` | 2 | platform |  |
-| `new` | `src/ports/timely/shims.rs:424` | 2 | platform |  |
-| `partition_point` | `src/ports/timely/shims.rs:1267` | 2 | platform | `partition_point`: an index within bounds (where the predicate flips is the caller's business). |
-| `push` | `src/ports/timely/shims.rs:432` | 2 | platform |  |
-| `release` | `src/ports/timely/shims.rs:2321` | 2 | platform | Ends the borrow (the guard's drop, made explicit): the invariant must hold again. |
-| `set_pending` | `src/ports/timely/shims.rs:2314` | 2 | platform | [D6] Ghost: set the cell's `pending` component (no runtime effect). |
-| `sort_dedup` | `src/ports/timely/shims.rs:546` | 2 | platform | [D4] `sort_unstable()` then `dedup()`: the same set of elements (what `summarize_outputs`'s reverse-edge list needs; the order is the lookup's business). |
-| `split2` | `src/ports/timely/shims.rs:936` | 2 | platform | [P-2] The two elements of an inline pair, moved out (a slice pattern, which Verus does not accept: trusted, one line). |
-| `zero_of` | `src/ports/timely/shims.rs:704` | 2 | platform | [D4, G10] `Default::default()` of a path summary is the zero summary (`spec_zero`), as the trait's documentation promises ("`Self::default()` is expected to ... |
-| `activate` | `src/ports/timely/shims.rs:1943` | 1 | platform | `activations.borrow_mut().activate(path)`. |
-| `as_slice` | `src/ports/timely/shims.rs:1972` | 1 | platform | `&path[..]`. |
-| `batch` | `src/ports/timely/shims.rs:2286` | 1 | platform |  |
-| `borrow_mut` | `src/ports/timely/shims.rs:2208` | 1 | platform |  |
-| `bound` | `src/ports/timely/shims.rs:1939` | 1 | platform |  |
-| `decrease` | `src/ports/timely/shims.rs:957` | 1 | platform |  |
-| `decrease` | `src/ports/timely/shims.rs:985` | 1 | platform |  |
-| `decrease` | `src/ports/timely/shims.rs:1344` | 1 | platform |  |
-| `inputs` | `src/ports/timely/shims.rs:2130` | 1 | platform | The number of inputs (frontiers / consumeds) the contents carry. |
-| `inputs` | `src/ports/timely/shims.rs:2160` | 1 | platform |  |
-| `is_empty` | `src/ports/timely/shims.rs:2689` | 1 | platform |  |
-| `is_empty` | `src/ports/timely/shims.rs:2747` | 1 | platform |  |
-| `is_empty` | `src/ports/timely/shims.rs:2768` | 1 | platform |  |
-| `next` | `src/ports/timely/shims.rs:967` | 1 | platform |  |
-| `next` | `src/ports/timely/shims.rs:995` | 1 | platform |  |
-| `next` | `src/ports/timely/shims.rs:1353` | 1 | platform |  |
-| `outputs` | `src/ports/timely/shims.rs:2132` | 1 | platform | The number of outputs (internals / produceds) the contents carry. |
-| `outputs` | `src/ports/timely/shims.rs:2161` | 1 | platform |  |
-| `pending` | `src/ports/timely/shims.rs:2287` | 1 | platform |  |
-| `record_count` | `src/ports/timely/shims.rs:2687` | 1 | platform |  |
-| `record_count` | `src/ports/timely/shims.rs:2745` | 1 | platform |  |
-| `record_count` | `src/ports/timely/shims.rs:2766` | 1 | platform |  |
-| `remaining` | `src/ports/timely/shims.rs:955` | 1 | platform |  |
-| `remaining` | `src/ports/timely/shims.rs:983` | 1 | platform |  |
-| `remaining` | `src/ports/timely/shims.rs:1342` | 1 | platform |  |
-| `view` | `src/ports/timely/shims.rs:419` | 1 | platform |  |
-| `will_return_none` | `src/ports/timely/shims.rs:956` | 1 | platform |  |
-| `will_return_none` | `src/ports/timely/shims.rs:984` | 1 | platform |  |
-| `will_return_none` | `src/ports/timely/shims.rs:1343` | 1 | platform |  |
+| `sort_by_first_key` | `src/ports/timely/shims.rs:1210` | 8 | platform | `sort_unstable_by(\|x, y\| x.0.cmp(&y.0))` on pairs: a permutation, sorted by the first component (by `Ord`'s `cmp_spec`, for a key type whose `cmp` is specifi... |
+| `peek` | `src/ports/timely/shims.rs:455` | 7 | platform |  |
+| `pop` | `src/ports/timely/shims.rs:442` | 7 | platform |  |
+| `is_empty` | `src/ports/timely/shims.rs:2304` | 6 | platform | `ChangeBatch::is_empty` through the guard (the contract is that method's). |
+| `sort` | `src/ports/timely/shims.rs:1234` | 6 | platform | `sort`: a permutation, as above. |
+| `drain` | `src/ports/timely/shims.rs:1139` | 5 | platform | `drain(..)`: hands out every element and leaves the vector empty (a heap buffer keeps its capacity; the inline elements are handed out without allocating). |
+| `drain_vec` | `src/ports/timely/shims.rs:1361` | 5 | platform |  |
+| `retain_not_above` | `src/ports/timely/shims.rs:1247` | 5 | platform | [D4] `retain(\|x\| !element.less_equal(x))`: exactly the entries the element does not dominate, in order (the same call, specified; `Antichain::insert`'s pass). |
+| `sort_unstable_by` | `src/ports/timely/shims.rs:1198` | 5 | platform | `sort_unstable_by`: a permutation (what the comparator orders is stated in the caller's terms when a proof needs it, D3). |
+| `update` | `src/ports/timely/shims.rs:2293` | 5 | platform | `ChangeBatch::update` through the guard (the contract is that method's). |
+| `retain` | `src/ports/timely/shims.rs:1258` | 4 | platform | `retain`: keeps a subsequence (which one is the predicate's business). |
+| `retain_nonzero` | `src/ports/timely/shims.rs:1224` | 4 | platform | `retain(\|x\| x.1 != 0)` on `(T, i64)` pairs: exactly the non-zero entries, in order. |
+| `sort_unstable_by_key` | `src/ports/timely/shims.rs:557` | 4 | platform | `Vec::sort_unstable_by_key`: a permutation. |
+| `sort_unstable_dedup` | `src/ports/timely/shims.rs:530` | 4 | platform | `Vec::sort_unstable` then `dedup` on a list of indices (`maybe_shutdown`): a set-preserving contraction (every element kept was present, nothing is invented). |
+| `binary_search_port` | `src/ports/timely/shims.rs:568` | 3 | platform | `binary_search_by_key(&index, \|(port, _)\| *port).ok()` on a list of `(port, _)` pairs: a position holding `index`, if any. |
+| `for_extensions_into` | `src/ports/timely/shims.rs:1952` | 3 | platform | `activations.borrow_mut().for_extensions(path, \|index\| heap.push(Reverse(index)))`: the extensions are children of this scope. |
+| `from_slice` | `src/ports/timely/shims.rs:1324` | 3 | platform | `SmallVec::from(&[T])` (the `From` impl is outside `verus!`). |
+| `new` | `src/ports/timely/shims.rs:2137` | 3 | platform |  |
+| `wrapping_add_i64` | `src/ports/timely/shims.rs:731` | 3 | platform |  |
+| `wrapping_neg_i64` | `src/ports/timely/shims.rs:741` | 3 | platform | `-x` on an `i64` delta (`i64::MIN` has no negation; the original wraps in release). |
+| `abort` | `src/ports/timely/shims.rs:630` | 2 | platform |  |
+| `borrow_mut` | `src/ports/timely/shims.rs:2154` | 2 | platform | `borrow_mut()`. |
+| `borrow_mut` | `src/ports/timely/shims.rs:2279` | 2 | platform | `borrow_mut()`: the invariant holds of what the guard sees. |
+| `checked_add_` | `src/ports/timely/shims.rs:758` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:767` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:776` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:785` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:794` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:803` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:812` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:821` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:830` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:839` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:848` | 2 | platform |  |
+| `checked_add_` | `src/ports/timely/shims.rs:857` | 2 | platform |  |
+| `clone_handle` | `src/ports/timely/shims.rs:2146` | 2 | platform | `Rc::clone`: the same contents. |
+| `clone_of` | `src/ports/timely/shims.rs:696` | 2 | platform |  |
+| `deref` | `src/ports/timely/shims.rs:2178` | 2 | platform |  |
+| `deref` | `src/ports/timely/shims.rs:2221` | 2 | platform |  |
+| `deref_mut` | `src/ports/timely/shims.rs:2188` | 2 | platform |  |
+| `deref_mut` | `src/ports/timely/shims.rs:2231` | 2 | platform |  |
+| `from_batch` | `src/ports/timely/shims.rs:2271` | 2 | platform | A cell holding `batch`, nothing pending. |
+| `from_buf` | `src/ports/timely/shims.rs:1376` | 2 | platform | `SmallVec::from_buf(buf)`: the array's elements, in order. [P-2] Inline without a `Vec` for one or two elements (a message's stamp is built this way, once pe... |
+| `is_empty` | `src/ports/timely/shims.rs:474` | 2 | platform |  |
+| `is_zero` | `src/ports/timely/shims.rs:716` | 2 | platform | [port, G1] `summary == &Default::default()`: the default is the zero summary (G10), and `==` is equality on every summary type the port runs with (the intege... |
+| `len` | `src/ports/timely/shims.rs:467` | 2 | platform |  |
+| `new` | `src/ports/timely/shims.rs:426` | 2 | platform |  |
+| `partition_point` | `src/ports/timely/shims.rs:1269` | 2 | platform | `partition_point`: an index within bounds (where the predicate flips is the caller's business). |
+| `push` | `src/ports/timely/shims.rs:434` | 2 | platform |  |
+| `release` | `src/ports/timely/shims.rs:2323` | 2 | platform | Ends the borrow (the guard's drop, made explicit): the invariant must hold again. |
+| `set_pending` | `src/ports/timely/shims.rs:2316` | 2 | platform | [D6] Ghost: set the cell's `pending` component (no runtime effect). |
+| `sort_dedup` | `src/ports/timely/shims.rs:548` | 2 | platform | [D4] `sort_unstable()` then `dedup()`: the same set of elements (what `summarize_outputs`'s reverse-edge list needs; the order is the lookup's business). |
+| `split2` | `src/ports/timely/shims.rs:938` | 2 | platform | [P-2] The two elements of an inline pair, moved out (a slice pattern, which Verus does not accept: trusted, one line). |
+| `zero_of` | `src/ports/timely/shims.rs:706` | 2 | platform | [D4, G10] `Default::default()` of a path summary is the zero summary (`spec_zero`), as the trait's documentation promises ("`Self::default()` is expected to ... |
+| `activate` | `src/ports/timely/shims.rs:1945` | 1 | platform | `activations.borrow_mut().activate(path)`. |
+| `as_slice` | `src/ports/timely/shims.rs:1974` | 1 | platform | `&path[..]`. |
+| `batch` | `src/ports/timely/shims.rs:2288` | 1 | platform |  |
+| `borrow_mut` | `src/ports/timely/shims.rs:2210` | 1 | platform |  |
+| `bound` | `src/ports/timely/shims.rs:1941` | 1 | platform |  |
+| `decrease` | `src/ports/timely/shims.rs:959` | 1 | platform |  |
+| `decrease` | `src/ports/timely/shims.rs:987` | 1 | platform |  |
+| `decrease` | `src/ports/timely/shims.rs:1346` | 1 | platform |  |
+| `inputs` | `src/ports/timely/shims.rs:2132` | 1 | platform | The number of inputs (frontiers / consumeds) the contents carry. |
+| `inputs` | `src/ports/timely/shims.rs:2162` | 1 | platform |  |
+| `is_empty` | `src/ports/timely/shims.rs:2691` | 1 | platform |  |
+| `is_empty` | `src/ports/timely/shims.rs:2749` | 1 | platform |  |
+| `is_empty` | `src/ports/timely/shims.rs:2770` | 1 | platform |  |
+| `next` | `src/ports/timely/shims.rs:969` | 1 | platform |  |
+| `next` | `src/ports/timely/shims.rs:997` | 1 | platform |  |
+| `next` | `src/ports/timely/shims.rs:1355` | 1 | platform |  |
+| `outputs` | `src/ports/timely/shims.rs:2134` | 1 | platform | The number of outputs (internals / produceds) the contents carry. |
+| `outputs` | `src/ports/timely/shims.rs:2163` | 1 | platform |  |
+| `pending` | `src/ports/timely/shims.rs:2289` | 1 | platform |  |
+| `produces` | `src/ports/timely/shims.rs:958` | 1 | platform |  |
+| `produces` | `src/ports/timely/shims.rs:986` | 1 | platform |  |
+| `produces` | `src/ports/timely/shims.rs:1345` | 1 | platform |  |
+| `record_count` | `src/ports/timely/shims.rs:2689` | 1 | platform |  |
+| `record_count` | `src/ports/timely/shims.rs:2747` | 1 | platform |  |
+| `record_count` | `src/ports/timely/shims.rs:2768` | 1 | platform |  |
+| `remaining` | `src/ports/timely/shims.rs:957` | 1 | platform |  |
+| `remaining` | `src/ports/timely/shims.rs:985` | 1 | platform |  |
+| `remaining` | `src/ports/timely/shims.rs:1344` | 1 | platform |  |
+| `view` | `src/ports/timely/shims.rs:421` | 1 | platform |  |
 | `assemble` | `src/ports/timely/progress/subgraph.rs:1077` | 38 | port | [port, D2, T13] The constructor's last step: the fields `build` computed, as one scope. Trusted at D2 (construction is plain Rust); the postcondition is the ... |
-| `allocate_with` | `src/ports/timely/progress/reachability.rs:1813` | 19 | port |  |
+| `allocate_with` | `src/ports/timely/progress/reachability.rs:1816` | 19 | port |  |
 | `pull` | `src/ports/timely/progress/broadcast.rs:74` | 8 | port | `self.puller.pull()`, the message taken out of the puller's slot (the original drains it in place; the slot's content is dead either way). A delivered messag... |
 | `log_recv` | `src/ports/timely/progress/broadcast.rs:134` | 7 | port | The receive-side log: the `iter()` inside compacts the received batch (its keys stay). |
 | `push` | `src/ports/timely/progress/broadcast.rs:57` | 6 | port | `self.pusher.push(&mut to_push); self.pusher.done();`: what the pusher left in the slot. [SB-3] IOMatch at the send: the caller names the message its log rec... |
-| `into_sorted` | `src/ports/timely/progress/reachability.rs:3477` | 4 | port | Merges all runs into one sorted vector. |
+| `into_sorted` | `src/ports/timely/progress/reachability.rs:3480` | 4 | port | Merges all runs into one sorted vector. |
 | `connectivity_ports_below` | `src/ports/timely/progress/reachability.rs:154` | 3 | port | [port, D2] The second `debug_assert` of `Builder::add_node`, verbatim, as a trusted helper: every port a connectivity names is below `outputs`. |
-| `log_changes` | `src/ports/timely/progress/reachability.rs:3299` | 3 | port | [port, D2] The logging branch at the head of `propagate_all`, verbatim; trusted (G7). `iter()` compacts the batches, which keeps them well-formed and changes... |
-| `insert_batch` | `src/ports/timely/progress/reachability.rs:3463` | 2 | port | Introduces a batch of keys distinct from each other and from those present. |
+| `log_changes` | `src/ports/timely/progress/reachability.rs:3302` | 3 | port | [port, D2] The logging branch at the head of `propagate_all`, verbatim; trusted (G7). `iter()` compacts the batches, which keeps them well-formed and changes... |
+| `insert_batch` | `src/ports/timely/progress/reachability.rs:3466` | 2 | port | Introduces a batch of keys distinct from each other and from those present. |
 | `log_send` | `src/ports/timely/progress/broadcast.rs:98` | 2 | port | The send-side log: `changes` is compact already, so the `iter()` inside changes nothing. |
-| `position` | `src/ports/timely/progress/reachability.rs:3442` | 2 | port | `get_mut`, as the position of the key's entry (the caller indexes `entries`). |
+| `position` | `src/ports/timely/progress/reachability.rs:3445` | 2 | port | `get_mut`, as the position of the key's entry (the caller indexes `entries`). |
 | `refuse_zero_cycle` | `src/ports/timely/progress/reachability.rs:948` | 2 | port | [G1] The gate's refusal: construction stops here, where the original printed its two lines and went on. Trusted: it does not return. |
 | `schedule` | `src/ports/timely/progress/subgraph.rs:3031` | 2 | port |  |
 | `shut_down` | `src/ports/timely/progress/subgraph.rs:3071` | 2 | port |  |
@@ -355,11 +355,11 @@ contracts the verifier takes on faith: `external_body` bodies and axioms of the 
 | `less_than` | `src/ports/timely/dataflow/operators/capability.rs:230` | 1 | port |  |
 | `name` | `src/ports/timely/progress/subgraph.rs:1153` | 1 | port |  |
 | `path` | `src/ports/timely/progress/subgraph.rs:1156` | 1 | port |  |
+| `produces` | `src/ports/timely/progress/operate.rs:502` | 1 | port |  |
 | `remaining` | `src/ports/timely/progress/operate.rs:501` | 1 | port |  |
 | `schedule` | `src/ports/timely/progress/subgraph.rs:1162` | 1 | port |  |
 | `shape` | `src/ports/timely/progress/broadcast.rs:47` | 1 | port |  |
 | `validate_progress` | `src/ports/timely/progress/subgraph.rs:3331` | 1 | port |  |
-| `will_return_none` | `src/ports/timely/progress/operate.rs:502` | 1 | port |  |
 
 ## structural (48 items, 234 lines)
 
@@ -367,7 +367,7 @@ well-formedness of the data structures, pulled in by the invariant; structural, 
 
 | Definition | Where | Lines | Says |
 |---|---|---|---|
-| `frame_parts` | `src/ports/timely/progress/reachability.rs:1221` | 35 | [D2] What `propagate_all` keeps while one operator's port is borrowed, over the fields themselves (a borrowed `per_operator` forbids mentioning `self`): the ... |
+| `frame_parts` | `src/ports/timely/progress/reachability.rs:1224` | 35 | [D2] What `propagate_all` keeps while one operator's port is borrowed, over the fields themselves (a borrowed `per_operator` forbids mentioning `self`): the ... |
 | `wf` | `src/ports/timely/progress/subgraph.rs:432` | 34 | [D2] Well-formed: the tracker is, and describes exactly the children (node 0 mirrors the scope: as many "inputs" as the scope has outputs and vice versa); ev... |
 | `wf_at` | `src/ports/timely/progress/subgraph.rs:2948` | 11 | [D2] The child at position `n` of a scope whose tracker has `shape`: its row of the shape is its port counts, its per-input interests and per-output edge lis... |
 | `same_shape` | `src/ports/timely/progress/subgraph.rs:3015` | 10 | [D2] The fields the verified scope relies on, unchanged by a child call. |
@@ -375,12 +375,12 @@ well-formedness of the data structures, pulled in by the invariant; structural, 
 | `structural` | `src/ports/timely/refine.rs:440` | 8 | The structural facts the spec's view needs of a tracker: a shape it can index, and connectivity tables without duplicates (the builder's antichains; one stre... |
 | `wf` | `src/ports/timely/progress/reachability.rs:224` | 8 | [D2] The three lists describe the same operators; every operator's edge list has one entry per output. [D3] Its connectivity has one row per input, naming on... |
 | `wf` | `src/ports/timely/progress/reachability.rs:1090` | 8 | [D2] Both antichains are well-formed ([D3] with canonical compacted prefixes, and each frontier listing the frontier of its updates' multiset: `tracks`). |
-| `wf` | `src/ports/timely/progress/reachability.rs:1640` | 8 |  |
-| `exposes` | `src/ports/timely/shims.rs:2164` | 7 | What the guard exposes: the shape and the batches' well-formedness. |
-| `loc_ok` | `src/ports/timely/progress/reachability.rs:1210` | 6 |  |
-| `count_inv` | `src/ports/timely/shims.rs:2260` | 5 | [D6] The counter's invariant, the premise of its flush gate ("only propagate `None` if dirty (indicates flush)"): the counts are non-negative, and while forw... |
+| `wf` | `src/ports/timely/progress/reachability.rs:1643` | 8 |  |
+| `exposes` | `src/ports/timely/shims.rs:2166` | 7 | What the guard exposes: the shape and the batches' well-formedness. |
+| `loc_ok` | `src/ports/timely/progress/reachability.rs:1213` | 6 |  |
+| `count_inv` | `src/ports/timely/shims.rs:2262` | 5 | [D6] The counter's invariant, the premise of its flush gate ("only propagate `None` if dirty (indicates flush)"): the counts are non-negative, and while forw... |
 | `wf` | `src/ports/timely/shims.rs:167` | 5 |  |
-| `frame_ok` | `src/ports/timely/progress/reachability.rs:1257` | 4 |  |
+| `frame_ok` | `src/ports/timely/progress/reachability.rs:1260` | 4 |  |
 | `wf` | `src/ports/timely/progress/change_batch.rs:56` | 4 | [D2] The clean prefix is a prefix; [D3] while exact, the total magnitude fits an `i64`. |
 | `wf` | `src/ports/timely/progress/reachability.rs:1040` | 4 | [D2] Every port's antichains are well-formed. |
 | `wf` | `src/ports/timely/shims.rs:138` | 4 | Offsets are monotone and end inside `values`. |
@@ -390,31 +390,31 @@ well-formedness of the data structures, pulled in by the invariant; structural, 
 | `key_in` | `src/ports/timely/progress/change_batch.rs:75` | 3 | [D2] `t` is the key of some entry of `s`. |
 | `keys_subset` | `src/ports/timely/progress/change_batch.rs:81` | 3 | [D2] Every key of `a` is a key of `b`: what compaction keeps (it merges and drops entries, never invents a key) and what `update` adds one key to. |
 | `node0_rows_empty` | `src/ports/timely/refine.rs:1619` | 3 | [D7] Node 0 (the scope itself) has no internal connectivity in the tracker's tables (`build_tracker` gives each of its ports `PortConnectivity::default()`). |
-| `nonzero_delta` | `src/ports/timely/shims.rs:1001` | 3 | The predicate `retain_nonzero` keeps (one spec closure, so every use is the same term). |
+| `nonzero_delta` | `src/ports/timely/shims.rs:1003` | 3 | The predicate `retain_nonzero` keeps (one spec closure, so every use is the same term). |
 | `shape` | `src/ports/timely/progress/broadcast.rs:205` | 3 |  |
-| `shape` | `src/ports/timely/progress/reachability.rs:1275` | 3 | [D2] The tracker's shape, for contracts (the field is private). |
+| `shape` | `src/ports/timely/progress/reachability.rs:1278` | 3 | [D2] The tracker's shape, for contracts (the field is private). |
 | `shape_nonneg` | `src/ports/timely/alpha.rs:445` | 3 | A shape whose counts are non-negative (every shape of a tracker is). |
-| `shape_of` | `src/ports/timely/progress/reachability.rs:1201` | 3 | [D2] The number of input and output ports of every operator. |
-| `source_ok` | `src/ports/timely/progress/reachability.rs:1207` | 3 |  |
-| `target_ok` | `src/ports/timely/progress/reachability.rs:1204` | 3 |  |
+| `shape_of` | `src/ports/timely/progress/reachability.rs:1204` | 3 | [D2] The number of input and output ports of every operator. |
+| `source_ok` | `src/ports/timely/progress/reachability.rs:1210` | 3 |  |
+| `target_ok` | `src/ports/timely/progress/reachability.rs:1207` | 3 |  |
 | `wf` | `src/ports/timely/progress/frontier.rs:601` | 3 | [D2] Both change batches are well-formed (what their methods require). |
 | `wf_ord` | `src/ports/timely/progress/change_batch.rs:201` | 3 | [D3] The compacted prefix is in canonical form (keys strictly sorted), for a lawful key type. With `wf`, the invariant every method keeps; a fresh or cleared... |
 | `wf_ord` | `src/ports/timely/progress/frontier.rs:1180` | 3 | [D3] Both batches' compacted prefixes are canonical (the batches' `wf_ord`). |
-| `batch` | `src/ports/timely/shims.rs:2286` | 1 |  |
-| `bound` | `src/ports/timely/shims.rs:1939` | 1 |  |
-| `decrease` | `src/ports/timely/shims.rs:957` | 1 |  |
-| `decrease` | `src/ports/timely/shims.rs:985` | 1 |  |
-| `decrease` | `src/ports/timely/shims.rs:1344` | 1 |  |
+| `batch` | `src/ports/timely/shims.rs:2288` | 1 |  |
+| `bound` | `src/ports/timely/shims.rs:1941` | 1 |  |
+| `decrease` | `src/ports/timely/shims.rs:959` | 1 |  |
+| `decrease` | `src/ports/timely/shims.rs:987` | 1 |  |
+| `decrease` | `src/ports/timely/shims.rs:1346` | 1 |  |
 | `obeys_order_spec` | `src/ports/timely/order.rs:32` | 1 | [D3] Whether `less_equal` is specified by `spec_less_equal`: the timestamps are, the antichains (whose `less_equal` runs iterator closures) are not. |
+| `produces` | `src/ports/timely/progress/operate.rs:502` | 1 |  |
+| `produces` | `src/ports/timely/shims.rs:958` | 1 |  |
+| `produces` | `src/ports/timely/shims.rs:986` | 1 |  |
+| `produces` | `src/ports/timely/shims.rs:1345` | 1 |  |
 | `remaining` | `src/ports/timely/progress/operate.rs:501` | 1 |  |
-| `remaining` | `src/ports/timely/shims.rs:955` | 1 |  |
-| `remaining` | `src/ports/timely/shims.rs:983` | 1 |  |
-| `remaining` | `src/ports/timely/shims.rs:1342` | 1 |  |
+| `remaining` | `src/ports/timely/shims.rs:957` | 1 |  |
+| `remaining` | `src/ports/timely/shims.rs:985` | 1 |  |
+| `remaining` | `src/ports/timely/shims.rs:1344` | 1 |  |
 | `shape` | `src/ports/timely/progress/broadcast.rs:47` | 1 |  |
-| `will_return_none` | `src/ports/timely/progress/operate.rs:502` | 1 |  |
-| `will_return_none` | `src/ports/timely/shims.rs:956` | 1 |  |
-| `will_return_none` | `src/ports/timely/shims.rs:984` | 1 |  |
-| `will_return_none` | `src/ports/timely/shims.rs:1343` | 1 |  |
 
 ## instance (36 items, 229 lines)
 
@@ -530,7 +530,7 @@ the common library's visible definitions (shared by the four cases, read once).
 | `n` | `src/protocol/ghost_log_compose.rs:225` | 1 |  |
 | `nevents` | `src/protocol/ghost_log_compose.rs:504` | 1 |  |
 | `node_of` | `src/protocol/ghost_log_compose.rs:233` | 1 | Node `i`'s state in a distributed state. |
-| `view` | `src/protocol/ghost_log_handle.rs:331` | 1 | The history's records. |
+| `view` | `src/protocol/ghost_log_handle.rs:470` | 1 | The history's records. |
 | `view` | `src/protocol/ghost_log_io.rs:34` | 1 | The messages, in the order they crossed. |
 
 ## spec (104 items, 502 lines)

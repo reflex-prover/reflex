@@ -7,7 +7,8 @@
 set -euo pipefail
 verus=$1; out=$2
 mkdir -p "$out/vir"
-"$verus" --crate-type=dylib src/lib.rs --no-verify --log vir --log vir-option=no_type \
+# shellcheck disable=SC2046  # the cfg flags the Verus release needs (none on older releases)
+"$verus" $(bash scripts/verus_cfg.sh "$verus") --crate-type=dylib src/lib.rs --no-verify --log vir --log vir-option=no_type \
     --log-dir "$out/vir" --triggers-mode silent >/dev/null 2>&1
 python3 scripts/locality/parse_vir.py "$out/vir/crate.vir" "$out/funcs.json" >/dev/null
 rm -f "$out/vir/crate.vir"
