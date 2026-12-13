@@ -141,6 +141,8 @@ verus! {
 /// Identifier for a stream within a particular connection
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Structural)] // [port, NT6] `Structural`
+#[verifier::external_derive(PartialEq)] // [trusted, Verus 0.2026.12] the derived `==` stays outside verification, as before; `Structural` and
+                                         // `axiom_stream_id_concrete_eq` (support_specs.rs) say what it is
 pub struct StreamId(u64);
 
 } // verus!

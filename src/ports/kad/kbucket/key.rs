@@ -203,6 +203,12 @@ verus! { // [port, K2]
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 #[verifier::external_derive] // Verus 0.2026.12 checks derives on opaque types; these stay outside verification, as before
 pub struct KeyBytes(Array<u8, U32>);
+
+/// [trusted, Verus 0.2026.12] The derived `Clone` of `KeyBytes` (a `Copy` array of bytes) returns its argument.
+/// Verus up to 0.2026.10 gave a derived clone this contract by itself; with the derive outside verification
+/// (`external_derive`) it is stated here.
+pub assume_specification[ <KeyBytes as Clone>::clone ](k: &KeyBytes) -> (r: KeyBytes)
+    ensures r == *k;
 } // verus! [port, K2]
 
 verus! { // [port, K2]
