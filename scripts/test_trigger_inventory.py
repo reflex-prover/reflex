@@ -215,38 +215,38 @@ class TestSconsWrappedLog(unittest.TestCase):
 
 
 class TestCiWiring(unittest.TestCase):
-    """Guard the Phase 54.2.a capture wiring in .github/workflows/ci.yml.
+    """Guard the Phase 54.2.a capture wiring in .github/workflows/verus.yml (the one Verus job).
 
     The capture is only useful if it actually runs on every Verus job, and a
     silently dropped step would look exactly like "no triggers left".
     """
 
     def setUp(self):
-        path = os.path.join(os.path.dirname(HERE), ".github", "workflows", "ci.yml")
+        path = os.path.join(os.path.dirname(HERE), ".github", "workflows", "verus.yml")
         with open(path) as f:
             self.ci = f.read()
 
     def test_verification_output_is_teed_with_pipefail(self):
         self.assertIn("set -o pipefail", self.ci)
-        self.assertIn("tee verus-verify.log", self.ci)
+        self.assertIn("tee verus-rolling.log", self.ci)
 
     def test_capture_step_runs_the_parser_and_reporter(self):
-        self.assertIn("scripts/trigger_inventory.py parse verus-verify.log", self.ci)
-        self.assertIn("scripts/trigger_inventory.py report trigger-inventory.json", self.ci)
+        self.assertIn("scripts/trigger_inventory.py parse verus-rolling.log", self.ci)
+        self.assertIn("scripts/trigger_inventory.py report trigger-inventory-rolling.json", self.ci)
 
     def test_capture_cannot_change_the_job_verdict(self):
         # --allow-empty keeps a note-free log from failing the capture step, and
         # a missing log (an earlier step failed) is skipped rather than raising.
         self.assertIn("--allow-empty", self.ci)
-        self.assertIn("if [ ! -f verus-verify.log ]", self.ci)
+        self.assertIn("if [ ! -f verus-rolling.log ]", self.ci)
 
     def test_inventory_is_uploaded_as_an_artifact(self):
-        self.assertIn("trigger-inventory-${{ env.VERUS_VERSION }}", self.ci)
-        self.assertIn("trigger-inventory.json", self.ci)
+        self.assertIn("trigger-inventory-rolling-${{ steps.verus.outputs.version }}", self.ci)
+        self.assertIn("trigger-inventory-rolling.json", self.ci)
 
     def test_guard_step_exists_and_reads_the_committed_ceiling(self):
         self.assertIn(
-            "scripts/trigger_inventory.py guard trigger-inventory.json", self.ci
+            "scripts/trigger_inventory.py guard trigger-inventory-rolling.json", self.ci
         )
         self.assertIn("--ceiling reports/triggers/ceiling.json", self.ci)
         self.assertIn("--capture-mode selective", self.ci)

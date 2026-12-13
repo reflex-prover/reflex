@@ -1,0 +1,229 @@
+# Verus verification of the whole crate, against the newest rolling Verus release.
+#
+# It runs every night and by hand, not on pushes or pull requests: the crate takes about four
+# CPU-hours to verify, which is hours of wall-clock time on a hosted runner. Pull requests are
+# gated by the checks in ci.yml; before a merge the maintainers run these same steps on a larger
+# machine (scripts/ci_local.sh).
+#
+# The job does not pin Verus. It resolves the newest rolling prerelease at run time, the closest
+# public artifact to Verus's main, so that a Verus change that breaks the proofs is seen here the
+# night it is released. Rolling releases are cut around 02:30 UTC; the run starts at 04:00 UTC.
+# When a scheduled run fails, the job opens an issue (one at a time, guarded by a label).
+
+name: Verus
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Verus Verification (newest release)
+    runs-on: ubuntu-24.04
+    # Two full verifications (the native build and Verita's dylib entry point), the audit-surface
+    # check and the TiKV harness. A job may run for six hours at most.
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve latest rolling release
+        id: verus
+        run: |
+          set -o pipefail
+          # Releases are tagged release/<version> (stable) and
+          # release/rolling/<version> (prerelease). The rolling tags are the
+          # ones marked prerelease, and /releases returns newest first.
+          TAG=$(gh api repos/verus-lang/verus/releases \
+            --jq '[.[] | select(.prerelease==true)] | .[0].tag_name')
+          if [ -z "$TAG" ]; then
+            echo "no rolling prerelease found" >&2
+            exit 1
+          fi
+          VERSION="${TAG#release/rolling/}"
+          # The version string ends in the Verus commit it was built from;
+          # that commit's rust-toolchain.toml is the toolchain it needs, so the
+          # job follows a Verus toolchain bump instead of failing on one.
+          SHA="${VERSION##*.}"
+          TOOLCHAIN=$(curl -sfL \
+            "https://raw.githubusercontent.com/verus-lang/verus/${SHA}/rust-toolchain.toml" \
+            | sed -n 's/^channel = "\(.*\)"/\1/p')
+          if [ -z "$TOOLCHAIN" ]; then
+            echo "could not read rust-toolchain.toml at ${SHA}" >&2
+            exit 1
+          fi
+          echo "tag=$TAG"             >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION"     >> "$GITHUB_OUTPUT"
+          echo "toolchain=$TOOLCHAIN" >> "$GITHUB_OUTPUT"
+          echo "Resolved $VERSION (toolchain $TOOLCHAIN) from $TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Install Python and scons
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pip pkg-config libssl-dev
+          pip3 install scons
+
+      - name: Cache Verus
+        id: cache-verus
+        uses: actions/cache@v4
+        with:
+          path: ~/verus
+          key: verus-ubuntu-24.04-${{ steps.verus.outputs.version }}
+
+      - name: Download Verus
+        if: steps.cache-verus.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          V="${{ steps.verus.outputs.version }}"
+          gh release download "${{ steps.verus.outputs.tag }}" \
+            --repo verus-lang/verus \
+            --pattern "verus-${V}-x86-linux.zip" \
+            --output verus.zip
+          unzip -q verus.zip -d ~/
+          mv ~/verus-x86-linux ~/verus
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Ensure Verus is executable
+        run: chmod +x ~/verus/verus
+
+      # The Cargo-based release flow introduced upstream in verus#2881 shipped
+      # its first rolling release (0.2026.09.02) without the bundled z3 the
+      # zip always carried before. Whether or not upstream restores bundling,
+      # fetch z3 ourselves with the same script Verus developers use, pinned
+      # to the resolved commit so the z3 version always matches what that
+      # Verus expects.
+      - name: Provide z3 if the release does not bundle it
+        run: |
+          set -o pipefail
+          if [ -x ~/verus/z3 ]; then
+            echo "release bundles z3; nothing to do"
+            exit 0
+          fi
+          SHA="${{ steps.verus.outputs.version }}"
+          SHA="${SHA##*.}"
+          curl -sfL \
+            "https://raw.githubusercontent.com/verus-lang/verus/${SHA}/source/tools/get-z3.sh" \
+            -o /tmp/get-z3.sh
+          (cd ~/verus && bash /tmp/get-z3.sh)
+          chmod +x ~/verus/z3
+          ~/verus/z3 --version
+
+      - name: Install Rust toolchain for Verus
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.verus.outputs.toolchain }}
+          components: rustfmt
+
+      - name: Verify with Verus
+        run: |
+          set -o pipefail
+          scons --verus-path=$HOME/verus/verus 2>&1 \
+            | tee verus-rolling.log
+
+      - name: Audit-surface budget (the surface may not grow without its index, A16)
+        run: scripts/locality/audit_surface_check.sh $HOME/verus/verus audit-surface
+      - name: TiKV slice regression harness (the drivers on an in-memory engine, roadmap §5)
+        run: VERUS=$HOME/verus/verus scripts/bench/tikv/run.sh
+
+      - name: Verify Verita entry point
+        run: |
+          set -o pipefail
+          VERUS_PATH="$HOME/verus/verus" scripts/verify_verita.sh 2>&1 \
+            | tee verus-verita.log
+
+      # Record which quantifier triggers Verus chose for us. Runs even when verification failed;
+      # --allow-empty and the lack of any assertion mean this step cannot change the job verdict.
+      - name: Capture trigger inventory
+        if: always()
+        run: |
+          if [ ! -f verus-rolling.log ]; then
+            echo "no verification log (an earlier step failed); nothing to report"
+            exit 0
+          fi
+          python3 scripts/trigger_inventory.py parse verus-rolling.log \
+            --label "${{ steps.verus.outputs.version }} rolling (triggers-mode selective)" \
+            --verus-version "${{ steps.verus.outputs.version }}" \
+            --root . \
+            --allow-empty \
+            -o trigger-inventory-rolling.json
+          python3 scripts/trigger_inventory.py report trigger-inventory-rolling.json \
+            -o trigger-inventory-rolling.md
+          {
+            echo "### Rolling: ${{ steps.verus.outputs.version }}"
+            cat trigger-inventory-rolling.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The crate carries an explicit trigger on every quantifier (reports/triggers/ceiling.json: 0
+      # notes). A new note fails the run, whether it comes from a change of ours or from a Verus
+      # release that chooses triggers differently: either way someone has to look.
+      - name: Guard trigger inventory
+        if: always()
+        run: |
+          # pipefail: the guards below pipe into tee, and without it a failing
+          # guard would exit 0 and quietly stop guarding anything.
+          set -o pipefail
+          if [ ! -f trigger-inventory-rolling.json ]; then
+            echo "no inventory to guard (an earlier step failed)"
+            exit 0
+          fi
+          python3 scripts/trigger_inventory.py guard trigger-inventory-rolling.json \
+            --ceiling reports/triggers/ceiling.json \
+            --capture-mode selective | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f reports/triggers/exceptions.md ]; then
+            python3 scripts/trigger_exceptions.py trigger-inventory-rolling.json \
+              --check reports/triggers/exceptions.md | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Verify and run the quickstart example
+        run: VERUS_PATH="$HOME/verus/verus" ./scripts/check_readme_quickstart.sh
+
+      - name: Upload rolling inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trigger-inventory-rolling-${{ steps.verus.outputs.version }}
+          path: |
+            trigger-inventory-rolling.json
+            trigger-inventory-rolling.md
+            verus-rolling.log
+            verus-verita.log
+          if-no-files-found: warn
+
+      - name: Open an issue on failure
+        # only for the scheduled run: a manual run is watched by whoever started it
+        if: failure() && github.event_name == 'schedule'
+        run: |
+          set -o pipefail
+          V="${{ steps.verus.outputs.version }}"
+          # One open nightly issue at a time; a still-open one means the
+          # breakage is already known.
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" \
+            --label verus-nightly --state open --json number --jq 'length')
+          if [ "$existing" != "0" ]; then
+            echo "an open verus-nightly issue already exists; not filing another"
+            exit 0
+          fi
+          tail -n 60 verus-rolling.log > tail.txt 2>/dev/null || echo "(no log)" > tail.txt
+          gh label create verus-nightly \
+            --repo "$GITHUB_REPOSITORY" \
+            --description "opened automatically by the nightly latest-Verus run" \
+            --color D93F0B 2>/dev/null || true
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --label verus-nightly \
+            --title "nightly: verification fails on rolling $V" \
+            --body "$(printf 'cc @ZhangZihao270 — the nightly run against the newest rolling Verus release failed.\n\nVersion: `%s`\nRun: %s\n\nLast lines of the log:\n\n```\n%s\n```\n\nIf the previous night's run was green and `main` has not changed since, this is an upstream change; see the run log and the `verus-lang/verus` commits since the previous rolling release.' \
+              "$V" \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              "$(cat tail.txt)")"
+        env:
+          GH_TOKEN: ${{ github.token }}

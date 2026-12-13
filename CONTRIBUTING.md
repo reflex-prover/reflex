@@ -32,6 +32,8 @@ Force pushes to `main` and deleting it are disabled.
 ## Checks
 
 GitHub runs formatting, lints, the transpiler tests and the model checks on every pull request. The
-Verus verification of the whole crate takes longer than GitHub's runners allow, so a maintainer runs
-it on our server (`scripts/ci_local.sh`) before merging a change that touches verified code, and the
-result appears on the commit as `ci-local/*` statuses.
+Verus verification of the whole crate takes about four CPU-hours, too long for every pull request on
+GitHub's runners. It runs there every night against the newest Verus release (the `Verus` workflow,
+which can also be started by hand). Before merging a change that touches verified code, a maintainer
+runs it on our server (`scripts/ci_local.sh`), and the result appears on the commit as `ci-local/*`
+statuses.

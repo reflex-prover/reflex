@@ -113,14 +113,17 @@ Mako's core is no longer a CI job from the commit after that one (the user's dec
   are much smaller, and the workflows' timeouts (45 and 90 minutes) were set for tla-rs's crate. So the
   Verus jobs run on our server: `scripts/ci_local.sh --report` (with `CI_REPO_SLUG=reflex-prover/reflex`)
   posts each job's result to the commit as a `ci-local/<job>` status. On GitHub, push and pull requests
-  run the format, lint, test and model-check jobs; `verify`, `verify-rolling` and the nightly
-  newest-Verus workflow run only by hand. A self-hosted runner on our server is not used: on a public
-  repository it would run code from any pull request on a shared machine.
+  run the format, lint, test and model-check jobs. Since 2026-12-13 one Verus job is left on GitHub:
+  the `Verus` workflow (`.github/workflows/verus.yml`) verifies the whole crate against the newest
+  rolling release every night and by hand, with a 330-minute timeout (the crate takes about four
+  CPU-hours). The pinned `verify` job is gone, since the ports need Verus 0.2026.12 or newer, and the
+  old nightly workflow is folded into this one. A self-hosted runner on our server is not used: on a
+  public repository it would run code from any pull request on a shared machine.
 - **Verita.** Verus's compatibility CI builds this repository's `src/lib.rs` (`scripts/verify_verita.sh`).
   It now builds the whole ReFlex crate.
-- **Newest Verus.** The tree verifies with 0.2026.10.18. Releases from 0.2026.12 on change vstd under
+- **Newest Verus.** At the merge the tree verified with 0.2026.10.18. Releases from 0.2026.12 on change vstd under
   ReFlex's ports: `box` patterns are gone (`deref!`), the iterator specification is `produces`, the
   hash-table specifications need the table's invariant and a key model (verus#3494), derives inside
   `verus!` are verified, `call_ensures` is prophetic (verus#3510), and external traits may no longer
-  be bounds. tla-rs's code is adapted to them; ReFlex's ports are being adapted on the branch
-  `verus-1211-adapt`. Until that lands, the nightly newest-Verus workflow (run by hand) fails.
+  be bounds. tla-rs's code is adapted to them, and so are ReFlex's ports since 2026-12-13
+  (`docs/dev/verus-2026-12.md`).

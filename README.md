@@ -10,6 +10,9 @@
   <a href="https://github.com/reflex-prover/reflex/actions/workflows/ci.yml">
     <img src="https://github.com/reflex-prover/reflex/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI">
   </a>
+  <a href="https://github.com/reflex-prover/reflex/actions/workflows/verus.yml">
+    <img src="https://github.com/reflex-prover/reflex/actions/workflows/verus.yml/badge.svg?branch=main" alt="Verus">
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT">
   </a>
