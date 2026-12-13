@@ -1259,6 +1259,8 @@ impl<'a> ExprTranslator<'a> {
                         || name == "drop_first"
                         || name == "drop_last"
                         || name == "SubSeq"
+                        || name == "\\o"
+                        || name == "\\circ"
             ),
             TlaExpr::IfThenElse {
                 then_expr,
@@ -2552,6 +2554,12 @@ impl<'a> ExprTranslator<'a> {
         // Check for standard library functions
         match op_str.as_str() {
             // Sequence operations (T5.3)
+            // `s \o t` (also written `s \circ t`) is sequence concatenation: `s + t` on
+            // Verus `Seq`. It does not depend on the index base, so it is the same for
+            // empty operands.
+            "\\o" | "\\circ" if args.len() == 2 => {
+                format!("({} + {})", arg_strs[0], arg_strs[1])
+            }
             "Append" if args.len() == 2 => {
                 let seq = self.coerce_untyped_arbitrary_seq_int(&arg_strs[0]);
                 let mut elem = arg_strs[1].clone();
@@ -3717,7 +3725,7 @@ impl ModuleTranslator {
             TlaExpr::OpApply { op, .. } => match op.as_ref() {
                 TlaExpr::Ident(name) => match name.as_str() {
                     "SubSeq" | "Append" | "Tail" | "drop_first" | "drop_last" | "skip"
-                    | "update" => Some(RecordFieldHint::SeqInt),
+                    | "update" | "\\o" | "\\circ" => Some(RecordFieldHint::SeqInt),
                     "DOMAIN" | "SetUnion" | "SetIntersect" | "SetMinus" => {
                         Some(RecordFieldHint::SetInt)
                     }
@@ -6470,6 +6478,11 @@ impl ModuleTranslator {
                         _ => {}
                     }
                 }
+                // Both operands of sequence concatenation are sequences.
+                if matches!(op_name, Some("\\o" | "\\circ")) && args.iter().any(is_target_ident) {
+                    evidence.seq_len = true;
+                    evidence.seq_index_like = true;
+                }
                 evidence
             }
             TlaExpr::FnApply { func, arg } => {
@@ -6708,7 +6721,7 @@ impl ModuleTranslator {
             TlaExpr::OpApply { op, .. } => match op.as_ref() {
                 TlaExpr::Ident(name) => match name.as_str() {
                     "SubSeq" | "Append" | "Tail" | "drop_first" | "drop_last" | "skip"
-                    | "update" => Some("Seq<int>".to_string()),
+                    | "update" | "\\o" | "\\circ" => Some("Seq<int>".to_string()),
                     "DOMAIN" | "SetUnion" | "SetIntersect" | "SetMinus" => {
                         Some("Set<int>".to_string())
                     }
@@ -7711,6 +7724,15 @@ mod tests {
             args: vec![TlaExpr::ident("s"), TlaExpr::ident("x")],
         };
         assert_eq!(translator.translate(&expr), "s.push(x)");
+
+        // s \o t → (s + t)  (issue #26)
+        for op in ["\\o", "\\circ"] {
+            let expr = TlaExpr::OpApply {
+                op: Box::new(TlaExpr::ident(op)),
+                args: vec![TlaExpr::ident("s"), TlaExpr::ident("t")],
+            };
+            assert_eq!(translator.translate(&expr), "(s + t)");
+        }
 
         // update(s, i, x) → s.update(i, x)
         let expr = TlaExpr::OpApply {
@@ -10070,6 +10092,33 @@ mod tests {
         assert!(
             output.contains("pub open spec fn LConcatSelf(s: int) -> Seq<int>"),
             "Expected Seq<int> return type for recursive sequence-concat expression, got:\n{}",
+            output
+        );
+    }
+
+    #[test]
+    fn test_sequence_concat_operator_translates_to_seq_plus() {
+        // Issue #26: `\o` reached the generated Verus verbatim and the output did not parse.
+        let source = r"
+            ---- MODULE Test ----
+            EXTENDS Naturals, Sequences
+            Join(s, t) == s \o t
+            Three(a, b, c) == a \o b \circ c
+            ====
+        ";
+        let module = parse_module(source).unwrap();
+        let output = translate_module_with_types(&module);
+
+        assert!(
+            output.contains("pub open spec fn LJoin(s: Seq<int>, t: Seq<int>) -> Seq<int>"),
+            "Expected sequence operands and result for `\\o`, got:\n{}",
+            output
+        );
+        assert!(output.contains("(s + t)"), "got:\n{}", output);
+        assert!(output.contains("((a + b) + c)"), "got:\n{}", output);
+        assert!(
+            !output.contains("\\o"),
+            "`\\o` must not reach the output:\n{}",
             output
         );
     }
