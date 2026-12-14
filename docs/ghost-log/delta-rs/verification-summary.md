@@ -58,7 +58,7 @@ The run theorem takes each writer's sequence of boundary points as a premise (`w
 theorem calls them, and the sequence is assembled by hand.
 
 P3 (serializable writes) is in neither conclusion. It is a theorem of the specification over row content
-(`theorem_p3`, `theorem_p3_si`, `src/protocol/Delta/content.rs`) from `inv` and the hypotheses D13; no theorem
+(`theorem_p3`, `theorem_p3_si`, `src/protocol/Delta/content.rs`) from `inv` and the hypotheses D10; no theorem
 of the port restates it, and the port has no notion of a row.
 
 The claim is about the port, which carries three fixes (`fixes.md`; by its negative controls the pin's code
@@ -104,10 +104,10 @@ Not in the TCB: the writer's view of its node, the replay of the log (`coupling.
 |---|---|---|
 | std and vstd gaps | 11 / 32 | four std functions by their result; `String` and `TableFeature` obey the hash-table key model; a clone of four opaque types is the value |
 | table well-formedness | 7 axioms of `src/ports/hash_wf.rs`, shared | every table is well formed and keys compare by value (`docs/dev/verus-2026-12.md`); `group_tables_wf` is enabled in `kernel/protocol_ext.rs` and `kernel/transaction/conflict_checker.rs` |
-| object store and log store | 11 / 41 | what a conditional PUT, a read and a listing answer, and how the known history grows (D7 to D9); the version a commit path names |
-| snapshot replay (delta-kernel) | 24 / 70 | the snapshot at `v` replays versions 0..=`v`; its files are the model's live files (`axiom_table_files`); its protocol and properties are the replay's (D10) |
-| DataFusion | 7 / 17 | a parsed predicate is a function of its string; pruning leaves out no file the predicate matches (D11) |
-| JSON codec | 7 / 27 | decoding is a function of the bytes; `own_entry` compares the `txnId`s; the retry-count rewrite keeps the `txnId` and the actions (D12) |
+| object store and log store | 11 / 41 | what a conditional PUT, a read and a listing answer, and how the known history grows (D6); the version a commit path names |
+| snapshot replay (delta-kernel) | 24 / 70 | the snapshot at `v` replays versions 0..=`v`; its files are the model's live files (`axiom_table_files`); its protocol and properties are the replay's (D7) |
+| DataFusion | 7 / 17 | a parsed predicate is a function of its string; pruning leaves out no file the predicate matches (D8) |
+| JSON codec | 7 / 27 | decoding is a function of the bytes; `own_entry` compares the `txnId`s; the retry-count rewrite keeps the `txnId` and the actions (D9) |
 
 Every function of the last four groups is a stand-in: its body in the port is `unimplemented!`, and in a build
 of delta-rs with the ported files the upstream function runs in its place. What is trusted is the contract
@@ -127,7 +127,7 @@ Unverified and outside the `verus!` blocks, so not in the search:
 - **The protocol checker** (`kernel/transaction/protocol.rs`, a file of 356 lines). No verified function calls
   it: upstream calls it in the preparation step, which is not in the port (§4).
 - **The glue** `IntoFuture::into_future`, compiled in ordinary builds only. It calls `into_future_entry` with
-  two `Ghost::assume_new()` arguments; nothing checks `entry_ok` there (D5, D6).
+  two `Ghost::assume_new()` arguments; nothing checks `entry_ok` there (D5).
 
 **T6.** Two axioms, `axiom_file_id_injective` and `axiom_app_int_injective` (`coupling/checker.rs`), say that
 distinct paths are distinct files of the model, and likewise application ids. They stand beside three
@@ -144,10 +144,10 @@ lines. Code outside the `verus!` blocks is not in the count.
 
 ## 3. External contracts
 
-An external contract is something the verified code cannot check and somebody else must keep. There are
-thirteen. D1 to D4 are the premises of `theorem_exec_delta` (`d_exec_pre`); D5 and D6 are the entry contract
-`entry_ok`; D7 to D12 are the `ensures` of the stand-ins of T4, against which the loop is verified; D13 is the
-hypothesis of P3. (`findings.md` numbers the bugs D1 to D3; here D1 to D13 are duties.)
+An external contract is something the verified code cannot check and somebody else must keep. There are ten.
+D1 to D4 are the premises of `theorem_exec_delta` (`d_exec_pre`); D5 is the entry contract `entry_ok`; D6 to
+D9 are the `ensures` of the stand-ins of T4, against which the loop is verified; D10 is the hypothesis of P3.
+(`findings.md` numbers the bugs D1 to D3; here D1 to D10 are duties.)
 
 | # | Duty | Owed by | Formal statement |
 |---|---|---|---|
@@ -155,15 +155,12 @@ hypothesis of P3. (`findings.md` numbers the bugs D1 to D3; here D1 to D13 are d
 | D2 | Every request the store handles was issued by a writer of the run, and every answer a writer is handed was served by the store, by a call that had returned before | whoever operates the table; the network | `net_ok` over the PUTs read by `put_msg` and the answers read by `ans_msg` |
 | D3 | A writer is one transaction, committed once; its calls do not overlap; its log starts empty and every boundary is one the loop leaves | the application; by hand (§1) | `w_run_ok` |
 | D4 | Transaction ids are distinct, and so are the data files of distinct writers | the code that prepares a commit | `dcfg_ok`; at the entry, `absent(h0, txn_owner)` |
-| D5 | The configuration: `max_retries < usize::MAX - 1`, the conditional-put committer, the commit handed over as bytes | the application, the log store | `gate_ok` in `entry_ok` |
-| D6 | The preparation against the history `h0`: the read snapshot replays `h0` up to the read version; the transaction removes only files live there, and the files it names as read are live there; one action per file; a creator writes Metadata and Protocol; the table is not set to snapshot isolation; an `isBlindAppend` claim is true; the bytes are the actions' JSON | the operation that builds the commit; the application for `isBlindAppend` | `prepared(h0)` in `entry_ok` |
-| D7 | A conditional PUT's answer: `Ok` means this payload is that version; `AlreadyExists` means the version is taken, possibly by this request; on any answer the transaction's bytes appear only at the version put | the object store and its client | `host_put_opts` |
-| D8 | A listing returns a version at or above the one asked from, below `u64::MAX`, and fewer than 2^31 versions ahead | the log store | `host_get_latest_version` |
-| D9 | A read returns that version's bytes; a version the writer knows to exist is never missing; a read error is not a conflict verdict | the log store | `host_read_commit_entry` |
-| D10 | The snapshot at `v` is the replay of versions 0..=`v`: its files are the live files, its protocol and properties those of the last Protocol and Metadata actions | delta-kernel's replay | `host_snapshot_try_new`, `host_snapshot_update`, `axiom_table_files`, the accessors of `kernel/snapshot.rs` |
-| D11 | Parsing is a function of the predicate string; pruning leaves out no file the predicate matches | DataFusion | `parse_expr`, `axiom_matching_files`, `predicate_matches` |
-| D12 | Decoding is a function of the bytes; a commit carries its transaction's `txnId`, and the retry-count rewrite keeps it and the actions | delta-rs's JSON code | `decode`, `owner`, `own_entry`, `update_retry_count_in_bytes` |
-| D13 | For P3 only: a commit's actions without `dataChange` move rows and do not change them; a predicate's files include every file holding a row it selects | every writer; DataFusion | `reorg_ok`, `covers` |
+| D5 | How a commit is started. The configuration: `max_retries < usize::MAX - 1`, the conditional-put committer, the commit handed over as bytes. The preparation against the history `h0`: the read snapshot replays `h0` up to the read version; the transaction removes only files live there, and the files it names as read are live there; one action per file; a creator writes Metadata and Protocol; the table is not set to snapshot isolation; an `isBlindAppend` claim is true; the bytes are the actions' JSON | the application and the log store; the operation that builds the commit | `entry_ok`: `gate_ok`, `prepared(h0)` |
+| D6 | What the store answers. A conditional PUT: `Ok` means this payload is that version; `AlreadyExists` means the version is taken, possibly by this request; on any answer the transaction's bytes appear only at the version put. A listing returns a version at or above the one asked from, below `u64::MAX`, and fewer than 2^31 versions ahead. A read returns that version's bytes; a version the writer knows to exist is never missing; a read error is not a conflict verdict | the object store and its client; the log store | `host_put_opts`, `host_get_latest_version`, `host_read_commit_entry` |
+| D7 | The snapshot at `v` is the replay of versions 0..=`v`: its files are the live files, its protocol and properties those of the last Protocol and Metadata actions | delta-kernel's replay | `host_snapshot_try_new`, `host_snapshot_update`, `axiom_table_files`, the accessors of `kernel/snapshot.rs` |
+| D8 | Parsing is a function of the predicate string; pruning leaves out no file the predicate matches | DataFusion | `parse_expr`, `axiom_matching_files`, `predicate_matches` |
+| D9 | Decoding is a function of the bytes; a commit carries its transaction's `txnId`, and the retry-count rewrite keeps it and the actions | delta-rs's JSON code | `decode`, `owner`, `own_entry`, `update_retry_count_in_bytes` |
+| D10 | For P3 only: a commit's actions without `dataChange` move rows and do not change them; a predicate's files include every file holding a row it selects | every writer; DataFusion | `reorg_ok`, `covers` |
 
 The list was made from `d_exec_pre`, from `entry_ok` and what it unfolds to, and from every `ensures` of the
 stand-ins. Not contracts: the rely on other writers' versions, which the distributed invariant proves by
@@ -171,7 +168,7 @@ induction over versions (in the per-commit statement it is the hypothesis of `la
 writer's own invariant; and `put_recorded`, the send rule, which the loop discharges at both PUTs.
 
 **The store is in the proof twice.** D1 and D2 state it as a node of the specification, for the composition;
-D7 to D10 state what each call tells the writer, for the loop, and no statement in the tree derives one from
+D6 and D7 state what each call tells the writer, for the loop, and no statement in the tree derives one from
 the other. What connects them is D2's second half: every answer the wrappers recorded, read as the history the
 writer then knows, is a prefix the store served.
 
@@ -180,16 +177,16 @@ the run is the verified loop, so a table that another client writes to is outsid
 per-commit statement does not need D2: it holds against any other writers, with the rely as a hypothesis of
 what it guarantees.
 
-**D6 and `isBlindAppend`.** delta-rs copies the flag from the application's commit metadata and never computes
+**D5 and `isBlindAppend`.** delta-rs copies the flag from the application's commit metadata and never computes
 it (`findings.md` O1). The model admits only true claims, so a commit marked blind that read data is outside
 both statements.
 
-**D9 and log cleanup.** delta-rs's log cleanup and VACUUM delete old commit files. The proof uses "never
+**D6 and log cleanup.** delta-rs's log cleanup and VACUUM delete old commit files. The proof uses "never
 missing" only for the read-back of the version just put; a missing version elsewhere stops the loop with an
 error that is not a verdict (`coupling.md` §4).
 
-**Which statement needs which.** The per-commit statement needs D5 to D12 and the second half of D4. The run
-theorem needs D1 to D4 and the writers' boundaries, which the per-commit proof supplies by hand. P3 needs D13
+**Which statement needs which.** The per-commit statement needs D5 to D9 and the second half of D4. The run
+theorem needs D1 to D4 and the writers' boundaries, which the per-commit proof supplies by hand. P3 needs D10
 on top of the run theorem.
 
 ## 4. Scope
@@ -227,12 +224,12 @@ All from the tree at `2e7ee9f9`.
 - T2: the raft-rs index's count.
 - `group_tables_wf`: `grep -rn group_tables_wf src/ports/deltars`.
 
-From reading, not from a tool: the thirteen duties, the
+From reading, not from a tool: the ten duties, the
 placement of the 117 items, the scope.
 
 Not done:
 
 - The bodies of the 18 unverified functions were not compared with their contracts one by one.
-- The contracts of D7 to D12 were not compared with the upstream functions they stand for.
+- The contracts of D6 to D9 were not compared with the upstream functions they stand for.
 - The assembly of a writer's boundary points into `w_run_ok` (§1) is not a theorem.
 - Nothing was re-verified for this document, and the negative controls were not rerun.
