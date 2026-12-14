@@ -19,7 +19,7 @@ Everything here is read from the code at `2e7ee9f9` (2026-12-14): the trusted it
 | Specification | 794 |
 | Verified implementation | 3,112 |
 | Proof | 11,343 |
-| Trusted code (§2, "Size in lines") | 755 |
+| Trusted code (§2, "Size in lines") | 555 |
 | To audit for I/O (message readings and wrapper clauses) | 156 |
 
 Non-blank, non-comment lines, counted by `python3 scripts/locality/paper_table.py`. *Specification*: the
@@ -149,13 +149,15 @@ Not in the count: the code outside the `verus!` blocks (197 lines by `paper_tabl
 Two functions verify above Verus's default resource limit: `apply_entries_impl`
 (`rlimit(60)`) and `plan_set_shard_replica_state` (`rlimit(80)`).
 
-**Size in lines: 755.** The bodies of the port's own unverified functions are 653 lines in 91 functions: the
-groups of T5 (273, 125, 123, 77, 41, 7, 7). The external APIs particular to this case are 102 lines in 35
-items (87 statement lines, 15 lines of stand-in and forwarding bodies): the host 60, the configuration code
-24, the opaque types 10, the identifiers 8. Not counted: the std specifications every case needs, here 20
-lines in 9 items (`T4 std`); the seven shared table axioms; and the statements of the port's own unverified
-functions (279 lines). With everything counted, the 168 items come to 385 statement lines and 669 body lines.
-The split is by item, not by file: `support_specs.rs` holds all three kinds.
+**Size in lines: 555.** The bodies of the port's own unverified functions that hold logic are 453 lines in
+43 functions: the groups of T5 but the last two counted below (273, 125, 41, 7, 7). The external APIs
+particular to this case are 102 lines in 35 items (87 statement lines, 15 lines of stand-in and forwarding
+bodies): the host 60, the configuration code 24, the opaque types 10, the identifiers 8. Not counted: the
+error constructors (123 lines in 39 functions) and the written-out `Clone` impls (77 lines in 9 functions),
+whose contract is the value they build; the std specifications every case needs, here 20 lines in 9 items
+(`T4 std`); the seven shared table axioms; and the statements of the port's own unverified functions (279
+lines). With everything counted, the 168 items come to 385 statement lines and 669 body lines. The split is
+by item, not by file: `support_specs.rs` holds all three kinds.
 
 ## 3. External contracts
 
@@ -230,8 +232,9 @@ All from the tree at `2e7ee9f9`.
 - The sizes: `python3 scripts/locality/paper_table.py`, the `qdrant` row.
 - The trusted items: `python3 scripts/locality/trust_loc.py qdrant` (168 items; `--items` lists them).
 - T4, T5 and the split: `scripts/locality/trust_manifest_qdrant.py`.
-- "Size in lines" and the "Trusted code" row: `python3 scripts/locality/trust_loc.py qdrant --own -v` (653 in
-  91 functions; 102 in 35 items; 20 in 9 items not counted) and `python3 scripts/locality/trust_loc.py qdrant
+- "Size in lines" and the "Trusted code" row: `python3 scripts/locality/trust_loc.py qdrant --own -v` (453 in
+  43 functions; 102 in 35 items; 20 in 9 items not counted; the error constructors and the `Clone` impls are
+  left out of its own groups) and `python3 scripts/locality/trust_loc.py qdrant
   --groups` (the lines of each group).
 - The I/O wrappers: `python3 scripts/locality/trust_loc.py qdrant --io` (2 wrappers, 9 lines).
 - T3 (33 / 147): `python3 scripts/locality/message_views.py funcs.json qdrant`, over the VIR dump; roots

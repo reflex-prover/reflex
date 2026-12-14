@@ -39,7 +39,10 @@ PORTS = {
     'mako': 'src/ports/mako/core/src',
 }
 # --own: the groups of a placement script that hold the port's own unverified functions
-OWN_GROUPS = {'tikv': ('T5 ', 'T4 codec'), 'kad': ('T5 ',), 'timely': ('T5 ',), 'qdrant': ('T5 ',)}
+OWN_GROUPS = {'tikv': ('T5 ', 'T4 codec'), 'kad': ('T5 ',), 'timely': ('T5 ',),
+              # Qdrant: without `T5 error constructors` and `T5 derived Clone`, written-out derives and constructors whose
+              # contract is the value built; they are listed in the summary and not in its "Trusted code" figure
+              'qdrant': ('T5 plans', 'T5 iterator', 'T5 small', 'T5 versions', 'T5 driver')}
 # --own, ports without a placement script: files whose trusted items state library behaviour
 LIBRARY_FILES = {'raftrs': ('shims.rs', 'eraftpb.rs'), 'openraft': ('shims/verus_glue.rs',), 'smoltcp': ('shims.rs',),
                  # quinn: support_specs.rs holds the codec, `VarInt`, the errors and the `StreamId` key model, with some std
