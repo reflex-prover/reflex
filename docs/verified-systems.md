@@ -15,9 +15,9 @@ All of these systems are on `main` and verify together as one crate.
 | [smoltcp](https://github.com/smoltcp-rs/smoltcp) | TCP socket | RFC 9293 endpoint; robustness to any peer, byte-stream safety | 14 | [summary](ghost-log/smoltcp/verification-summary.md), [findings](ghost-log/smoltcp/findings.md) |
 | [rust-libp2p](https://github.com/libp2p/rust-libp2p) | Kademlia: routing, lookups, records, providers | Kademlia; lookup and record properties | 15 | [summary](ghost-log/libp2p/verification-summary.md), [findings](ghost-log/libp2p/findings.md) |
 | [Timely Dataflow](https://github.com/TimelyDataflow/timely-dataflow) | Progress tracking | Combined progress model; frontier safety | 1 | [summary](ghost-log/timely/verification-summary.md), [findings](ghost-log/timely/findings.md) |
-| [quinn](https://github.com/quinn-rs/quinn) | `quinn-proto` stream layer and flow control | RFC 9000 streams |  | [findings](ghost-log/quinn/findings.md) |
-| [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol |  | [findings](ghost-log/delta-rs/findings.md) |
-| [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule |  | [findings](ghost-log/qdrant/findings.md) |
+| [quinn](https://github.com/quinn-rs/quinn) | `quinn-proto` stream layer and flow control | RFC 9000 streams; flow-control limits, final sizes, delivery of the bytes written | 6 | [summary](ghost-log/quinn/verification-summary.md), [findings](ghost-log/quinn/findings.md) |
+| [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol; one history, reports that agree with it | 3 | [summary](ghost-log/delta-rs/verification-summary.md), [findings](ghost-log/delta-rs/findings.md) |
+| [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule; replay after a crash, shard invariants, agreement | 11 | [summary](ghost-log/qdrant/verification-summary.md), [findings](ghost-log/qdrant/findings.md) |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -26,9 +26,11 @@ case trusts and excludes.
 
 ## Bugs found
 
-The tables list the 48 bugs reported in the paper, which were found in raft-rs, OpenRaft, TiKV,
-rust-libp2p, smoltcp and Timely Dataflow. Each system's findings document (linked in the table
-above) has the details, the witness and the fix.
+The tables list 68 bugs: the 48 reported in the paper, which were found in raft-rs, OpenRaft, TiKV,
+rust-libp2p, smoltcp and Timely Dataflow, and 20 found since in quinn, delta-rs and Qdrant. Each
+system's findings document (linked in the table above) has the details, the witness and the fix.
+For the last three systems each bug listed was reproduced on the unmodified upstream code, and
+the findings documents use their own names, given in parentheses.
 
 ### Bugs in the verified components
 
@@ -76,6 +78,25 @@ above) has the details, the witness and the fix.
 | smoltcp | TCP-12 | With a 1 GiB receive buffer, smoltcp advertises an invalid window scale, causing the peer to interpret its receive window as half its intended size and limiting throughput. |
 | smoltcp | TCP-13 | A socket created with a nonempty receive buffer can return its contents as received data while still closed, even though no peer sent them. |
 | Timely | TM-01 | Records sent with an empty capability set can remain buffered in an exchange and never be delivered because their flush is not forwarded. |
+| quinn | QUIC-01 | A STREAM frame whose FIN lies below data already received is accepted, so the stream never finishes. A RESET_STREAM that repeats that final size then panics debug builds and switches off connection-level flow control in release builds (Q4). |
+| quinn | QUIC-02 | The connection-level credit check adds without saturation. A peer that resets streams with very large final sizes can overflow the received-bytes counter and crash a build with overflow checks (Q5). |
+| quinn | QUIC-03 | The receiver checks the peer against its internal stream and data limits, not the ones it advertised. A peer that exceeds the advertised MAX_DATA or MAX_STREAMS is accepted where RFC 9000 requires the connection to be closed (Q7). |
+| quinn | QUIC-04 | A retransmitted RESET_STREAM is charged against the connection's credit a second time, so a legal retransmission can close the connection with a flow-control error (Q8). |
+| quinn | QUIC-05 | Shrinking and then growing the receive window adds the growth to the advertised credit without first paying back the shrink. Repeated rounds let the peer make the receiver buffer unread data without bound (Q9). |
+| delta-rs | DL-01 | When a create-only PUT of a commit is applied but answered with an error, the object-store client's retry reports that the version exists, and delta-rs treats its own commit as another writer's. It then commits the same actions again at the next version, duplicating rows, or reports a conflict for a commit that is in the table (D1). |
+| delta-rs | DL-02 | A writer that creates a table and loses the race for version 0 retries without a conflict check and commits its own schema and protocol on top of the other writer's table. Both "create if not exists" and "error if exists" return success (D2). |
+| delta-rs | DL-03 | The remove-versus-remove conflict check ignores removals marked `dataChange = false`. A full overwrite or an unconditional DELETE that races with an OPTIMIZE therefore commits, and the old rows stay in the table (D3; [Issue #4851](https://github.com/delta-io/delta-rs/issues/4851)). |
+| Qdrant | QD-01 | Deactivating the source replica of a shard transfer is validated again when a node replays the operation after a crash. If the crash fell after the transfer was aborted, the replay rejects the operation and it stays half applied on that node (E1b). |
+| Qdrant | QD-02 | The same replay rejection occurs when the deactivated replica is a transfer's destination, and the transfer stays registered. The upstream fix for this mechanism covers replica removal only (E1c). |
+| Qdrant | QD-03 | Removing or deactivating the source replica during a transfer to a destination that is already active leaves the shard with no active replica (K1). |
+| Qdrant | QD-04 | Starting a transfer under a name that is already registered adds a second record with that name. Peers can then pick different records and diverge (L8). |
+| Qdrant | QD-05 | Starting a transfer whose destination replica is already in a transfer state is accepted, but a node that crashes while applying it rejects it on replay (L9). |
+| Qdrant | QD-06 | A finished scale-up of a collection's shards can leave the new shard with only a replica still marked as resharding, so the shard has no replica that holds the truth (K2). |
+| Qdrant | QD-07 | After a scale-down finishes and drops a shard, a registered transfer can still name the dropped shard (K3). |
+| Qdrant | QD-08 | A scale-up can start onto a shard that already exists. Aborting it then drops that shard while a shard key still lists it (L10). |
+| Qdrant | QD-09 | A resharding transfer can start onto a replica of any shard, which turns that shard's only active replica into a resharding one (K4). |
+| Qdrant | QD-10 | A shard move that finishes after its resharding has ended marks the move's destination replica as dead (K5). |
+| Qdrant | QD-11 | Deactivating a replica of the shard that a scale-up is filling, while that replica is in a move, is rejected on replay once the shard has been dropped, so the operation stays half applied on a node that crashed midway (L14). |
 
 ### Bugs in the code around them
 
@@ -89,6 +110,7 @@ These bugs are in external code that breaks a contract the verified component re
 | OpenRaft | OR-05 | A reply to an earlier replication request can be mistaken for an acknowledgement of a later request, allowing a read to complete before a quorum confirms the leader and return stale data ([Issue #2246](https://github.com/databendlabs/openraft/issues/2246)). |
 | Kademlia | KAD-15 | A client-mode peer can be mistaken for a server and added to the routing table, causing later lookups to contact a peer that cannot answer their requests. |
 | smoltcp | TCP-14 | smoltcp's `Instant::now()` uses wall-clock time despite the socket's monotonic-clock requirement. A backward clock adjustment delays retransmissions and other TCP timers. |
+| quinn | QUIC-06 | `Connection::send_stream` hands out a handle for a peer-opened stream that the application never accepted. Finishing it makes the count of open send streams underflow when the FIN is acknowledged, which panics debug builds and leaves the count wrong in release builds (Q6). |
 
 ## Add your system
 

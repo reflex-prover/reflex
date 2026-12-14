@@ -30,6 +30,29 @@ CASES = {
     'smoltcp': dict(inside=['src/ports/smoltcp/', 'src/protocol/Tcp/view.rs'],
                     roots=['out_seg', 'in_seg', 'wire_of', 'out_seg_w', 'io_seg', 'rx_reads', 'emitted', 'reply_sends', 'send_pkt',
                            'recv_pkt', 'out_pkts', 'in_pkts']),
+    # the records hold the specification's `Frame`; the codec's uninterpreted encoders are T4 (support_specs.rs), its
+    # five one-line field readers are added alone. The receive side builds its `Frame` inline in each handler's
+    # postcondition and is in no count
+    'quinn': dict(inside=['src/ports/quinn/'], outside=['src/ports/quinn/support_specs.rs'],
+                  alone=['stop_id', 'meta_id', 'meta_start', 'meta_end', 'meta_fin'], alone_in=['src/ports/quinn/'],
+                  roots=['sid', 'wire_of', 'wires_ok', 'wframes', 'wcat', 'sent_of', 'recv_of', 'recv_seq', 'io_rec', 'recv_rec',
+                         'emit_rec', 'sent_last', 'sent_rec', 'recvd_rec', 'exec_bridge.rs:from_side', 'exec_bridge.rs:node_of',
+                         'q_run', 'exec_bridge.rs:reads', 'exec_bridge.rs:recorded', 'exec_bridge.rs:dst', 'exec_bridge.rs:is_rcv',
+                         'exec_bridge.rs:rcv_pos', 'exec_bridge.rs:at_close']),
+    # a put's request and a read's answer as the specification's messages; the theorem's comparison predicates
+    # (`io_le`, `recvs_answered`, `answered`, `wire_dst`) compare readings and are not readings
+    'delta-rs': dict(inside=['src/ports/deltars/', 'src/protocol/Delta/dist_log.rs'],
+                     roots=['puts_sent', 'ans_msgs', 'put_msg', 'ans_msg', 'put_view', 'rx_reads', 'report_of', 'sent_rec',
+                            'recv_rec']),
+    # the entries a peer was handed and the replies it gave, as the distributed specification's messages; the
+    # uninterpreted `spec_entry_op` / `spec_wal_entry` are T4. `rx_reading` reaches the premise forest (agree.rs,
+    # events.rs, couple.rs), which is outside these files and not entered
+    'qdrant': dict(inside=['src/ports/qdrant/host/dist_bridge.rs', 'src/ports/qdrant/host/agreement.rs',
+                           'src/ports/qdrant/host/entry.rs', 'src/ports/qdrant/host/mod.rs', 'src/protocol/Qdrant/dist_log.rs'],
+                   through=['spec_entry_op', 'spec_wal_entry'],
+                   roots=['p_run', 'replies_sent', 'reply_msg', 'rx_msgs', 'rx_reading', 'op_entries', 'rx_reads', 'rx_step',
+                          'io_entries', 'wal_handed', 'entry_ops', 'resp_id', 'answers_since', 'wire_dst', 'sent_rec', 'recv_rec',
+                          'host/dist_bridge.rs:reads', 'host/dist_bridge.rs:recorded', 'host/dist_bridge.rs:dst']),
 }
 
 
@@ -52,7 +75,8 @@ def main():
                     seen.add(q)
                     todo.append(q)
         seen = {p for p in seen if p.split('::')[-1] not in c.get('through', [])}
-        seen |= {p for p in by if p.split('::')[-1] in c.get('alone', []) and by[p]['mode'] == 'Spec'}
+        seen |= {p for p in by if p.split('::')[-1] in c.get('alone', []) and by[p]['mode'] == 'Spec'
+                 and any(by[p]['file'].startswith(x) for x in c.get('alone_in', ['']))}
         n = lambda p: by[p]['line_hi'] - by[p]['line_lo'] + 1
         print(f'{case:9s} {len(seen):3d} definitions  {sum(n(p) for p in seen):4d} lines')
         if '-v' in sys.argv:
