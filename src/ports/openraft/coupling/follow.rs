@@ -530,6 +530,7 @@ pub(crate) open spec fn conflict_req(mid: Engine, v: VoteOf, seg: LogSegment, e:
     &&& mid.inv()
     &&& mid.ae_req_ok(v, seg)
     &&& mid.state.vote.data == v && mid.leader is None && mid.candidate is None
+    &&& mid.pre_candidate is None   // [contract audit, B row 24] the accepted vote closed the Pre-Vote round
     &&& mid.state.has_room()
     &&& seg.prev_log_id is Some
     &&& ({
@@ -2001,6 +2002,7 @@ pub(crate) open spec fn acc_req(mid: Engine, v: VoteOf, seg: LogSegment) -> bool
     &&& mid.ae_req_ok(v, seg)
     &&& Engine::append_request_ok(mid.state, seg)
     &&& mid.state.vote.data == v && mid.leader is None && mid.candidate is None
+    &&& mid.pre_candidate is None   // [contract audit, B row 24] the accepted vote closed the Pre-Vote round
     &&& mid.state.has_room()
     &&& seg.prev_log_id matches Some(p) ==> present_at(mid.state, p)
 }
@@ -2054,6 +2056,12 @@ impl Engine {
             }
         }),
     {
+        // [contract audit, B row 24] parts of the invariant the accept's log does not read: hidden (as in `lemma_acc_agree`;
+        // the function tipped past the default limit when the invariant gained `commit_not_due` and `round_member`)
+        hide(RaftState::commit_not_due); hide(RaftState::cc_vote_ok); hide(Engine::round_member);
+        hide(Engine::leader_ids_ok); hide(Engine::leader_durable_ok); hide(Engine::leader_match_ok); hide(Engine::leader_held_ok);
+        hide(Engine::tally_ok); hide(Engine::qs_inv); hide(Engine::wire_ok);
+        hide(crate::ports::openraft::coupling::sends::sends_ok);
         reveal(accepted_ids); reveal(crate::ports::openraft::engine::LogIdList::wf);
         Engine::lemma_accept_comps(mid, v, seg);
         let st = mid.state;
@@ -2190,6 +2198,7 @@ impl Engine {
         ensures forall|i: int, j: int| #![trigger replay(post.glog()).log[i], replay(post.glog()).log[j]] 0 <= i < j < replay(post.glog()).log.len() ==> replay(post.glog()).log[i].term <= replay(post.glog()).log[j].term,
     {
         hide(Engine::coupled);   // [StateMatch 1b] not needed here; its view reads the replay
+        hide(RaftState::commit_not_due);   // [contract audit, B row 24] not needed here (the limit)
         Engine::lemma_accept_comps(mid, v, seg);
         Engine::lemma_acc_log(mid, v, seg, post.log_ids);
         let st = mid.state;

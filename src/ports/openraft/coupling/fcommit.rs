@@ -130,6 +130,7 @@ impl Engine {
                 &&& enc(u, cv.term, cv.node_id) <= st0.term_view()
                 &&& u.contains(cv.node_id)
                 &&& (pre.leader is Some ==> enc(u, l.leader_id.term, l.leader_id.node_id) < st0.term_view())
+                &&& st0.acc_lid() matches Some(a) && l.index <= a.index   // [contract audit, B row 24] the smaller of the two, by index too
             }
         }),
     {
@@ -231,6 +232,90 @@ impl Engine {
                     lemma_order(y_opt_of(cc1), l0, l1);
                     assert(false);
                 }
+            }
+        }
+    }
+
+    /// [contract audit, B row 24] The commit step under an open Pre-Vote round, at a node that is not a leader, keeps
+    /// the node a member. The request was refused (an accepted one closes the round: `inv_owed`), so nothing is owed
+    /// (`cc_vote_ok`): against a cluster commit of the accepted io's vote the local commit already is the smaller of
+    /// the two log ids, and against one of a lower vote (the old one, or the refused request's) the accepted id is
+    /// within the commit. The commit then moves at index 0 at most (the initialization entry, `lemma_member_commit_zero`).
+    #[verifier::spinoff_prover]
+    pub(crate) proof fn lemma_learn_round(pre: Engine, e1: Engine, v: VoteOf, c: Option<LogIdOf>)
+        requires Engine::learn_req(pre, e1, v, c), pre.pre_candidate is Some, pre.leader is None,
+        ensures e1.state.membership_state.contains_spec(pre.config.id) || (*e1.state.membership_state.committed).membership.is_voter_spec(pre.config.id),
+    {
+        let st0 = pre.state;
+        let n = LogIOId { committed_vote: crate::ports::openraft::vote::committed::CommittedVote { leader_id: v.leader_id }, log_id: c };
+        let cc0 = st0.io_state.cluster_committed.value;
+        let cc1 = cc_after(cc0, n);
+        let acc = st0.io_state.log_progress.accepted;
+        let l0 = st0.io_state.apply_progress.accepted;
+        let lc = local_commit_spec(cc1, acc);
+        assert(pre.round_member() && st0.acc_ok(st0.gview()) && st0.mem_ok(st0.gview()) && st0.universe().finite()) by { reveal(Engine::wf); }
+        assert(st0.cc_vote_ok());   // nothing owed: the request is not at the current vote
+        if p_gt(lc, l0) {
+            Engine::lemma_learn_lc(pre, v, c);
+            let l = lc.unwrap();
+            let al = acc.unwrap()->Log_0;
+            let a = al.log_id.unwrap();
+            assert(acc == Some(IOId::Log(al)) && al.log_id == Some(a));
+            assert(a.index as int <= st0.commit_view()) by {
+                Engine::lemma_learn_round_low(pre, v, c);
+            }
+            assert(l.index == 0);
+            st0.lemma_member_commit_zero(e1.state.membership_state, l, pre.config.id, st0.gview());
+        }
+    }
+
+    /// [contract audit, B row 24] `lemma_learn_round`'s order part: with nothing owed and the request not at the
+    /// current vote, a commit that would move finds the accepted id within the commit.
+    #[verifier::spinoff_prover]
+    pub(crate) proof fn lemma_learn_round_low(pre: Engine, v: VoteOf, c: Option<LogIdOf>)
+        requires
+            Engine::learn_pre(pre, v, c), v != pre.state.vote.data,
+            pre.state.cc_vote_ok(), pre.state.acc_ok(pre.state.gview()),
+            p_gt(local_commit_spec(cc_after(pre.state.io_state.cluster_committed.value, LogIOId { committed_vote: crate::ports::openraft::vote::committed::CommittedVote { leader_id: v.leader_id }, log_id: c }), pre.state.io_state.log_progress.accepted), pre.state.io_state.apply_progress.accepted),
+        ensures
+            pre.state.io_state.log_progress.accepted matches Some(IOId::Log(al)) && al.log_id matches Some(a) && a.index as int <= pre.state.commit_view(),
+    {
+        Engine::lemma_learn_lc(pre, v, c);
+        reveal(crate::ports::openraft::shims::verus_glue::io_demoted);
+        broadcast use vstd::laws_cmp::group_laws_cmp;
+        crate::ports::openraft::shims::verus_glue::lemma_clid_ok_adv();
+        let st0 = pre.state;
+        let w = st0.vote.data.leader_id;
+        let wc = st0.vote.data.committed;
+        let n = LogIOId { committed_vote: crate::ports::openraft::vote::committed::CommittedVote { leader_id: v.leader_id }, log_id: c };
+        let cc0 = st0.io_state.cluster_committed.value;
+        let cc1 = cc_after(cc0, n);
+        let acc = st0.io_state.log_progress.accepted;
+        lemma_cc_after(cc0, n);
+        let al = acc.unwrap()->Log_0;
+        let c1 = cc1.unwrap();
+        assert(acc == Some(IOId::Log(al)) && cc1 == Some(c1));
+        let a = al.log_id.unwrap();
+        assert(al.log_id == Some(a));
+        // a log io that names a log id is the current vote's, which is committed
+        let x = al.committed_vote.leader_id;
+        assert(x == w && wc);
+        // the request's vote is below it
+        crate::ports::openraft::shims::verus_glue::lemma_ref_vote_order(v.leader_id, true, w, true);
+        crate::ports::openraft::shims::verus_glue::lemma_ref_vote_ge_leader(w, true, v.leader_id, true);
+        assert(v.leader_id != w);
+        assert(<crate::ports::openraft::type_config::alias::LeaderIdOf as vstd::std_specs::cmp::PartialOrdSpec>::partial_cmp_spec(&v.leader_id, &w) == Some(core::cmp::Ordering::Less));
+        if cc1 == cc0 {
+            let c0 = cc0.unwrap();
+            // not of the accepted io's vote (that clause: the commit already is the smaller of the two): of a lower one
+            assert(c0.committed_vote.leader_id != x);
+            assert(<crate::ports::openraft::type_config::alias::LeaderIdOf as vstd::std_specs::cmp::PartialOrdSpec>::partial_cmp_spec(&c0.committed_vote.leader_id, &x) == Some(core::cmp::Ordering::Less));
+        } else {
+            assert(cc1 == Some(n));
+            if let Some(c0) = cc0 {
+                // the old cluster commit's vote is at most the request's, which is below the current one
+                crate::ports::openraft::shims::verus_glue::lemma_leader_id_ge_trans(w, v.leader_id, c0.committed_vote.leader_id);
+                assert(<crate::ports::openraft::type_config::alias::LeaderIdOf as vstd::std_specs::cmp::PartialOrdSpec>::partial_cmp_spec(&c0.committed_vote.leader_id, &x) == Some(core::cmp::Ordering::Less));
             }
         }
     }
@@ -553,6 +638,8 @@ impl Engine {
             assert(e1.state.membership_state == st0.membership_state);
         }
         assert(Engine::leader_wf(e2.leader, st2) && Engine::candidate_wf(e2.candidate, st2, e2.config.id) && Engine::pre_candidate_wf(e2.pre_candidate));
+        if pre.pre_candidate is Some && pre.leader is None { Engine::lemma_learn_round(pre, e1, v, c); }   // [contract audit, B row 24] an open round's node stays a member
+        assert(e2.round_member());
         assert(e2.wf());
         if e2.leader is Some {
             crate::ports::openraft::coupling::rank::lemma_rank_bounds(u, e2.config.id);

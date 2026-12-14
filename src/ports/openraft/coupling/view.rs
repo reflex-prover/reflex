@@ -976,12 +976,25 @@ impl RaftState {
     }
 
     pub open spec fn cc_vote_ok(&self) -> bool {
-        match (self.io_state.log_progress.accepted, self.io_state.cluster_committed.value) {
+        &&& match (self.io_state.log_progress.accepted, self.io_state.cluster_committed.value) {
             (Some(crate::ports::openraft::raft_state::IOId::Log(al)), Some(c)) =>
                 (<crate::ports::openraft::type_config::alias::CommittedVoteOf as vstd::std_specs::cmp::PartialOrdSpec>::partial_cmp_spec(&c.committed_vote, &al.committed_vote) == Some(core::cmp::Ordering::Less)
                     && al.log_id is Some) ==> al.log_id.unwrap().index as int <= self.commit_view(),
             // no cluster commit yet: nothing owed either
             (Some(crate::ports::openraft::raft_state::IOId::Log(al)), None) => al.log_id is Some ==> al.log_id.unwrap().index as int <= self.commit_view(),
+            _ => true,
+        }
+        &&& self.commit_not_due()   // [contract audit, B row 24]
+    }
+
+    /// [contract audit, B row 24] A cluster commit of the accepted io's own vote leaves no commit owed either: the
+    /// local commit is at least the smaller of the two log ids, which is what `update_committed` would compute
+    /// (`fcommit::local_commit_spec`). The commit step that follows every accepted request establishes it; a vote
+    /// change resets the accepted io to one with no log id; a snapshot's install sets the commit to its own id.
+    pub open spec fn commit_not_due(&self) -> bool {
+        match (self.io_state.log_progress.accepted, self.io_state.cluster_committed.value) {
+            (Some(crate::ports::openraft::raft_state::IOId::Log(al)), Some(c)) =>
+                (c.committed_vote.leader_id == al.committed_vote.leader_id && al.log_id is Some) ==> !crate::ports::openraft::coupling::quorum::p_gt(crate::ports::openraft::coupling::fcommit::min_spec(al.log_id, c.log_id), self.io_state.apply_progress.accepted),
             _ => true,
         }
     }
@@ -1679,12 +1692,13 @@ impl Engine {
         &&& self.inv_g1()
         &&& self.noop_in(self.state.gview())   // [O4-7]
         &&& self.cc_vote_e(Some(v))
+        &&& v == self.state.vote.data ==> self.pre_candidate is None   // [contract audit, B row 24] a request at the current vote was accepted: it closed the Pre-Vote round
         &&& crate::ports::openraft::coupling::sends::sends_ok(self.state.glog(), self.state.gc())
     }
 
     /// [O4-4 (d)] Nothing owed is less than something owed.
     pub(crate) proof fn lemma_inv_owed(&self, v: VoteOf)
-        requires self.inv(),
+        requires self.inv(), v == self.state.vote.data ==> self.pre_candidate is None,
         ensures self.inv_owed(v),
     {
     }

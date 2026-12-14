@@ -306,7 +306,7 @@ impl Engine
     /// Start to elect this node as leader
     pub(crate) fn elect(&mut self)
         requires self.inv(), self.state.has_room(), self.state.vote.data.leader_id.term < u64::MAX,   // [K row] the term does not saturate (`RaftTerm::next` saturates at u64::MAX, where this node would reject its own vote)
-            self.state.membership_state.contains_spec(self.config.id) || (*self.state.membership_state.committed).membership.is_voter_spec(self.config.id),   // [B row] a campaigner is a member (openraft checks the membership before electing)
+            self.leader is None ==> (self.state.membership_state.contains_spec(self.config.id) || (*self.state.membership_state.committed).membership.is_voter_spec(self.config.id)),   // [B row] a campaigner is a member (openraft checks the membership before electing); [B row 24] a leader's call returns at once
         ensures crate::protocol::ghost_log_io::recvd_same(old(self).output.grecvd@@, self.output.grecvd@@),   // [A24] nothing handed in
             crate::ports::openraft::raft_state::RaftState::log_grows(&old(self).state, &self.state), self.inv(), self.state.has_room(),
             Engine::sent_step(*old(self), *self),   // [A24] IOMatch at the step: the vote request handed out, if any
@@ -334,7 +334,7 @@ impl Engine
     #[verifier::spinoff_prover]
     fn do_elect(&mut self, leadership_transfer: bool)
         requires self.inv(), self.state.has_room(), self.state.vote.data.leader_id.term < u64::MAX,   // [K row] the term does not saturate (`RaftTerm::next` saturates at u64::MAX, where this node would reject its own vote)
-            self.state.membership_state.contains_spec(self.config.id) || (*self.state.membership_state.committed).membership.is_voter_spec(self.config.id),   // [B row] a campaigner is a member (openraft checks the membership before electing)
+            self.leader is None ==> (self.state.membership_state.contains_spec(self.config.id) || (*self.state.membership_state.committed).membership.is_voter_spec(self.config.id)),   // [B row] a campaigner is a member (openraft checks the membership before electing); [B row 24] a leader's call returns at once
         ensures self.output.grecvd == old(self).output.grecvd,   // [A24] nothing handed in
             crate::ports::openraft::raft_state::RaftState::log_grows(&old(self).state, &self.state), self.inv(), self.state.has_room(),
             Engine::sent_step(*old(self), *self),   // [A24] IOMatch at the step: the vote request handed out, if any
@@ -828,7 +828,7 @@ impl Engine
         if resp.vote_granted {
             let quorum_granted = match self.pre_candidate.as_mut() { Some(c) => c.grant_by(&target), None => { crate::ports::openraft::shims::verus_glue::unreachable!("checked above"); } };   // [O3, T3] the field's `as_mut` keeps the link (a returned `&mut` does not)
             if quorum_granted {
-                proof { crate::ports::openraft::shims::verus_glue::boundary_row(24, (self.state.membership_state.contains_spec(self.config.id) || (*self.state.membership_state.committed).membership.is_voter_spec(self.config.id))); }   // [O3, B row 24]
+                proof { reveal(Engine::wf); assert(pre.round_member()); }   // [contract audit, B row 24, proved] an open round of a node that is not a leader is a member's (`round_member`)
                 crate::ports::openraft::shims::tracing::info!("a quorum would grant the vote; starting a real election");
                 self.elect();
             }
@@ -1869,6 +1869,15 @@ impl Engine
         &&& Self::leader_wf(self.leader, self.state)
         &&& Self::candidate_wf(self.candidate, self.state, self.config.id)
         &&& Self::pre_candidate_wf(self.pre_candidate)
+        &&& self.round_member()   // [contract audit, B row 24]
+    }
+
+    /// [contract audit, B row 24] An open Pre-Vote round of a node that is not a leader belongs to a member (a node of
+    /// the effective membership, or a voter of the committed one): `pre_elect` opens it at a member, every accepted
+    /// request of another node closes it, and a refused one's commit step keeps the node one (`lemma_learn_round`).
+    /// A leader is excluded: its membership changes under an open round, and `do_elect` returns at once on a leader.
+    pub(crate) open spec fn round_member(&self) -> bool {
+        (self.pre_candidate is Some && self.leader is None) ==> (self.state.membership_state.contains_spec(self.config.id) || (*self.state.membership_state.committed).membership.is_voter_spec(self.config.id))
     }
 
     /// [B rows] what an AppendEntries request's segment is assumed to satisfy against this state (S4 and the

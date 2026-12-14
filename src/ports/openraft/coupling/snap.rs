@@ -631,7 +631,30 @@ impl Engine {
             }
         }
         assert(post.cc_e());
+        Engine::lemma_snap_not_due(st, q, v, sn);   // [contract audit, B row 24]
         assert(post.inv_g0());
+    }
+
+    /// [contract audit, B row 24] An install leaves no commit owed against a cluster commit of the accepted io's vote
+    /// (`commit_not_due`): the commit is the snapshot's id, and the accepted io is the snapshot's (the smaller of that
+    /// id and anything is at most it) or the old one (the smaller was within the old commit, which is below).
+    pub(crate) proof fn lemma_snap_not_due(st0: RaftState, st1: RaftState, v: VoteOf, sn: SmSnapshotOf)
+        requires st0.commit_not_due(), snap_installed(st0, st1, v, sn), sn.meta.last_log_id is Some,
+        ensures st1.commit_not_due(),
+    {
+        broadcast use vstd::laws_cmp::group_laws_cmp;
+        crate::ports::openraft::shims::verus_glue::lemma_cmp_agrees_log_id();
+        crate::ports::openraft::shims::verus_glue::lemma_total_order_log_id();
+        let x = snap_last(sn);
+        let l0 = st0.io_state.apply_progress.accepted;
+        if let (Some(IOId::Log(al)), Some(c)) = (st1.io_state.log_progress.accepted, st1.io_state.cluster_committed.value) {
+            let m = crate::ports::openraft::coupling::fcommit::min_spec(al.log_id, c.log_id);
+            crate::ports::openraft::coupling::quorum::lemma_order(Some(x), Some(x), m);
+            crate::ports::openraft::coupling::quorum::lemma_order(Some(x), m, m);
+            crate::ports::openraft::coupling::quorum::lemma_order(m, Some(x), m);
+            crate::ports::openraft::coupling::quorum::lemma_order(m, l0, m);
+            crate::ports::openraft::coupling::quorum::lemma_order(Some(x), l0, m);
+        }
     }
 
     /// [O4-5] The install, after the vote is accepted (`mid`) and `install_full_snapshot` ran: `LInstallSnapshot` at

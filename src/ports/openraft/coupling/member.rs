@@ -514,6 +514,19 @@ pub open spec fn snap_mem_ok(u: Set<u64>, c: LConstants, sm: StoredOf, p: Seq<LL
     &&& forall|j: int| #![trigger p[j]] k <= j < p.len() ==> p[j].change is NoChange
 }
 
+/// [contract audit, B row 24] A well-formed membership with no outgoing configuration is a single configuration (a
+/// joint one's outgoing configuration has a voter).
+pub proof fn lemma_one_config(u: Set<u64>, m: MembershipOf)
+    requires u.finite(), mem_wf(u, m), mem_view(u, m).1 == Set::<int>::empty(),
+    ensures m.configs.len() == 1,
+{
+    if m.configs.len() >= 2 {
+        assert(m.configs[0]@.subset_of(u) && m.configs[0]@.len() >= 1);
+        lemma_idx_view_len(u, m.configs[0]@);
+        assert(idx_view(u, m.configs[0]@).len() == 0);
+    }
+}
+
 /// [O8-3] A function that installs no membership: the effective membership stays, and the committed one stays or
 /// becomes the effective one (`MembershipState::commit`). Closed under composition.
 pub open spec fn mem_frame(a: crate::ports::openraft::type_config::alias::MembershipStateOf, b: crate::ports::openraft::type_config::alias::MembershipStateOf) -> bool {
@@ -1191,6 +1204,41 @@ impl RaftState {
             assert(self.log_ids.at_view(x.index as int) is None);
             assert(self.log_ids.at_view(0) is None);
             assert(false);
+        }
+    }
+
+    /// [contract audit, B row 24] A commit at index 0 keeps a member a member. If it makes the effective membership the
+    /// committed one, the effective entry is the initialization entry, and so is the committed one a voter is read
+    /// from: both read as the initial configuration, a single configuration with the same voters.
+    pub proof fn lemma_member_commit_zero(&self, ms1: crate::ports::openraft::type_config::alias::MembershipStateOf, x: crate::ports::openraft::type_config::alias::LogIdOf, id: u64, s: LState)
+        requires
+            self.mem_ok(s), self.universe().finite(),
+            mem_frame(self.membership_state, ms1), mem_commit_ok(self.membership_state, ms1, Some(x)), x.index == 0,
+            self.membership_state.contains_spec(id) || (*self.membership_state.committed).membership.is_voter_spec(id),
+        ensures ms1.contains_spec(id) || (*ms1.committed).membership.is_voter_spec(id),
+    {
+        broadcast use vstd::set::Set::lemma_map_contains;
+        let u = self.universe();
+        let e = *self.membership_state.effective;
+        let m = *self.membership_state.committed;
+        if ms1.committed != self.membership_state.committed && !self.membership_state.contains_spec(id) {
+            let i = choose|i: int| 0 <= i < m.membership.configs.len() && #[trigger] m.membership.configs[i]@.contains(id);
+            assert(m.log_id is Some && e.log_id is Some);
+            assert(self.eff_index() == 0 && self.com_index() == 0);
+            lemma_one_config(u, m.membership);
+            lemma_one_config(u, e.membership);
+            assert(i == 0);
+            let a = m.membership.configs[0]@;
+            let b = e.membership.configs[0]@;
+            assert(idx_view(u, a) == idx_view(u, b));
+            assert(a.contains(id) && u.contains(id));
+            assert(idx_view(u, a).contains(rank(u, id)));
+            let y = choose|y: u64| #[trigger] b.contains(y) && rank(u, y) == rank(u, id);
+            assert(u.contains(y));
+            if y < id { lemma_rank_lt(u, y, id); }
+            if id < y { lemma_rank_lt(u, id, y); }
+            assert(e.membership.configs[0]@.contains(id));
+            assert(e.membership.is_voter_spec(id));
         }
     }
 
