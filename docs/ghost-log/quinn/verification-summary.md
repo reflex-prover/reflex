@@ -12,7 +12,7 @@ lint's detection and a search of `src/ports/quinn/` and `src/protocol/Quic/`, ea
 premises from the `requires` of `theorem_exec_quinn` and from the contracts of the entry points. Earlier
 counts in other documents were not used. §5 says how to reproduce each, and what was not done.
 
-The duties of §3 are numbered D1 to D13 as in the other summaries. `coupling.md` numbers the departures
+The duties of §3 are numbered D1 to D10 as in the other summaries. `coupling.md` numbers the departures
 between code and specification D1 to D21; the two numberings are unrelated.
 
 ## Sizes
@@ -103,7 +103,7 @@ and the run model's packets (`io_rec`, `QuicWire`, `q_run`).
 
 Two limits. The encodings are uninterpreted: the writers' clause says the buffer gained the codec's encoding
 of the recorded frames, not that it is RFC 9000's, and nothing relates it to the decoder. And the frames that
-come in are decoded values from `Connection`; the decoder is outside the port (D3, D13). Not in T3's count:
+come in are decoded values from `Connection`; the decoder is outside the port (D2, D10). Not in T3's count:
 the application's bytes (`wrote`, `read_matches`). Not in the TCB: how the code's fields read as the
 specification's endpoint (`coupling.md` §2); a wrong view makes the proof fail.
 
@@ -152,23 +152,20 @@ them with an `external_body`.
 ## 3. External contracts
 
 An external contract is something the verified stream core cannot check and somebody else must keep:
-`Connection`, which drives it; the frame decoder; the application; the peer; the network. There are thirteen.
+`Connection`, which drives it; the frame decoder; the application; the peer; the network. There are ten.
 
 | # | Duty | Owed by | Formal statement |
 |---|---|---|---|
-| D1 | The coupling of each endpoint starts at `set_params` on the state `new` left; after that the state changes only by calls of the verified entry points, one at a time; one endpoint is the client, the other the server | `Connection`, the application | `q_run_ok`: `q_fresh`, `q_call`, `timing_ok` (P1); `spec_g0().me` of the two |
-| D2 | After a call returned a stream-layer error, the core is not called again | `Connection` | no predicate of its own: `q_call` asks `coupled()` after every call, and only the six handlers state what a call outside the live coupling keeps (`gsame`) |
-| D3 | A frame handed in was decoded: ids, offsets and lengths are below 2^62, and a STREAM frame's payload is at most `payload_len`, which is below 2^16 | the frame decoder, `Connection` | the `requires` of `received`, `received_reset`, `received_stop_sending`, `received_max_stream_data` |
-| D4 | A STOP_SENDING for a receive-only stream or for an unopened local stream is rejected before the core is called | `Connection` | `stop_sending_checked` |
-| D5 | The peer stays within the MAX_STREAMS and the MAX_DATA advertised to it | the peer | `peer_id_ok`, `peer_credit_ok` |
-| D6 | The peer does not change the bytes at an offset it already sent | the peer | `peer_bytes_ok` |
-| D7 | A STREAM frame ends below 2^62; on a stream the peer has reset, it sends no STREAM frame the specification rejects | the peer | `end < varint_bound()` and `!d5_masked` in `received` |
-| D8 | The queues of RESET_STREAM and STOP_SENDING hold only frames the core queued or wrote | `Connection` (`Retransmits`) | `queues_ok` |
-| D9 | The frame counters have room, the queued STOP_SENDING ids are below 2^62, and a queued MAX_STREAM_DATA value fits a `VarInt` | `Connection`; the run's length | `writing_ok` (`rest_ok`, `msd_fits`) |
-| D10 | An acknowledged STREAM range was sent and is not queued for retransmission; a lost range was sent and is not acknowledged | `Connection`'s packet tracking | `ack_ok`, `lost_ok` |
-| D11 | The application finishes or resets only a stream it opened or accepted | the application, through `Connection::send_stream` | `may_close` |
-| D12 | The stream limits in the transport parameters and in the configuration are at most 2^60; the parameters are not below what is already opened and written | `Connection` (`TransportParameters::read`), the configuration | the `requires` of `set_params` and `set_max_concurrent` |
-| D13 | Every frame handed to a call of one endpoint was written by a call of the other endpoint that had returned before; loss, duplication and reordering are allowed | the network, with the packet layer of both hosts | `net_ok` (P2, P3) over the records of `q_run` |
+| D1 | The coupling of each endpoint starts at `set_params` on the state `new` left; after that the state changes only by calls of the verified entry points, one at a time, and none after a call returned a stream-layer error; one endpoint is the client, the other the server | `Connection`, the application | `q_run_ok`: `q_fresh`, `q_call`, `timing_ok` (P1); `spec_g0().me` of the two. "None after an error" has no predicate of its own: `q_call` asks `coupled()` after every call, and only the six handlers state what a call outside the live coupling keeps (`gsame`) |
+| D2 | The numbers are in range. A frame handed in was decoded: ids, offsets and lengths are below 2^62, and a STREAM frame's payload is at most `payload_len`, which is below 2^16. The stream limits in the transport parameters and in the configuration are at most 2^60, and the parameters are not below what is already opened and written. The frame counters have room, the queued STOP_SENDING ids are below 2^62, and a queued MAX_STREAM_DATA value fits a `VarInt` | the frame decoder and `Connection` (`TransportParameters::read`); the configuration; the run's length | the `requires` of the four reception handlers, of `set_params` and of `set_max_concurrent`; `writing_ok` (`rest_ok`, `msd_fits`) |
+| D3 | A STOP_SENDING for a receive-only stream or for an unopened local stream is rejected before the core is called | `Connection` | `stop_sending_checked` |
+| D4 | The peer stays within the MAX_STREAMS and the MAX_DATA advertised to it | the peer | `peer_id_ok`, `peer_credit_ok` |
+| D5 | The peer does not change the bytes at an offset it already sent | the peer | `peer_bytes_ok` |
+| D6 | A STREAM frame ends below 2^62; on a stream the peer has reset, it sends no STREAM frame the specification rejects | the peer | `end < varint_bound()` and `!d5_masked` in `received` |
+| D7 | The queues of RESET_STREAM and STOP_SENDING hold only frames the core queued or wrote | `Connection` (`Retransmits`) | `queues_ok` |
+| D8 | An acknowledged STREAM range was sent and is not queued for retransmission; a lost range was sent and is not acknowledged | `Connection`'s packet tracking | `ack_ok`, `lost_ok` |
+| D9 | The application finishes or resets only a stream it opened or accepted | the application, through `Connection::send_stream` | `may_close` |
+| D10 | Every frame handed to a call of one endpoint was written by a call of the other endpoint that had returned before; loss, duplication and reordering are allowed | the network, with the packet layer of both hosts | `net_ok` (P2, P3) over the records of `q_run` |
 
 The list was made from the premises of `theorem_exec_quinn`, from the `requires` and the coupling clauses of
 the entry points the step-contract check lists, and from `coupling.md` §5 and §8.16. Not contracts:
@@ -179,34 +176,34 @@ the entry points the step-contract check lists, and from `coupling.md` §5 and �
 - **`stream_counts_ok`** says which runs are covered, and **`zero_rtt_ok`, `zero_rtt_unacked`** belong to two
   functions outside the coupling (§4).
 
-**How a duty enters the theorem.** The entry points require only D3, D9, D10, D11 and D12, with `wf`. The
-coupling is a conditional postcondition: while it is live and D4 to D8 hold at that call, the state after is
-coupled and the log grew by the step's records. The theorem asks for `q_call` at every call, so a run in
-which a duty fails at some call is outside it from that call on. D1 and D13 are the theorem's own premises.
+**How a duty enters the theorem.** The entry points require only D2, D8 and D9, with `wf`. The coupling is a
+conditional postcondition: while it is live and D3 to D7 hold at that call, the state after is coupled and
+the log grew by the step's records. The theorem asks for `q_call` at every call, so a run in which a duty
+fails at some call is outside it from that call on. D1 and D10 are the theorem's own premises.
 
-**D5.** The code checks the peer against its internal limits, which run ahead of what it has advertised; RFC
+**D4.** The code checks the peer against its internal limits, which run ahead of what it has advertised; RFC
 9000 §4.1 and §4.6 ask for the advertised ones. The specification keeps those, and the clause carries the
 premise (finding Q7). The same premise excludes a STOP_SENDING above the stream limit, which the code
 ignores and the RFC rejects (quinn issue #2650, finding Q3).
 
-**D6** is proved for a peer that follows the specification (`theorem_d14`, `coupling.md` §8.15); the theorem
+**D5** is proved for a peer that follows the specification (`theorem_d14`, `coupling.md` §8.15); the theorem
 does not use that result, and the premise stays in `received`.
 
-**D7.** The second half is a departure of the code written as a duty of the peer. The code drops a STREAM
+**D6.** The second half is a departure of the code written as a duty of the peer. The code drops a STREAM
 frame on a stream in "Reset Recvd" unchecked, where RFC 9000 §4.5 says a receiver SHOULD answer data past the
 final size with FINAL_SIZE_ERROR and the specification requires it (departure D5 of `coupling.md`, kept as
 the mask `d5_masked`). The first half is the wire's bound (departure D19).
 
-**D11.** `Connection::send_stream(id)` hands out a handle for any id the stream map holds, including a peer
+**D9.** `Connection::send_stream(id)` hands out a handle for any id the stream map holds, including a peer
 stream the application has not accepted; finishing it makes `send_streams` underflow when the FIN is
 acknowledged (finding Q6). quinn's async API does not expose such a handle.
 
-**D13** is the only duty about the network. That `Connection` puts the bytes written in a packet, that the
+**D10** is the only duty about the network. That `Connection` puts the bytes written in a packet, that the
 peer's host decodes the same frame from them, and that nobody else can inject a frame are all in it.
 
-**Which statement needs which.** `wf` and the absence of panics need D3, D9, D10, D11, D12 and D1's "one call
-at a time". The per-endpoint refinement (`coupled`, each log a run of the endpoint specification, so P1 to P5
-of that endpoint) needs D2 and D4 to D8 as well. The two-endpoint behavior and P6 need all thirteen.
+**Which statement needs which.** `wf` and the absence of panics need D2, D8, D9 and D1's "one call at a
+time". The per-endpoint refinement (`coupled`, each log a run of the endpoint specification, so P1 to P5 of
+that endpoint) needs the rest of D1 and D3 to D7 as well. The two-endpoint behavior and P6 need all ten.
 
 ## 4. Scope
 
@@ -218,7 +215,7 @@ Not assumptions: places the theorem does not reach.
 - Runs in which the internal stream limit passes 2^60 (`stream_counts_ok`).
 - The three BLOCKED frames are outside the specification: written with no record, and not claimed by `logged_emits_io`.
 - Stream events, priorities, the order in which streams are written, the frame statistics.
-- Acknowledgement and loss reports are premises (D10); nothing is stated of them over the send record.
+- Acknowledgement and loss reports are premises (D8); nothing is stated of them over the send record.
 - A 64-bit target (`global size_of usize == 8`, crate-wide).
 - No liveness.
 
