@@ -121,8 +121,7 @@ accounting cannot be restored: finding D6-1 (`findings.md`). The assumption excl
 
 **Size in lines: 200.** The bodies of the port's own unverified functions, the code that runs and that Verus
 does not check, are 200 lines in 18 functions: construction 101 (`allocate_with` 71, `assemble` 26),
-scheduling and logging 74, other functions 20, the I/O wrappers 5. There are no external APIs particular to
-this case. Not counted: the specifications of std operations that every case needs (collections, time, shared
+scheduling and logging 74, other functions 20, the I/O wrappers 5. Not counted: the specifications of std operations that every case needs (collections, time, shared
 cells), here 257 lines in 81 items (the std gaps 217, the shared cells 40), which state library behaviour and
 nothing about this system; and the statements of the port's own unverified functions (signatures, `requires`,
 `ensures`). With everything counted, the 105 items of T4, T5 and T6 come to 279 statement lines and 270 body

@@ -139,7 +139,7 @@ Both are about the socket's own code, which is why they are here and not in §3:
 
 **Size in lines: 119.** The bodies of the port's own unverified functions, the code that runs and that Verus
 does not check, are 119 lines in 18 functions: the CUBIC congestion controller 112 (floating point, which
-Verus does not support), seven lines in three other files. There are no external APIs particular to this case.
+Verus does not support), seven lines in three other files.
 Not counted: the specifications of std operations that every case needs (collections, time, shared cells),
 here 23 lines in 7 items (`shims.rs`), which state library behaviour and nothing about this system; and the
 statements of the port's own unverified functions (signatures, `requires`, `ensures`). With everything
@@ -258,5 +258,4 @@ All from the tree at `c6641b57`.
 - §3: the `requires` of every `pub` and `pub(crate)` function of `impl Socket` (53 functions, 29 with a
   `requires`), the closure clauses of `dispatch`, and `tcp_run_ok` and `net_ok` of the theorem.
 
-There is no generated audit index for smoltcp on this branch; the T3 closure and the list of functions were
-computed for this document. From reading: the eight duties, T6, and what T5's functions are trusted for.
+The T3 closure and the list of functions were computed for this document. From reading: the eight duties, T6, and what T5's functions are trusted for.

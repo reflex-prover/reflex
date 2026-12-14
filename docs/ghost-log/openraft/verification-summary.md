@@ -9,7 +9,7 @@ stay the authority for it: [`coupling.md`](coupling.md) §2.17 to §2.28 (the ch
 and K1 to K13).
 
 Counts are items / lines of definition, computed from the VIR dump of the tree at `c6641b57` (2026-12-05), with the sizes and T6 brought to the merge of `or-t6-23-51` on it, and from
-the source. OpenRaft has no generated audit index yet; §5 says how each number was obtained.
+the source; §5 says how each number was obtained.
 
 ## Sizes
 
@@ -185,7 +185,7 @@ A T6 fact that is false on a reachable run makes the theorem vacuous for that ru
 **Size in lines: 238.** The bodies of the port's own unverified functions, the code that runs and that Verus
 does not check, are 238 lines in 35 functions: spread over 24 files; the largest are `validate_voter_order`
 (39), the quorum sets' `is_quorum` (24), the inflight queue (23), `entry/payload.rs` (22),
-`display_lease_info` (22), the replication context (20). There are no external APIs particular to this case.
+`display_lease_info` (22), the replication context (20).
 Not counted: the specifications of std operations that every case needs (collections, time, shared cells),
 here 168 lines in 81 items (`shims/verus_glue.rs`: std, time and collection operations), which state library
 behaviour and nothing about this system; and the statements of the port's own unverified functions
@@ -353,8 +353,7 @@ Computed for this document from the VIR dump of `c6641b57` (the dump the raft-rs
   `tg` in the dump's references.
 - T6 and the other rows: `grep boundary_row(` over the port, 22 call sites on the merged tree; on `c6641b57` there were 33, each read
   at its call site (the fact, the code around it, who could answer for it) and placed in T6's
-  first group, T6's second group or a duty of §3. The same sweep found no other device in use: no `assume`, no
-  `admit`, no call of `finding_row` or `o4_pending`.
+  first group, T6's second group or a duty of §3.
 
 From reading, not from a tool: the thirteen duties and their sources, T5's kinds, T6's facts, the scope.
 
