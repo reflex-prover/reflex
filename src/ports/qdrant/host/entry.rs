@@ -87,6 +87,35 @@ pub open spec fn no_conf_changes(w: ConsensusOpWal, q: EntryApplyProgressQueue) 
     }
 }
 
+/// [QD18] What a call of `apply_entries` asks of the manager (D8: raft indices below `u64::MAX`) and the scope of
+/// its statements (R1: no configuration change in the queued range).
+pub open(crate) spec fn entries_pre<C: CollectionContainer>(a: ConsensusManager<C>) -> bool {
+    &&& a.persistent.apply_progress_queue.0 is Some ==> a.persistent.apply_progress_queue.0.unwrap().1 < u64::MAX
+    &&& no_conf_changes(a.wal, a.persistent.apply_progress_queue)
+}
+
+/// [QD18] THE DRIVER'S STEP CONTRACT, as the run theorem reads it (`dist_bridge.rs`, `p_step`): what a call of
+/// `apply_entries` from `a`, in scope, guarantees of the manager `b` it returns, whatever it returns. The node's
+/// context and the log's constants stay; the log grows; the coupling of the agreement log (StateMatch, with the
+/// replays, and P2: `agree_inv`) and IOMatch's two halves over the lifetime (`io_inv`, `rx_inv`) hold again.
+pub open(crate) spec fn applied_entries<C: CollectionContainer>(a: ConsensusManager<C>, b: ConsensusManager<C>) -> bool {
+    &&& b.toc.spec_node_context() == a.toc.spec_node_context()
+    &&& b.events@@.h0 == a.events@@.h0 && b.events@@.me == a.events@@.me
+    &&& a.events@@.ev.is_prefix_of(b.events@@.ev)
+    &&& a.agree_inv() ==> b.agree_inv()
+    &&& a.io_inv() ==> b.io_inv()
+    &&& a.rx_inv() ==> b.rx_inv()
+}
+
+/// [QD18] A send record that gained the history's new answers still holds the history's answers.
+pub proof fn lemma_io_kept(s0: Seq<(ConsensusOperations, StorageResult<bool>)>, s1: Seq<(ConsensusOperations, StorageResult<bool>)>,
+    h0: Seq<Seg>, h1: Seq<Seg>)
+    requires crate::protocol::ghost_log_io::sent_gains(s0, s1, answers_since(h0, h1)), h0.is_prefix_of(h1), s0 == resps(h0),
+    ensures s1 == resps(h1),
+{
+    assert(resps(h0) + resps(h1.skip(h0.len() as int)) =~= resps(h1));
+}
+
 /// [port, QT17] `anyhow!("Unexpected entry type: {ty:?}")`, as a service error (QT-H10)
 #[verifier::external_body]
 fn err_unexpected_entry_type(ty: EntryType) -> (r: StorageError)
@@ -171,9 +200,12 @@ impl<C: CollectionContainer> ConsensusManager<C> {
                 let (first, last) = old(self).persistent_s().apply_progress_queue.0.unwrap();
                 final(self).aread().node.ops == old(self).aread().node.ops + entry_ops(old(self).wal_s(), first as int, last + 1)
             },
+            // [QD18] the step contract the run theorem reads (the clauses above, as one predicate)
+            no_conf_changes(old(self).wal_s(), old(self).persistent_s().apply_progress_queue) ==> applied_entries(*old(self), *final(self)),
     {
         let ghost m0 = *self; // [§8.6]
         let result = self.apply_entries_impl(raw_node);
+        let ghost m1 = *self; // [QD18]
 
         // Consensus reapplies a failed entry after restart.
         //
@@ -183,12 +215,19 @@ impl<C: CollectionContainer> ConsensusManager<C> {
         if result.is_err() {
             self.invalidate_state_machine();
         }
+        proof { // [QD18] a cache marked for reloading keeps the agreement log's coupling
+            reveal(super::agreement::agree_core);
+            assert(m1.agree_inv() ==> self.agree_inv());
+        }
         proof { // [§8.6] half 2 from half 1 and the lifetime forms (`rx_inv` before and after)
             if no_conf_changes(m0.wal, m0.persistent.apply_progress_queue) {
                 super::lemma_sent_equal_gains(m0.responses@@, self.responses@@, answers_since(m0.history(), self.history()));
                 if m0.rx_inv() {
                     super::agreement::lemma_rx_step(m0.recvd@@, self.recvd@@, self.recvd@@.skip(m0.recvd@@.len() as int), self.events@@.me,
                         m0.aread().node.ops, self.aread().node.ops);
+                }
+                if m0.io_inv() { // [QD18]
+                    lemma_io_kept(m0.responses@@, self.responses@@, m0.history(), self.history());
                 }
             }
         }
@@ -582,8 +621,9 @@ impl<C: CollectionContainer> ConsensusManager<C> {
             crate::protocol::ghost_log_io::sent_equal(old(self).responses_s()@@, final(self).responses_s()@@, super::resp_id(), answers_since(old(self).history(), final(self).history())),
             old(self).rx_inv() ==>
                 super::agreement::rx_step(old(self).recvd_s()@@, final(self).recvd_s()@@, final(self).events_s()@@.me, old(self).aread().node.ops, final(self).aread().node.ops),
+            // [QD18] the reading gains the operation when its application completes (a failed attempt leaves it waiting)
             final(self).aread().alive ==> final(self).aread().node.ops == old(self).aread().node.ops + (match spec_entry_op(entry.data@) {
-                Some(o) => if o is AddPeer || o is RemovePeer { Seq::<ConsensusOperations>::empty() } else { seq![o] },
+                Some(o) => if o is AddPeer || o is RemovePeer || !completed(r) { Seq::<ConsensusOperations>::empty() } else { seq![o] },
                 None => Seq::<ConsensusOperations>::empty(),
             }),
     {
@@ -700,24 +740,13 @@ impl<C: CollectionContainer> ConsensusManager<C> {
                     assert(!(hs1[hs0.len() as int].label is Unknown));
                 }
             }
-            // [QD9, QD11] The agreement log's reading gains the application's `Apply` segment if it was alive, the
-            // application completed, and the operation is in P3's scope at the reading's state; then storage's
-            // compared part moved by the machine's step (`p3_one`). Otherwise the reading is not alive.
-            let me = m0.events@@.me;
-            let actx = m0.toc.spec_node_context();
-            let a0 = m0.aread();
+            // [QD9, QD11, QD18] The agreement log's reading gains the application's `Apply` segment if the application
+            // completed, in P3's scope at the reading's state: then storage's compared part moved by the machine's
+            // step (`p3_one`; after failed attempts, P1). A failed attempt of an operation P1 covers leaves the
+            // reading waiting for the replay. Otherwise the reading is not alive.
             lemma_adones_close(ev_mid, seg);
             assert(adones(ev_mid) =~= adones(ev0));
-            crate::protocol::Qdrant::dist_log::lemma_aread_push::<QM>(aconsts(me, actx), h0, adones(ev0), adone(seg));
-            let a1 = self.aread();
-            if a1.alive {
-                assert(a1.node.ops == a0.node.ops.push(operation));
-                assert(a0.node.ops + seq![operation] =~= a0.node.ops.push(operation));
-                if m0.agree_inv() {
-                    lemma_machine(m0.storage(), actx, operation);
-                    assert(p3_one(m0, applied, operation, result));
-                }
-            }
+            lemma_agree_step(m0, applied, *self, operation, result, seg);
         }
         proof { // [QD14] the receive wrapper: the entry joins the record, with its reading
             let x = QIo { entry: *entry, msg: rx_reading(m0, *self) };

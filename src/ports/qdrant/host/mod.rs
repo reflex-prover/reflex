@@ -298,6 +298,17 @@ pub open(crate) spec fn retried_w<C: CollectionContainer>(
     }
 }
 
+/// [QD18] P2 at the first attempt of an operation P1 covers that the model reads as a step whose premises hold: where
+/// one successful attempt leads (the plan's state-changing actions, `rp::p1_acts`) satisfies P2's invariant, because
+/// the plan refines the model's step. It is what a replay after a failed attempt ends at (P1), so P2 holds there too.
+pub open(crate) spec fn p2_one<C: CollectionContainer>(m0: ConsensusManager<C>, o: ConsensusOperations) -> bool {
+    let s0 = m0.storage();
+    let ctx = m0.toc.spec_node_context();
+    let op = op_view_w(s0, o);
+    m0.host_inv() && qs::inv(view(s0)) && op is Some && premises_w(s0, op.unwrap()) && rp::p1_scope(s0, ctx, o)
+        && rp::p1_accepts(s0, ctx, o) ==> qs::inv(qa::apply_all(view(s0), rp::p1_acts(s0, o)))
+}
+
 /// [QD5a-3] One attempt at an operation the model does not see (`couple.rs`, `local_op`: the peers' and the cluster's
 /// metadata, the quota, aliases, payload indexes, named vectors, `Nop`), from any state where the driver's invariant
 /// holds: whatever the outcome, the invariant holds again and storage's view is unchanged. With `applied_one` and

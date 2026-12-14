@@ -818,3 +818,124 @@ The acceptance of the replay is not characterised exactly either (it would need 
 when the plan's effect from it is the goal and either it is the goal or the plan is sure to be accepted there
 (`sure(x)`, a sufficient condition on the view, with `sure ==> Ok` ensured by the plan).
 
+
+## 18. QD18: one theorem for the four properties (2026-12-14, the user: join them in `theorem_exec_qdrant`)
+
+Until QD18 the case proved its four properties in five statements that nothing joined
+(`verification-summary.md` §1): the run theorem took the peers' boundaries as a premise and concluded the
+refinement and P3; P1 was a statement about a loop nothing called, and the run had no restart; P2 was a theorem
+of the model; P4 was a postcondition for one entry. QD18 makes `theorem_exec_qdrant` (`host/dist_bridge.rs`) the
+one statement: its premise is a run driven by the entry point, and its conclusion carries the refinement, P3, P1,
+P2 and P4. No specification changed (`dist.rs`, `model.rs`, `safety.rs` are as they were), no library file
+changed, no executable line changed, no trusted item was added.
+
+**The run, driven** (`p_driven`). A peer's run is the manager as the host builds it (`p_init`: an empty log and
+empty records, its index, the configuration's start as the log's and as storage's compared part, the shared
+context, a cache coupled with storage) followed by steps (`p_step`), each one of three:
+
+- a call of `apply_entries` in scope (`entry::entries_pre`: D8 and no configuration change in the queued range),
+  by its contract `entry::applied_entries`, which the function now ensures as one predicate: the context and the
+  log's constants stay, the log grows, and `agree_inv`, `io_inv`, `rx_inv` hold again. It holds whatever the call
+  returns, so a call that fails with a service error in the middle of an entry's plan is a step;
+- a restart (`restarted`): what is on disk stays (the table of contents and the persistent state, with the apply
+  queue's cursor; the WAL), the log and the records are history, and the cache is rebuilt from storage
+  (`CachedStateMachine::new`) or marked for it;
+- the host's bookkeeping between calls (`hosted`): the WAL and the apply queue change, nothing else.
+
+`lemma_p_driven` gives the boundaries the old premise asked for (`p_run_ok`: `p_bound` at every point), by
+induction from `p_init` along the steps. So the theorem no longer assumes the coupling at the boundaries; it
+assumes that the run is made of these steps (D3), and reads the coupling off the entry point's contract.
+
+**P1 in the run: the reading waits for the replay** (`protocol/Qdrant/dist_log.rs`, `aread`). Until QD18 the
+agreement log's reading stopped at the first application that did not complete. Now a failed application of an
+operation that may be attempted again leaves the reading waiting for that operation (`ARead::pend`): the node's
+state and the log stay; a further failed attempt of the same operation keeps it waiting; the attempt that completes
+is the operation's one `Apply` segment, certified at the node state where the first attempt began (the handle's
+`certify`, as before: `lemma_aread`). An application of another operation while it waits, or a failure where no
+replay is covered, ends the reading as before. The spec has no action for a failed attempt and none was added: a
+failed attempt is no step, and the operation is applied once.
+
+Where a replay is covered (`Retry::retriable`, for the machine `QM` in `host/agreement.rs`): P1's scope and
+premises at the state where the first attempt begins (`replay.rs`: `p1_scope`, `p1_premises`, which exclude L9,
+E1, E1b, E1c and ask P2's invariant there), for an operation that is not a deletion and not one the model does
+not see.
+
+The coupling (`agree_inv`, now `agree_core` of the reading, the shared context, the log's start, the driver's
+invariant and storage; opaque, so the driver's code carries it whole) says, while the reading is alive: the
+driver's invariant holds; if the reading waits for nothing, storage's compared part is the reading's state; if it
+waits for `o`, storage is where failed attempts of `o` leave it (`retry_pt`: the compared part where the first
+attempt began, or a point on the trajectory of the first attempt's plan with the aliases and the peers kept: the
+invariant of `retry::apply_until_done`'s loop).
+
+`lemma_retry_step` is P1 at the reading: from such a storage one more attempt either completes, and then storage's
+compared part is the machine's step from the state where the first attempt began (`rp::lemma_p1_retry`: the replay
+reaches the goal, or is rejected because the crash had reached it), or fails again, and storage is again such a
+point (`rp::lemma_shaped_prefix`). `lemma_agree_step` is the coupling over one application of
+`apply_normal_entry`, from `apply_with_state_machine`'s postconditions (`applied_one`, `retried_one`,
+`stuttered_one`, `p3_one`, and the two new ones below). In the theorem, a peer is *settled* when its reading is
+alive and waits for nothing; P3 is concluded for settled peers, at the end against the committed sequence and at
+every point of the run against the operations the peer applied, so a peer that crashed in the middle of a plan,
+restarted and replayed is in the conclusion with one application of the operation.
+
+`retry::apply_until_done` itself is still called by nothing: it is the same argument as a loop over one manager,
+and the run uses its lemmas, not the function.
+
+**P2 along the run.** `m_pre(h, o)`: the refinement's premises for a committed operation at a compared part (the
+model does not see it, or reads it as a step whose premises hold: `premises_w`). `m_scoped(c, s0, ops)`: `s0`
+satisfies P2's invariant and every operation of `ops` meets `m_pre` where it is applied. The coupling's second
+clause: while the reading is alive, if the operations it applied are `m_scoped`, its state satisfies `safety::inv`;
+and if it waits for `o` and `o` meets `m_pre`, so will the state after `o`. It is kept by `lemma_p2_direct` (a
+completed application: the model's step by `applied_one` and `theorem_p2_step`, a stutter by `stuttered_one`, a
+rejection) and `lemma_p2_first` (a first failure: the goal of the replay satisfies the invariant). The second
+needs a fact the driver did not state: `p2_one`, a new postcondition of `apply_with_state_machine`, says that for
+an operation P1 covers that the model reads as a step under its premises, the plan's state-changing actions lead
+to a state that satisfies the invariant (the plan refines the step: one more line in the loop's invariant, proved
+where the plan is returned). The theorem concludes, for every point of every peer's run: the operations applied
+are a prefix of the committed sequence, and if the peer is settled and they are `m_scoped`, the model's view of
+its storage satisfies `inv`. `m_scoped` is a condition in the conclusion, not a premise of the theorem: the
+theorem still has no premise about operations.
+
+**P4 along the run.** Three conclusions. At every point of every peer's run the answers handed to the notifier
+are the results of the applications the log closed, in order (`io_inv`). At the end, a peer's `j`-th answer that
+is not a service error is the answer to the `j`-th committed operation with the result of the peer's application
+of it, and it is in the network of the spec's last state (`lemma_sent_in_net`: a send a log records joined the
+network when its segment ran); every such answer is one of these while the reading is alive. And at every point of
+the behavior an answer in the network names the committed operation at its index and its sender had applied it
+(`theorem_apply_safety` at every state of the behavior, not only the last).
+
+**The message reading changed (T3, out).** `replies_sent` read the `j`-th answer of the send record as the
+peer's answer for its `j`-th operation. With replays the record also holds the service errors the failed attempts
+were answered with, so the reading is now: the `j`-th answer that is not a service error (`agreement::cans`). A
+service error is no message of the spec. This is what `responded_one` already said of one entry (a service error
+makes no claim; the entry is applied again); Qdrant does tell the client of the error before any application
+completed, and P4 does not cover that answer.
+
+| Step | What | Status |
+|---|---|---|
+| QD18-1 | the reading with replays (`aread`, `takes`, `waits`, `comp`; `lemma_aread_run`), the coupling (`agree_core`, `retry_pt`), `lemma_retry_step`, `lemma_agree_step` | done 2026-12-14 |
+| QD18-2 | P2 at the reading (`m_pre`, `m_scoped`, `lemma_p2_direct`, `lemma_p2_first`); `p2_one` and "a rejection leaves the cache unmarked" as postconditions of `apply_with_state_machine` | done 2026-12-14 |
+| QD18-3 | the step contract `applied_entries` ensured by `apply_entries`; `p_init`, `restarted`, `hosted`, `p_step`, `p_driven`; `lemma_p_driven` | done 2026-12-14 |
+| QD18-4 | the theorem: the old conclusions for settled peers, P3 and P1 along the run, P2 along the run, P4 (three conclusions) | done 2026-12-14 |
+
+**What is not joined, and why.**
+
+- *A failed attempt outside the first slice's P1* ends the peer's reading, as every failure did before. Not
+  covered: a deletion (P1 states the view; the aliases a replayed deletion leaves are not proved equal to those
+  one deletion leaves, which P3's compared part needs); the operations of `wide.rs` (resharding, moves, and the
+  first slice's with moves registered: `retried_w` and `apply_until_done_w` prove the replay on the collection's
+  view under `w_pre`, and what is missing is the lemma that takes `w_end` to the machine's step `p3_next` and
+  the trajectory's crash points to a `retry_pt` of their own).
+- *The event log's refinement* (`theorem_events_refine`) is not a conclusion: the model-level reading of the log
+  (`hist`, `node_inv`, `events_inv`) reads a failed attempt as `Unknown` and claims nothing after it, and
+  `apply_entries` keeps `events_inv` only when it returns `Ok`. P2 does not go through it any more (it goes through
+  the agreement log's reading), so nothing in the theorem depends on it.
+- *The restart is a model of one.* The port has no constructor and no start-up code; `restarted` says what a
+  restart keeps and loses, and that Qdrant's restart is that is D3.
+- *A crash that is not a failed call* (the process dies between two actions of a plan, with no error returned, no
+  close recorded and no answer) is not a step of the run: the run's points are the returns of calls.
+
+**Negative controls** (`scripts/qdrant/negative_controls.py`, `qd18-*`; each must fail): a replay without P1's
+premises; a replayed deletion; the reading taking another operation while it waits; a service error's answer read
+as an answer of the spec; P2 without the premises on the operations; a restart that does not keep storage; a start
+whose storage is not the configuration's; `assert(false)` in the branch of a crash during a replay. The anchors of
+`qd9-noscope` and `qd9-incomplete` moved with the reading.

@@ -366,7 +366,7 @@ complete; an answer recorded that is not the one handed out; `assert(false)` at 
 **Left as it was.** The model-level history (`NodeLog`) and the event log are guarded resources of their own
 shape, not `GLog`s: their legality is conditional (a history that reads `Unknown` claims nothing after it).
 After a service error the agreement log is not live again in that incarnation: the retry after a restart is P1's
-and the event log's (QD5a-2, QD5d), not this log's.
+and the event log's (QD5a-2, QD5d), not this log's. (Since QD18 it is this log's too, for the first slice: §12.)
 
 ## 6. QD11: one log (2026-11-17)
 
@@ -719,3 +719,44 @@ that patch a contract's text (`qd14-sentsame`, `qd14-recvdsame`, `qd8-step`) fol
 **Gate.** Green on `b356338a`, six jobs: 10,626 verified, 0 errors, 0 trigger notes; the audit surfaces match; step
 contracts no new gap; harness 671 lines identical; tests 2,733/0; Mako and drift pass. `qd14-sentsame` and
 `qd14-recvdsame` re-run in their new form: rejected as before. Logs: `~/gate-logs/qdrant-channels-b356338a`.
+
+## 12. QD18: the run driven by the entry point, with replays; P2 and P4 in the theorem (2026-12-14, the user)
+
+The record is `roadmap.md` §18. What changed in the host, by file:
+
+**`protocol/Qdrant/dist_log.rs`.** The reading `aread` has a third outcome for an application: besides taking it
+as an `Apply` segment and stopping, it can wait (`ARead::pend`, `takes`, `waits`). A failed application of an
+operation that may be attempted again (`Retry::retriable`) leaves the node and the log as they are and the reading
+waiting for that operation; the attempt that completes is the operation's one segment. `comp` (the applications
+that completed) replaces "the first applications" in `lemma_aread_first`; `lemma_aread_run` says the reading's
+state is the machine's run over the operations it applied.
+
+**`host/agreement.rs`.** `QM` is `Retry`: P1's scope and premises at the first state, not a deletion, not a local
+operation. `agree_inv` is `agree_core` (opaque) of the reading, the shared context, the log's start, the driver's
+invariant and storage: StateMatch as before while the reading waits for nothing, `retry_pt` while it waits, and
+P2's clause (`m_pre`, `m_scoped`). `lemma_retry_step` (P1 at the reading), `lemma_p2_direct`, `lemma_p2_first`,
+and `lemma_agree_step`, which `apply_normal_entry` calls once where it had its own case analysis. `cans`: the
+answers that are not service errors; `lemma_ard_first` is stated on them.
+
+**`host/state_machine.rs`.** `apply_with_state_machine` ensures two more facts: `p2_one` (for an operation P1
+covers that the model reads as a step under its premises, the plan's state-changing actions lead to a state that
+satisfies P2's invariant; one line in the loop's invariant and two lemma calls where the plan is returned) and
+"an error that is not a service error leaves the cache unmarked" (the plan's rejection). No executable line
+changed.
+
+**`host/entry.rs`.** `apply_normal_entry`'s last agreement clause now says the reading gains the operation when
+the application completed (a failed attempt leaves it waiting). `apply_entries` ensures its step contract as one
+predicate, `applied_entries` (with `entries_pre`: D8 and R1), and keeps `io_inv` on its own (`lemma_io_kept`;
+until QD18 only inside `node_inv`). One ghost line (`let ghost m1 = *self;`) and two proof blocks; no executable
+line changed. `apply_entries_impl` (the `rlimit(60)` loop) is untouched.
+
+**`host/dist_bridge.rs`.** `replies_sent` reads the answers that are not service errors. `p_init`, `restarted`,
+`hosted`, `p_step`, `p_driven` describe a driven run; `lemma_p_driven` derives the boundaries (`p_run_ok`, the
+old premise). `theorem_exec_qdrant` takes `q_exec_pre` with `p_driven` and concludes the refinement, P3 for
+settled peers at the end and at every point, P1 (`retry_pt` while a peer waits), P2 and P4.
+
+**The restart, as the driver sees one.** Qdrant stops consensus on a service error and applies the entry again
+after the process restarts, from a cache rebuilt from storage. In the port `apply_entries` marks the cache for
+reloading before it returns the error; the next call rebuilds it (`prepare_state_machine`), reads the same entry
+(the apply queue's cursor did not move) and attempts it again. A `restarted` step between the two changes nothing
+the argument reads: it keeps storage, the WAL and the queue and loses only the cache.

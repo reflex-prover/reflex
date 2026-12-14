@@ -148,8 +148,17 @@ pub proof fn al_apply<M: Machine>(tracked g: &mut GLog<Apply<M>>, o: M::O, r: M:
 //
 // A peer that records every application of a committed operation (the operation, the result its clients were told,
 // and whether the application completed) need not keep this log beside that record: the log is a function of it
-// (`aread`). The log follows the record while every application completed and was in the machine's scope; at the
-// first that did not, the reading stops (`alive` falls) and says nothing of what comes after.
+// (`aread`). The log follows the record while every application was in the machine's scope and completed, or
+// ([QD18]) failed where the operation may be attempted again and was then attempted again: a failed application
+// leaves the reading waiting for the same operation (`pend`), any number of failed attempts later the attempt that
+// completes is the one `Apply` segment of the operation, at the node state where the first attempt began. At the
+// first application that is neither, the reading stops (`alive` falls) and says nothing of what comes after.
+
+/// [QD18] What the reading needs besides the spec's machine: where a failed application of an operation may be
+/// attempted again (the port proves that the attempts end where one application leads: its P1).
+pub trait Retry: Machine {
+    spec fn retriable(c: Self::C, s: Self::S, o: Self::O) -> bool;
+}
 
 /// One application, as the peer's record names it.
 pub struct ADone<M: Machine> {
@@ -165,27 +174,52 @@ pub struct ARead<M: Machine> {
     pub node: ANode<M>,
     pub rs: Seq<M::R>,
     pub log: Seq<Entry<Apply<M>>>,
+    /// [QD18] the operation whose last application failed and is to be attempted again (none: the node's state is
+    /// the peer's)
+    pub pend: Option<M::O>,
 }
 
-pub open spec fn aread<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>) -> ARead<M>
+/// [QD18] The reading takes the application `d`: it is alive, the operation is in the machine's scope at the node's
+/// state, and it is the operation the reading waits for, if it waits for one.
+pub open spec fn takes<M: Machine>(c: AConsts<M>, p: ARead<M>, d: ADone<M>) -> bool {
+    p.alive && M::scope(c.c, p.node.st, d.o) && (p.pend is None || p.pend == Some(d.o))
+}
+
+/// [QD18] A failed application the reading takes leaves it waiting: a failed attempt of the operation it waits
+/// for, or the first failure of an operation that may be attempted again.
+pub open spec fn waits<M: Retry>(c: AConsts<M>, p: ARead<M>, d: ADone<M>) -> bool {
+    takes(c, p, d) && !d.completed && (p.pend is Some || M::retriable(c.c, p.node.st, d.o))
+}
+
+pub open spec fn aread<M: Retry>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>) -> ARead<M>
     decreases ds.len(),
 {
     if ds.len() == 0 {
-        ARead { alive: true, node: ANode { ops: Seq::empty(), st: s0 }, rs: Seq::empty(), log: Seq::empty() }
+        ARead { alive: true, node: ANode { ops: Seq::empty(), st: s0 }, rs: Seq::empty(), log: Seq::empty(), pend: None }
     } else {
         let p = aread::<M>(c, s0, ds.drop_last());
         let d = ds.last();
-        if p.alive && d.completed && M::scope(c.c, p.node.st, d.o) {
+        if takes(c, p, d) && d.completed {
             ARead {
                 alive: true,
                 node: ANode { ops: p.node.ops.push(d.o), st: M::next(c.c, p.node.st, d.o) },
                 rs: p.rs.push(d.r),
                 log: p.log + apply_seg(c, p.node, d.o, d.r),
+                pend: None,
             }
+        } else if waits(c, p, d) {
+            ARead { pend: Some(d.o), ..p }
         } else {
             ARead { alive: false, ..p }
         }
     }
+}
+
+/// [QD18] The applications that completed, in order.
+pub open spec fn comp<M: Machine>(ds: Seq<ADone<M>>) -> Seq<ADone<M>>
+    decreases ds.len(),
+{
+    if ds.len() == 0 { Seq::empty() } else if ds.last().completed { comp(ds.drop_last()).push(ds.last()) } else { comp(ds.drop_last()) }
 }
 
 /// The answer the reading's log records for the operation at index `j`.
@@ -216,7 +250,7 @@ pub open spec fn aread_cert<M: Machine>(c: AConsts<M>, s0: M::S, a: ARead<M>) ->
 /// THE READING IS A CERTIFIED LOG, for every record. The proof builds the log through the handle, one `Apply`
 /// segment per application the reading keeps (`al_apply`: each certified before its answer is recorded), so the
 /// handle's invariant is the reading's.
-pub proof fn lemma_aread<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>) -> (tracked g: GLog<Apply<M>>)
+pub proof fn lemma_aread<M: Retry>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>) -> (tracked g: GLog<Apply<M>>)
     requires !c.log,
     ensures
         g@ == aread::<M>(c, s0, ds).log, g.consts() == c, g.start() == (ANode::<M> { ops: Seq::empty(), st: s0 }),
@@ -238,7 +272,7 @@ pub proof fn lemma_aread<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>)
         let p = aread::<M>(c, s0, ds.drop_last());
         let d = ds.last();
         let a = aread::<M>(c, s0, ds);
-        if p.alive && d.completed && M::scope(c.c, p.node.st, d.o) {
+        if takes(c, p, d) && d.completed {
             al_apply::<M>(&mut g, d.o, d.r);
             g.lemma_ok();
             assert(sent_rec(a.log) =~= Seq::new(a.node.ops.len(), |j: int| aread_reply(c, a, j))) by {
@@ -258,7 +292,7 @@ pub proof fn lemma_aread<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>)
                 }
             }
         } else {
-            // the reading stops: the same node and log
+            // the reading waits or stops: the same node and log
             assert(sent_rec(a.log) =~= Seq::new(a.node.ops.len(), |j: int| aread_reply(c, a, j))) by {
                 assert forall|j: int| 0 <= j < a.node.ops.len() implies #[trigger] sent_rec(a.log)[j] == aread_reply(c, a, j) by {
                     assert(sent_rec(p.log)[j] == aread_reply(c, p, j));
@@ -275,7 +309,7 @@ pub proof fn lemma_aread<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>)
 }
 
 /// The same, for a caller that needs the facts only.
-pub proof fn lemma_aread_cert<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>)
+pub proof fn lemma_aread_cert<M: Retry>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>)
     requires !c.log,
     ensures aread_cert::<M>(c, s0, aread::<M>(c, s0, ds)),
 {
@@ -283,16 +317,18 @@ pub proof fn lemma_aread_cert<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone
 }
 
 /// One more application in the record.
-pub proof fn lemma_aread_push<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>, d: ADone<M>)
+pub proof fn lemma_aread_push<M: Retry>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>, d: ADone<M>)
     ensures ({
         let p = aread::<M>(c, s0, ds);
         let a = aread::<M>(c, s0, ds.push(d));
-        if p.alive && d.completed && M::scope(c.c, p.node.st, d.o) {
-            &&& a.alive
+        if takes(c, p, d) && d.completed {
+            &&& a.alive && a.pend is None
             &&& a.node == (ANode::<M> { ops: p.node.ops.push(d.o), st: M::next(c.c, p.node.st, d.o) })
             &&& a.rs == p.rs.push(d.r)
             &&& a.log == p.log + apply_seg(c, p.node, d.o, d.r)
             &&& sent_last(a.log, AMsg::<M>::Reply { from: c.me, idx: p.node.ops.len() as int, o: d.o, r: d.r })
+        } else if waits(c, p, d) {
+            a == (ARead::<M> { pend: Some(d.o), ..p })
         } else {
             a == (ARead::<M> { alive: false, ..p })
         }
@@ -302,7 +338,7 @@ pub proof fn lemma_aread_push<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone
 }
 
 /// The reading of a longer record extends the reading of a shorter one, and is alive only if that was.
-pub proof fn lemma_aread_grows<M: Machine>(c: AConsts<M>, s0: M::S, a: Seq<ADone<M>>, b: Seq<ADone<M>>)
+pub proof fn lemma_aread_grows<M: Retry>(c: AConsts<M>, s0: M::S, a: Seq<ADone<M>>, b: Seq<ADone<M>>)
     requires a.is_prefix_of(b),
     ensures
         aread::<M>(c, s0, a).log.is_prefix_of(aread::<M>(c, s0, b).log),
@@ -332,15 +368,15 @@ pub proof fn lemma_aread_grows<M: Machine>(c: AConsts<M>, s0: M::S, a: Seq<ADone
     }
 }
 
-/// The operations the reading applied are the record's first applications, with their results; all of them while
-/// the reading is alive.
-pub proof fn lemma_aread_first<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>)
+/// [QD18] The operations the reading applied are the record's first completed applications, with their results;
+/// all of them while the reading is alive.
+pub proof fn lemma_aread_first<M: Retry>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>)
     ensures ({
         let a = aread::<M>(c, s0, ds);
-        &&& a.node.ops.len() <= ds.len()
+        &&& a.node.ops.len() <= comp(ds).len()
         &&& a.rs.len() == a.node.ops.len()
-        &&& a.alive ==> a.node.ops.len() == ds.len()
-        &&& forall|j: int| 0 <= j < a.node.ops.len() ==> a.node.ops[j] == (#[trigger] ds[j]).o && a.rs[j] == ds[j].r
+        &&& a.alive ==> a.node.ops.len() == comp(ds).len()
+        &&& forall|j: int| 0 <= j < a.node.ops.len() ==> a.node.ops[j] == (#[trigger] comp(ds)[j]).o && a.rs[j] == comp(ds)[j].r
     }),
     decreases ds.len(),
 {
@@ -349,8 +385,22 @@ pub proof fn lemma_aread_first<M: Machine>(c: AConsts<M>, s0: M::S, ds: Seq<ADon
         lemma_aread_first::<M>(c, s0, d);
         let p = aread::<M>(c, s0, d);
         let a = aread::<M>(c, s0, ds);
-        assert forall|j: int| 0 <= j < a.node.ops.len() implies a.node.ops[j] == (#[trigger] ds[j]).o && a.rs[j] == ds[j].r by {
-            if j < p.node.ops.len() { assert(ds[j] == d[j]); }
+        assert forall|j: int| 0 <= j < a.node.ops.len() implies a.node.ops[j] == (#[trigger] comp(ds)[j]).o && a.rs[j] == comp(ds)[j].r by {
+            if j < p.node.ops.len() { assert(comp(ds)[j] == comp(d)[j]); }
+        }
+    }
+}
+
+/// [QD18] The reading's state is the machine's run over the operations it applied.
+pub proof fn lemma_aread_run<M: Retry>(c: AConsts<M>, s0: M::S, ds: Seq<ADone<M>>)
+    ensures aread::<M>(c, s0, ds).node.st == run::<M>(c.c, s0, aread::<M>(c, s0, ds).node.ops),
+    decreases ds.len(),
+{
+    if ds.len() > 0 {
+        lemma_aread_run::<M>(c, s0, ds.drop_last());
+        let p = aread::<M>(c, s0, ds.drop_last());
+        if takes(c, p, ds.last()) && ds.last().completed {
+            super::dist_compose::lemma_run_push::<M>(c.c, s0, p.node.ops, ds.last().o);
         }
     }
 }

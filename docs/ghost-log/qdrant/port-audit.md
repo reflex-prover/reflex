@@ -482,3 +482,17 @@ port-owned function: `host/retry.rs`, `apply_until_done_w`. No new trusted code 
 | the same, an operation on a move: a shard is under one key; a start's destination, if in a transfer state, is in this resharding's (L9 for a move) | premise | `reshard.rs` (`mv_pre`) |
 | the same, a deactivation or a removal: no ordinary transfer in the collection (the first premise); the replica in at most one move, which is aborted, and then not on the shard a scale-up fills (the second premise; L13, L14); the cancellation fix on every peer where a move names the replica (always, for a removal) | premise, 3a | `reshard.rs` (`set_pre`, `set_one`, `set_needs_fix`, `rm_pre`) |
 | the same, a removal that aborts a move: the abort does not make the removed replica its shard's last source of truth (fails only at a state P2 excludes) | premise | `reshard.rs` (`rm_stable`) |
+
+**QD18 (2026-12-14): one theorem for the four properties** (`roadmap.md` §18). No ported line changed. Contracts
+and proof only: `apply_with_state_machine` (two postconditions, one invariant line, one proof block),
+`apply_normal_entry` (one clause restated, its agreement case analysis replaced by `lemma_agree_step`),
+`apply_entries` (the step contract `applied_entries`, one ghost binding, two proof blocks). Port-owned:
+`host/agreement.rs` (the replay at the reading, P2's clause), `host/dist_bridge.rs` (the driven run and the
+theorem), `protocol/Qdrant/dist_log.rs` (the reading that waits). No new trusted code and no new trusted
+contract. The message reading of the send record changed: an answer that is a service error is no message of the
+specification (`replies_sent`, `cans`).
+
+| scope or premise added | category | where |
+|---|---|---|
+| a failed attempt is replayed in the run where the first slice's P1 covers the operation at the first state (`p1_scope`, `p1_premises`), not for a deletion nor a local operation; any other failed attempt ends the peer's reading (QD18) | 3a | `host/agreement.rs` (`retriable`, `retry_pt`) |
+| the run's steps: a call of `apply_entries` by its contract, a restart that keeps what is on disk, the host's bookkeeping of the WAL and the apply queue (QD18; D3) | 2 | `host/dist_bridge.rs` (`p_step`, `p_init`) |
