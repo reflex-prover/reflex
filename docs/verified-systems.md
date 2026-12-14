@@ -15,9 +15,9 @@ All of these systems are on `main` and verify together as one crate.
 | [smoltcp](https://github.com/smoltcp-rs/smoltcp) | TCP socket | RFC 9293 endpoint; robustness to any peer, byte-stream safety | 14 | [summary](ghost-log/smoltcp/verification-summary.md), [findings](ghost-log/smoltcp/findings.md) |
 | [rust-libp2p](https://github.com/libp2p/rust-libp2p) | Kademlia: routing, lookups, records, providers | Kademlia; lookup and record properties | 15 | [summary](ghost-log/libp2p/verification-summary.md), [findings](ghost-log/libp2p/findings.md) |
 | [Timely Dataflow](https://github.com/TimelyDataflow/timely-dataflow) | Progress tracking | Combined progress model; frontier safety | 1 | [summary](ghost-log/timely/verification-summary.md), [findings](ghost-log/timely/findings.md) |
-| [quinn](https://github.com/quinn-rs/quinn) | `quinn-proto` stream layer and flow control | RFC 9000 streams; flow-control limits, final sizes, delivery of the bytes written | 6 | [summary](ghost-log/quinn/verification-summary.md), [findings](ghost-log/quinn/findings.md) |
+| [quinn](https://github.com/quinn-rs/quinn) | `quinn-proto` stream layer and flow control | RFC 9000 streams; flow-control limits, final sizes, delivery of the bytes written | 8 | [summary](ghost-log/quinn/verification-summary.md), [findings](ghost-log/quinn/findings.md) |
 | [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol; one history, reports that agree with it | 3 | [summary](ghost-log/delta-rs/verification-summary.md), [findings](ghost-log/delta-rs/findings.md) |
-| [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule; replay after a crash, shard invariants, agreement | 11 | [summary](ghost-log/qdrant/verification-summary.md), [findings](ghost-log/qdrant/findings.md) |
+| [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule; replay after a crash, shard invariants, agreement | 13 | [summary](ghost-log/qdrant/verification-summary.md), [findings](ghost-log/qdrant/findings.md) |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -26,11 +26,12 @@ case trusts and excludes.
 
 ## Bugs found
 
-The tables list 68 bugs: the 48 reported in the paper, which were found in raft-rs, OpenRaft, TiKV,
-rust-libp2p, smoltcp and Timely Dataflow, and 20 found since in quinn, delta-rs and Qdrant. Each
+The tables list 72 bugs: the 48 reported in the paper, which were found in raft-rs, OpenRaft, TiKV,
+rust-libp2p, smoltcp and Timely Dataflow, and 24 found since in quinn, delta-rs and Qdrant. Each
 system's findings document (linked in the table above) has the details, the witness and the fix.
-For the last three systems each bug listed was reproduced on the unmodified upstream code, and
-the findings documents use their own names, given in parentheses.
+For the last three systems each bug listed was reproduced on the unmodified upstream code or is
+tracked by the upstream issue cited, and the findings documents use their own names, given in
+parentheses.
 
 ### Bugs in the verified components
 
@@ -83,6 +84,8 @@ the findings documents use their own names, given in parentheses.
 | quinn | QUIC-03 | The receiver checks the peer against its internal stream and data limits, not the ones it advertised. A peer that exceeds the advertised MAX_DATA or MAX_STREAMS is accepted where RFC 9000 requires the connection to be closed (Q7). |
 | quinn | QUIC-04 | A retransmitted RESET_STREAM is charged against the connection's credit a second time, so a legal retransmission can close the connection with a flow-control error (Q8). |
 | quinn | QUIC-05 | Shrinking and then growing the receive window adds the growth to the advertised credit without first paying back the shrink. Repeated rounds let the peer make the receiver buffer unread data without bound (Q9). |
+| quinn | QUIC-07 | When the application stops a stream that the peer has already reset, the stream's unread bytes are returned to the connection's receive window a second time, so the window grows past what the peer used. Present in release 0.11.19 and fixed on `main` before the pinned revision ([commit 6c69f9f4](https://github.com/quinn-rs/quinn/commit/6c69f9f4ed23)) (Q1). |
+| quinn | QUIC-08 | A STOP_SENDING frame that names a stream above the stream limit is ignored, where RFC 9000 requires a STREAM_LIMIT_ERROR ([Issue #2650](https://github.com/quinn-rs/quinn/issues/2650)) (Q3). |
 | delta-rs | DL-01 | When a create-only PUT of a commit is applied but answered with an error, the object-store client's retry reports that the version exists, and delta-rs treats its own commit as another writer's. It then commits the same actions again at the next version, duplicating rows, or reports a conflict for a commit that is in the table (D1). |
 | delta-rs | DL-02 | A writer that creates a table and loses the race for version 0 retries without a conflict check and commits its own schema and protocol on top of the other writer's table. Both "create if not exists" and "error if exists" return success (D2). |
 | delta-rs | DL-03 | The remove-versus-remove conflict check ignores removals marked `dataChange = false`. A full overwrite or an unconditional DELETE that races with an OPTIMIZE therefore commits, and the old rows stay in the table (D3; [Issue #4851](https://github.com/delta-io/delta-rs/issues/4851)). |
@@ -97,6 +100,8 @@ the findings documents use their own names, given in parentheses.
 | Qdrant | QD-09 | A resharding transfer can start onto a replica of any shard, which turns that shard's only active replica into a resharding one (K4). |
 | Qdrant | QD-10 | A shard move that finishes after its resharding has ended marks the move's destination replica as dead (K5). |
 | Qdrant | QD-11 | Deactivating a replica of the shard that a scale-up is filling, while that replica is in a move, is rejected on replay once the shard has been dropped, so the operation stays half applied on a node that crashed midway (L14). |
+| Qdrant | QD-12 | Removing a replica is validated again when a node replays the operation after a crash. If the crash fell after the plan aborted a transfer into another replica, the replay rejects the removal and it stays half applied ([Issue #10894](https://github.com/qdrant/qdrant/issues/10894)) (E1). |
+| Qdrant | QD-13 | Removing a replica of the shard that a scale-up is filling aborts the scale-up and drops the shard. A node that crashes midway cannot find the shard on replay and rejects the operation ([Issue #11696](https://github.com/qdrant/qdrant/issues/11696)) (L13). |
 
 ### Bugs in the code around them
 

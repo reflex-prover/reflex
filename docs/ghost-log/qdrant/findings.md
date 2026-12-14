@@ -171,7 +171,7 @@ of removals is each checked against the initial set). K1 is a single removal.
 leaves every shard a source of truth, which is the model's guard. Without the premise, the proof fails at the three
 operations and nowhere else (`evidence/qd3-diagnostics.txt`).
 
-## L8: a second start under a registered transfer's name adds a second record (read, not run)
+## L8: a second start under a registered transfer's name adds a second record
 
 `validate_transfer` (`state/plan.rs:1937`) accepts a `Start` whose name (shard, source, destination) is already
 registered, if the destination replica is not in a transfer state (`:1984`). The proposer-side copy explains why
