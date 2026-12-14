@@ -154,7 +154,9 @@ committer.rs 91.2%, protocol.rs 98.0%. The extra lines are diff-2 only:
 - **Opaque-type specs:** clone of `Bytes`, `Expr`, `EagerSnapshot`; `PutPayload::from`; `SessionContext`;
   `Metadata::partition_columns`; `DynError::new`.
 - **Axioms (T7)**, as raft-rs's `axiom_vec_u8_obeys_key_model`: `String` and `TableFeature` obey vstd's hash-table
-  key model.
+  key model. And `axiom_string_view_injective` (`shims/mod.rs`, 2026-12-14): two `String`s with the same
+  characters are equal, which vstd does not state. It replaces the two axioms that said `file_id` and `app_int`
+  are injective; those are now definitions (`seq_id` of the characters) with a proof (`lemma_seq_id_injective`).
 - **Unverified code in the carried files:**
   - all of `protocol.rs` (gate class 1b);
   - the `Committer` trait declaration;

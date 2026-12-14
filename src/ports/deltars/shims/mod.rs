@@ -55,6 +55,18 @@ pub broadcast proof fn axiom_string_obeys_key_model()
     admit();
 }
 
+/// A `String` is its characters: two with the same view are equal. vstd leaves `String`'s view uninterpreted and
+/// states this of no string; the key model above already takes `==` on a `String` to be by content (trusted,
+/// port-audit.md §4).
+pub proof fn axiom_string_view_injective(a: String, b: String)
+    requires
+        a@ == b@,
+    ensures
+        a == b,
+{
+    admit();
+}
+
 } // verus!
 
 /// tracing: the macros the ported files call compile to nothing (T1); `Span` records nothing.

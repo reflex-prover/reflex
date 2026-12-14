@@ -4,7 +4,7 @@
 //! - the rely on other writers' versions (`env_ok`): each removes only live files and adds only new ones (P5b and
 //!   freshness, which a verified writer guarantees for its own version), with one Add per file;
 //! - the snapshot replay (`table_files`, `table_proto`, `table_props`): the table after a prefix of the history.
-use crate::ports::deltars::coupling::checker::{app_int, commit_rel, file_id, proto_id, axiom_file_id_injective};
+use crate::ports::deltars::coupling::checker::{app_int, commit_rel, file_id, proto_id, lemma_file_id_injective};
 use crate::ports::deltars::coupling::store::owner;
 use crate::ports::deltars::coupling::views::*;
 use crate::ports::deltars::kernel::{Action, Add, CommitInfo, Metadata, Protocol, Remove};

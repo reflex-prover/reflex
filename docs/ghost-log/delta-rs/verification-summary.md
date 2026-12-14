@@ -7,10 +7,11 @@ its I/O boundary), [`coupling.md`](coupling.md) (the correspondence and the stor
 [`spec.md`](spec.md) (the specification and its properties), [`port-audit.md`](port-audit.md) (§4 the trusted
 surface, §5 the gate), [`findings.md`](findings.md) and [`fixes.md`](fixes.md).
 
-Everything here is read from the code at `2e7ee9f9` (2026-12-14): the trusted items by the search of
-`scripts/locality/trust_loc.py deltars --items` over `src/ports/deltars/`, each item read and placed; the
-premises from the `requires` of the theorem and of the entry; the sizes from `paper_table.py` and the VIR dump
-of that tree. Earlier counts in other documents were not used. §5 says how to reproduce each.
+Everything here is read from the code as of 2026-12-14 (`2e7ee9f9`, with the identities of
+`coupling/checker.rs` proved since): the trusted items by the search of `scripts/locality/trust_loc.py
+deltars --items` over `src/ports/deltars/`, each item read and placed; the premises from the `requires` of
+the theorem and of the entry; the sizes from `paper_table.py` and the VIR dump of that tree. Earlier counts
+in other documents were not used. §5 says how to reproduce each.
 
 ## Sizes
 
@@ -18,20 +19,20 @@ of that tree. Earlier counts in other documents were not used. §5 says how to r
 |---|---:|
 | Specification | 449 |
 | Verified implementation | 1,541 |
-| Proof | 4,233 |
+| Proof | 4,281 |
 | Trusted code (§2, "Size in lines") | 246 |
-| To audit for I/O (message readings and wrapper clauses) | 181 |
+| To audit for I/O (message readings and wrapper clauses) | 190 |
 
 Non-blank, non-comment lines of this tree, counted by `python3 scripts/locality/paper_table.py`.
 *Specification*: the non-proof lines of the specification's files (the commit model and the distributed
 specification); its safety proof (742 lines) is in no row. *Verified implementation*: the executable lines
 inside `verus!`, outside the unverified functions. *Proof*: the protocol-side log instance (1,098) and the
-implementation side (3,135): every verification line in the ported code (contracts, proof blocks, assertions,
+implementation side (3,183): every verification line in the ported code (contracts, proof blocks, assertions,
 ghost variables, the records added to the ghost log, spec and proof functions) and the port's proof modules. A
 line that mixes executable code with an inline ghost argument counts as implementation.
 
 *To audit for I/O*: what a reader checks by hand to know that the records are the real requests and answers.
-It is the message readings of §2 (T3, 167 lines; `python3 scripts/locality/message_views.py funcs.json
+It is the message readings of §2 (T3, 176 lines; `python3 scripts/locality/message_views.py funcs.json
 delta-rs`, over the VIR dump of the tree) and, for each of the 7 registered I/O wrappers, its signature and the
 clauses of its contract that say what a send or receive record gains (14 lines; `python3
 scripts/locality/trust_loc.py deltars --io`, over the wrappers `scripts/io_boundary_lint.py` lists). The forms
@@ -77,23 +78,22 @@ the evidence is separate (`port-audit.md`, the witnesses as regression tests, `p
 |---|---|---|---|
 | T1 | The tools: Verus, Z3, rustc, vstd's axioms | not ours | not by us |
 | T2 | The common library's visible definitions (contracts, log rules, the composition and run statements) | 102 / 483 (the count of the raft-rs index) | read once, shared by the cases |
-| T3 | The message readings: how a PUT, an answer of the store and the commit's result read as the specification's messages | 35 definitions / 167 lines | read per case; this is the bridge from real I/O to the model |
-| T4 | Platform contracts: std gaps, the trusted table axioms, and the code outside the port that the commit path calls | 60 items, and 7 shared axioms | each states the behaviour of code outside the port; read (below) |
+| T3 | The message readings: how a PUT, an answer of the store and the commit's result read as the specification's messages | 36 definitions / 176 lines | read per case; this is the bridge from real I/O to the model |
+| T4 | Platform contracts: std gaps, the trusted table axioms, and the code outside the port that the commit path calls | 61 items, and 7 shared axioms | each states the behaviour of code outside the port; read (below) |
 | T5 | Code of the port that is not verified | 18 functions, and the code outside `verus!` | read (below) |
-| T6 | Facts assumed inside verified code | 2 | read (below) |
 
-The search finds 117 items in the port. T4, T5 and T6 are 83 of them (60, 18, and 5: the two facts of T6 and
-the three uninterpreted identities beside them). The other 34 carry no claim: 30 opaque type shells and 4
-`assume_specification`s with no `ensures`. Every item is placed by name in
-`scripts/locality/trust_manifest_deltars.py`, which fails when the scan and the placement differ. The
-specification's files hold no trust annotation but the uninterpreted `row_of` of `content.rs`. In the VIR
-dump the port has 194 executable functions, 48 of them with an `external_body`.
+The search finds 114 items in the port. T4 and T5 are 79 of them (61 and 18). The other 35 carry no claim: 30
+opaque type shells, 4 `assume_specification`s with no `ensures`, and the uninterpreted `proto_id`, of which
+nothing is stated. Every item is placed by name in `scripts/locality/trust_manifest_deltars.py`, which fails
+when the scan and the placement differ. The specification's files hold no trust annotation but the
+uninterpreted `row_of` of `content.rs`. In the VIR dump the port has 194 executable functions, 48 of them
+with an `external_body`.
 
 **T3.** A recorded PUT (the history below its version, and its bytes) reads as the request `Put` (`put_msg`):
 the version is that history's length and the commit is the bytes read by `abs_commit`, through the
-uninterpreted `decode`, `owner` and identities. An answer of
-the store, whatever its kind, reads as `Hist` (`ans_msg`): the history the writer knows after it. The commit's
-result reads as the outcome told (`report_of`): a success is `Committed` at its version, a conflict or
+uninterpreted `decode` and `owner`, with a path read as an integer by `file_id`. An answer of the store,
+whatever its kind, reads as `Hist` (`ans_msg`): the history the writer knows after it. The commit's result
+reads as the outcome told (`report_of`): a success is `Committed` at its version, a conflict or
 exhausted-retries error is `Conflict`, any other error is `Unknown`.
 
 Not in the TCB: the writer's view of its node, the replay of the log (`coupling.md` §6).
@@ -102,7 +102,7 @@ Not in the TCB: the writer's view of its node, the replay of the log (`coupling.
 
 | Group | Items / lines | What it says |
 |---|---|---|
-| std and vstd gaps | 11 / 32 | four std functions by their result; `String` and `TableFeature` obey the hash-table key model; a clone of four opaque types is the value |
+| std and vstd gaps | 12 / 37 | four std functions by their result; `String` and `TableFeature` obey the hash-table key model; a `String` is its characters (`axiom_string_view_injective`); a clone of four opaque types is the value |
 | table well-formedness | 7 axioms of `src/ports/hash_wf.rs`, shared | every table is well formed and keys compare by value (`docs/dev/verus-2026-12.md`); `group_tables_wf` is enabled in `kernel/protocol_ext.rs` and `kernel/transaction/conflict_checker.rs` |
 | object store and log store | 11 / 41 | what a conditional PUT, a read and a listing answer, and how the known history grows (D6); the version a commit path names |
 | snapshot replay (delta-kernel) | 24 / 70 | the snapshot at `v` replays versions 0..=`v`; its files are the model's live files (`axiom_table_files`); its protocol and properties are the replay's (D7) |
@@ -129,18 +129,19 @@ Unverified and outside the `verus!` blocks, so not in the search:
 - **The glue** `IntoFuture::into_future`, compiled in ordinary builds only. It calls `into_future_entry` with
   two `Ghost::assume_new()` arguments; nothing checks `entry_ok` there (D5).
 
-**T6.** Two axioms, `axiom_file_id_injective` and `axiom_app_int_injective` (`coupling/checker.rs`), say that
-distinct paths are distinct files of the model, and likewise application ids. They stand beside three
-uninterpreted identities (`file_id`, `app_int`, `proto_id`); the third has no axiom.
+A file's identity and an application's (`file_id`, `app_int`, `coupling/checker.rs`) are the characters of the
+path or id written as one integer, and `lemma_seq_id_injective` proves that different character sequences give
+different integers. What stays trusted there is the std statement above: vstd does not say that two `String`s
+with the same characters are equal, and the checker's `HashSet<String>` is specified over `String` values.
 
 **Size in lines: 246.** By item, over the placement. The bodies of the port's own unverified functions are 91
 lines in 18 functions: the groups of T5 (56, 22, 13). The external APIs particular to this case are 155 lines
 in 49 items (125 statement lines, 30 lines of stand-in bodies): the store 41, the snapshot replay 70,
 DataFusion 17, the JSON codec 27. Not counted: the specifications of std operations that every case needs,
-here 32 lines in 11 items; the seven shared table axioms; the statements of the port's own unverified
-functions (49 lines); the two axioms of T6 with their identities (9 lines); and the four specifications
-without `ensures` (4 lines). With everything counted, the 117 items come to 219 statement lines and 121 body
-lines. Code outside the `verus!` blocks is not in the count.
+here 37 lines in 12 items; the seven shared table axioms; the statements of the port's own unverified
+functions (49 lines); and the five items of which nothing is stated (5 lines). With everything counted, the
+114 items come to 216 statement lines and 121 body lines. Code outside the `verus!` blocks is not in the
+count.
 
 ## 3. External contracts
 
@@ -207,29 +208,29 @@ Not assumptions: places the theorems do not reach.
 
 ## 5. Where the numbers come from
 
-All from the tree at `2e7ee9f9`.
+All from the tree this document is committed with.
 
 - The sizes: `python3 scripts/locality/paper_table.py`, the `delta-rs` entry.
 - The trusted items: `python3 scripts/locality/trust_loc.py deltars --items` (one line per item) and
-  `python3 scripts/locality/trust_loc.py deltars` (117 items, 219 statement lines, 121 body lines, by kind).
+  `python3 scripts/locality/trust_loc.py deltars` (114 items, 216 statement lines, 121 body lines, by kind).
 - "Size in lines": `python3 scripts/locality/trust_loc.py deltars --own -v` (own bodies 91 lines in 18
-  functions, case-specific external APIs 155 lines in 49 items, together 246; common specifications 32 lines
-  in 11 items). The groups of §2 and their lines: `scripts/locality/trust_manifest_deltars.py` and `python3
+  functions, case-specific external APIs 155 lines in 49 items, together 246; common specifications 37 lines
+  in 12 items). The groups of §2 and their lines: `scripts/locality/trust_manifest_deltars.py` and `python3
   scripts/locality/trust_loc.py deltars --groups`.
 - The I/O wrappers: `python3 scripts/locality/trust_loc.py deltars --io` (7 wrappers, 14 lines), over the
   `deltars` entry of `scripts/io_boundary_lint.py`.
 - T3: `python3 scripts/locality/message_views.py funcs.json delta-rs -v`, over a VIR dump of the tree
-  (`scripts/locality/parse_vir.py`); the roots are in the script (35 definitions, 167 lines).
+  (`scripts/locality/parse_vir.py`); the roots are in the script (36 definitions, 176 lines).
 - 194 / 48: the executable functions of the port in the VIR dump, and those with an `external_body`.
 - T2: the raft-rs index's count.
 - `group_tables_wf`: `grep -rn group_tables_wf src/ports/deltars`.
 
 From reading, not from a tool: the ten duties, the
-placement of the 117 items, the scope.
+placement of the 114 items, the scope.
 
 Not done:
 
 - The bodies of the 18 unverified functions were not compared with their contracts one by one.
 - The contracts of D6 to D9 were not compared with the upstream functions they stand for.
 - The assembly of a writer's boundary points into `w_run_ok` (§1) is not a theorem.
-- Nothing was re-verified for this document, and the negative controls were not rerun.
+- The negative controls were not rerun.

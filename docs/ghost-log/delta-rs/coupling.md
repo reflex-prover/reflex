@@ -41,7 +41,7 @@ has three layers:
 
 | Concrete | Spec | How |
 |---|---|---|
-| `Add.path`, `Remove.path` (+ deletion vector) | file id `int` | `file_id: Seq<char> → int`, injective (trusted codec contract, like TiKV's `kid`) |
+| `Add.path`, `Remove.path` (+ deletion vector) | file id `int` | `file_id`: the path's characters as one integer (`seq_id`), injective by `lemma_seq_id_injective` |
 | `Vec<Action>` of a commit | `Commit` | `adds = {file_id(a.path) ↦ a.data_change}`, likewise `removes`; `meta`/`proto` from the Metadata/Protocol actions; `app` from the `Txn` app ids; `blind` from `commitInfo.isBlindAppend` |
 | `TransactionInfo` | `Txn` | `read` = the snapshot's version; `pred` = the predicate's extension (DataFusion contract: `predicate_matches` and `files_matching_predicate` return at least the matching files); `whole` = `read_whole_table`; `iso` = the checker's isolation level; `supports` = the protocols no stronger than the one at `read` (versions and features), which is what `check_protocol_compatibility` compares |
 | `EagerSnapshot` at v | the table after v+1 entries | the replay contract |
@@ -83,7 +83,8 @@ in the full crate. The pieces:
   transaction read; that rule now counts only Removes with `dataChange`.)
 
 Trusted additions of the step:
-- `file_id` and `app_int` injective (axioms, the codec contract);
+- `file_id` and `app_int` injective: axioms at this step; proved since 2026-12-14 from an encoding of the
+  characters, with `axiom_string_view_injective` (a `String` is its characters) the one trusted statement left;
 - `newly_enabled_features` (`external_body`: a `HashSet` difference, specified);
 - `Clone` of the action types (`r == *self`);
 - the host views above.

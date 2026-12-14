@@ -27,6 +27,7 @@ GROUPS = {
         shims/glue.rs:spec_as_deref uninterp
         shims/glue.rs:as_deref assume_spec
         shims/mod.rs:axiom_string_obeys_key_model admit
+        shims/mod.rs:axiom_string_view_injective admit
         shims/delta_kernel.rs:axiom_table_feature_obeys_key_model admit
         shims/mod.rs:clone*2 assume_spec
         kernel/snapshot.rs:clone assume_spec
@@ -103,14 +104,8 @@ GROUPS = {
         logstore/committer.rs:put_options external_body
         logstore/committer.rs:payload_mismatch external_body
     """,
-    "T6 identities": """
-        coupling/checker.rs:file_id uninterp
-        coupling/checker.rs:app_int uninterp
+    "no claim: nothing stated": """
         coupling/checker.rs:proto_id uninterp
-        coupling/checker.rs:axiom_file_id_injective admit
-        coupling/checker.rs:axiom_app_int_injective admit
-    """,
-    "no claim: no ensures": """
         shims/mod.rs:new*2 assume_spec
         shims/mod.rs:state assume_spec
         shims/delta_kernel.rs:partition_columns assume_spec
@@ -193,7 +188,7 @@ def main():
             for line in items[group]:
                 print(f"{group} | {line[:150]}")
     if prefix is None:
-        for head in ("T4", "T5", "T6", "no claim"):
+        for head in ("T4", "T5", "no claim"):
             print(f"{sum(v for k, v in count.items() if k.startswith(head)):4}  {head} in all")
         print(f"{sum(count.values()):4}  total")
 

@@ -406,7 +406,7 @@ pub proof fn lemma_txn_rel_at(K: TxnIn, h: Seq<Bytes>, s: int, k: int)
     ensures
         txn_rel(check_at(K, h, s, k), model::reads(abs_log(h), abs_txn(K, h)), abs_log(h)[k], abs_txn(K, h)),
 {
-    broadcast use axiom_file_id_injective;
+    broadcast use lemma_file_id_injective;
     let c = check_at(K, h, s, k);
     let t = abs_txn(K, h);
     let log = abs_log(h);

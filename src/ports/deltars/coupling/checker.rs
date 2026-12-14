@@ -114,25 +114,81 @@ pub open spec fn facts(c: CheckIn, spark: bool) -> bool {
 
 // ---------------------------------------------------------------- the abstraction
 
-/// A file's identity in the spec: its path (the codec contract: one path, one file; trusted, port-audit.md §4).
-pub uninterp spec fn file_id(path: String) -> int;
+/// A sequence of characters as an integer, one base-`0x11_0001` digit per character (a digit is the character's
+/// code plus one, so no digit is zero and sequences of different lengths differ).
+pub open spec fn seq_id(s: Seq<char>) -> int
+    decreases s.len(),
+{
+    if s.len() == 0 { 0 } else { seq_id(s.drop_last()) * 0x11_0001 + (s.last() as int) + 1 }
+}
 
-pub uninterp spec fn app_int(app_id: String) -> int;
+proof fn lemma_seq_id_nonneg(s: Seq<char>)
+    ensures seq_id(s) >= 0, s.len() > 0 ==> seq_id(s) >= 1,
+    decreases s.len(),
+{
+    if s.len() > 0 {
+        lemma_seq_id_nonneg(s.drop_last());
+        assert(seq_id(s.drop_last()) * 0x11_0001 >= 0) by (nonlinear_arith) requires seq_id(s.drop_last()) >= 0;
+    }
+}
+
+proof fn lemma_digits(x: int, y: int, d: int, e: int)
+    requires x * 0x11_0001 + d == y * 0x11_0001 + e, 1 <= d < 0x11_0001, 1 <= e < 0x11_0001,
+    ensures x == y, d == e,
+{
+    assert(x == y) by (nonlinear_arith)
+        requires x * 0x11_0001 + d == y * 0x11_0001 + e, 1 <= d < 0x11_0001, 1 <= e < 0x11_0001;
+}
+
+/// The encoding is injective.
+pub proof fn lemma_seq_id_injective(a: Seq<char>, b: Seq<char>)
+    requires seq_id(a) == seq_id(b),
+    ensures a == b,
+    decreases a.len(),
+{
+    lemma_seq_id_nonneg(a);
+    lemma_seq_id_nonneg(b);
+    if a.len() == 0 || b.len() == 0 {
+        assert(a.len() == 0 && b.len() == 0);
+        assert(a =~= b);
+    } else {
+        lemma_digits(seq_id(a.drop_last()), seq_id(b.drop_last()), (a.last() as int) + 1, (b.last() as int) + 1);
+        lemma_seq_id_injective(a.drop_last(), b.drop_last());
+        assert(a =~= a.drop_last().push(a.last()));
+        assert(b =~= b.drop_last().push(b.last()));
+    }
+}
+
+/// A file's identity in the spec: its path, as an integer (one path, one file).
+pub closed spec fn file_id(path: String) -> int {
+    seq_id(path@)
+}
+
+pub closed spec fn app_int(app_id: String) -> int {
+    seq_id(app_id@)
+}
 
 pub uninterp spec fn proto_id(p: Protocol) -> int;
 
-pub broadcast proof fn axiom_file_id_injective(a: String, b: String)
+/// Files with one identity have one path.
+pub broadcast proof fn lemma_file_id_injective(a: String, b: String)
     ensures
         #[trigger] file_id(a) == #[trigger] file_id(b) ==> a == b,
 {
-    admit();
+    if file_id(a) == file_id(b) {
+        lemma_seq_id_injective(a@, b@);
+        crate::ports::deltars::shims::axiom_string_view_injective(a, b);
+    }
 }
 
-pub broadcast proof fn axiom_app_int_injective(a: String, b: String)
+pub broadcast proof fn lemma_app_int_injective(a: String, b: String)
     ensures
         #[trigger] app_int(a) == #[trigger] app_int(b) ==> a == b,
 {
-    admit();
+    if app_int(a) == app_int(b) {
+        lemma_seq_id_injective(a@, b@);
+        crate::ports::deltars::shims::axiom_string_view_injective(a, b);
+    }
 }
 
 pub open spec fn iso_of(l: IsolationLevel) -> model::Iso {
@@ -234,7 +290,7 @@ pub proof fn lemma_checker_sound(c: CheckIn, log: Seq<model::Commit>, t: model::
     ensures
         !model::conflict(log, t, w),
 {
-    broadcast use axiom_file_id_injective, axiom_app_int_injective;
+    broadcast use lemma_file_id_injective, lemma_app_int_injective;
 
     let ps = protocols_of(c.w);
     // protocol
