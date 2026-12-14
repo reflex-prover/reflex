@@ -17,20 +17,21 @@ which.
 | | Lines |
 |---|---:|
 | Specification | 1,165 |
-| Verified implementation | 8,196 |
-| Proof | 48,973 |
+| Verified implementation | 8,142 |
+| Proof | 49,068 |
 | Trusted code (§2, "Size in lines") | 622 |
 | To audit for I/O (message readings and wrapper clauses) | 227 |
 
-Non-blank, non-comment lines of this tree, counted by `python3 scripts/locality/paper_table.py`.
-*Specification*: the non-proof lines of the specification's files; its safety proof (2,602 lines) is in no
-row. *Verified implementation*: the executable lines inside `verus!`, outside the unverified functions.
-*Proof*: the protocol-side log instance (6,523) and the implementation side (42,450): every verification line
-in the ported code (contracts, proof blocks, assertions, ghost variables, the records added to the ghost log,
-spec and proof functions) and the port's proof modules. A line that mixes executable code with an inline ghost
-argument counts as implementation. The specification is the transaction model (461 lines) and, since the
-distributed specification was added, the per-node and message specifications (`dist_spec.rs`, `msgs.rs`,
-`msg_spec.rs`: 704 lines). The three witness instances and the client models are in no row.
+Non-blank, non-comment lines of this tree, counted by `python3 scripts/locality/paper_table.py` on the tree
+of 2026-12-14. *Specification*: the non-proof lines of the specification's files; its safety proof (2,602
+lines) is in no row. *Verified implementation*: the executable lines inside `verus!`, outside the unverified
+functions. *Proof*: the protocol-side log instance (6,523) and the implementation side (42,545): every
+verification line in the ported code (contracts, proof blocks, assertions, ghost variables, the records added
+to the ghost log, spec and proof functions) and the port's proof modules. A line that mixes executable code
+with an inline ghost argument counts as implementation. The specification is the transaction model (461
+lines) and, since the distributed specification was added, the per-node and message specifications
+(`dist_spec.rs`, `msgs.rs`, `msg_spec.rs`: 704 lines). The three witness instances and the client models are
+in no row.
 
 *To audit for I/O*: what a reader checks by hand to know that the records are the real messages. It is the
 message readings of §2 (T3, 205 lines; `python3 scripts/locality/message_views.py funcs.json tikv`, over the

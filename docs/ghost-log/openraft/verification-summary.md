@@ -8,26 +8,27 @@ stay the authority for it: [`coupling.md`](coupling.md) §2.17 to §2.28 (the ch
 [`contract-audit.md`](contract-audit.md) (which rows upstream meets), [`roadmap.md`](roadmap.md) §3 (the gate
 and K1 to K13).
 
-Counts are items / lines of definition, computed from the VIR dump of the tree at `c6641b57` (2026-12-05), with the sizes and T6 brought to the merge of `or-t6-23-51` on it and T6 and §3 to `or-t6-43-31` (2026-12-14: rows 31 and 43 proved, D14 added), and from
-the source; §5 says how each number was obtained.
+Counts are items / lines of definition, computed from the VIR dump of the tree at `c6641b57` (2026-12-05) and
+from the source, with the sizes, T6 and §3 brought to the tree of 2026-12-14 (rows 31 and 43 proved, D14
+added); §5 says how each number was obtained.
 
 ## Sizes
 
 | | Lines |
 |---|---:|
 | Specification | 1,635 |
-| Verified implementation | 10,449 |
-| Proof | 25,002 |
+| Verified implementation | 10,452 |
+| Proof | 25,148 |
 | Trusted code (§2, "Size in lines") | 238 |
 | To audit for I/O (message readings and wrapper clauses) | 136 |
 
-Non-blank, non-comment lines of this tree, counted by `python3 scripts/locality/paper_table.py`.
-*Specification*: the non-proof lines of the specification's files; its safety proof (28,838 lines) is in no
-row. *Verified implementation*: the executable lines inside `verus!`, outside the unverified functions.
-*Proof*: the protocol-side log instance (1,905) and the implementation side (23,097): every verification line
-in the ported code (contracts, proof blocks, assertions, ghost variables, the records added to the ghost log,
-spec and proof functions) and the port's proof modules. A line that mixes executable code with an inline ghost
-argument counts as implementation.
+Non-blank, non-comment lines of this tree, counted by `python3 scripts/locality/paper_table.py` on the tree
+of 2026-12-14. *Specification*: the non-proof lines of the specification's files; its safety proof (28,839
+lines) is in no row. *Verified implementation*: the executable lines inside `verus!`, outside the unverified
+functions. *Proof*: the protocol-side log instance (1,905) and the implementation side (23,243): every
+verification line in the ported code (contracts, proof blocks, assertions, ghost variables, the records added
+to the ghost log, spec and proof functions) and the port's proof modules. A line that mixes executable code
+with an inline ghost argument counts as implementation.
 
 *To audit for I/O*: what a reader checks by hand to know that the records are the real messages. It is the
 message readings of §2 (T3, 93 lines; `python3 scripts/locality/message_views.py funcs.json openraft`, over
