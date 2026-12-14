@@ -156,8 +156,8 @@ particular to this case are 102 lines in 35 items (87 statement lines, 15 lines 
 bodies): the host 60, the configuration code 24, the opaque types 10, the identifiers 8. Not counted: the
 error constructors (123 lines in 39 functions) and the written-out `Clone` impls (77 lines in 9 functions),
 whose contract is the value they build; the std specifications every case needs, here 20 lines in 9 items
-(`T4 std`); the seven shared table axioms; and the statements of the port's own unverified functions (279, of which the value builders 96
-lines). With everything counted, the 168 items come to 385 statement lines and 669 body lines. The split is
+(`T4 std`); the seven shared table axioms; and the statements of the port's own unverified functions (279 lines,
+96 of them the value builders'). With everything counted, the 168 items come to 385 statement lines and 669 body lines. The split is
 by item, not by file: `support_specs.rs` holds all three kinds.
 
 ## 3. External contracts
