@@ -99,7 +99,7 @@ the carrier.
 | 18 | K | the quorum-loss probe interval is non-zero | scope restriction | same | `Raft::new` never calls `Config::validate` |
 | 19, 20 | B | the log has an id at the purge index; the purge target is at or above the scheduled one | **violated** | holds | the #2177/#2222 restart state |
 | 23 | K | voters are nodes of the membership | holds | holds | **proved** 2026-12-05 (§9) |
-| 24 | B | a pre-vote winner is still a member | holds | looks violable | §9 (2026-12-05): a refused request's commit step can remove the pre-candidate; not witnessed yet |
+| 24 | B | a pre-vote winner is still a member | holds | holds on the sequence tried | §9 (2026-12-14): the sequence recorded on 2026-12-05 does not reach it false on upstream (two Engine tests); the row is not proved yet |
 | 25 | B | a conflict lies above the purged prefix and the committed membership | derived from F-O1 | same | §6.8; stays (§9) |
 | 26 | B | the batch continues the truncated log | derived from F-O1 | same | §6.8; **proved** 2026-12-05 (§9), from row 25 |
 
@@ -529,6 +529,32 @@ checks the membership before `pre_elect`; nothing checks it again when the pre-v
 - Next: an Engine unit test that drives this sequence (as for F-O1), then the row becomes a finding row or a
   scope note. The code edits of the attempt are not kept.
 
+**Row 24: the sequence does not reach it false (2026-12-14).** Two Engine unit tests on unmodified upstream at
+the pin (49488dd5) drive the sequence above and its neighbour; both pass in debug and in release
+(`scripts/bench/openraft/witness/upstream/run_row24.sh`, patch `row24_pre_vote_removed_voter_test.patch`; rustc
+1.100.1). The tests call `Engine::append_entries` and then `RaftState::update_committed`, which is what
+`RaftCore::handle_append_entries_request` does less the reply.
+- The recorded sequence stops at its fourth step. The delayed request is refused and its commit step runs, but
+  the local commit does not move. The vote that N granted replaced the accepted io by a vote io
+  (`update_vote` calls `accept_log_io(IOId::new(vote))`), and `do_calculate_local_committed` returns nothing
+  unless the accepted io is a log io of a committed vote. The 2026-12-05 note read the accepted io as still at
+  the earlier leader's vote; it is not. N stays a voter of the committed membership, and the election that the
+  quorum starts is one upstream allows (`is_voter_in_effective_or_committed`).
+- The neighbour: N's vote is still the leader's, its lease has run out, the round is open, and the delayed
+  request is the current leader's. It is accepted, the commit moves, and N is in neither membership. Accepting it
+  ends the round (`update_vote` reaches `become_following` for a vote that is not this node's), so the responses
+  that arrive later start nothing.
+- Why no third way was found, by reading the code, not by proof. A non-leader's commit moves only in
+  `update_committed`, and only when the accepted io is a log io whose vote is at least the cluster commit's. Every
+  change of the vote resets the accepted io to the new vote with no log id; it gets a log id again from an
+  accepted AppendEntries (which ends the round, and whose own commit step raises the cluster commit to that
+  vote), from a snapshot (which ends the round, and whose log id is the new commit itself), or on a leader. A
+  restart builds the accepted io from the stored vote, again with no log id.
+- So the row is not a finding. It is still assumed: the clause of 2026-12-05 was rejected because the commit
+  lemma does not carry the two facts above, that a refused request's commit step leaves the local commit where it
+  was, and that an accepted one closes the round. A proof would add them to `lemma_learn_post` and the accept and
+  conflict lemmas.
+
 **Rows 31 and 43: proved (2026-12-14).** Two of the three rows about the code's own state that were left in
 `coupling.md` §10. Row 31 followed from the invariant as it stood; row 43 needed K8 written down.
 
@@ -583,5 +609,5 @@ them protocol facts: rows 5, 8, 24, 25, 39, 47, 59).
   upstream's fix #2196 for #2169, ported (`fixes.md`).
 - **Still trusted:** 5, 8, 18, 24, 25. Rows 5, 8 and 25 need the cluster-committed prefix in every later leader's
   log (above this node's commit), which no local fact gives; row 18 is a configuration check (`check_host`); row 24
-  looks violable (above).
+  is not proved, and the sequence that looked like a violation does not reach it false (above, 2026-12-14).
 

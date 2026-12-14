@@ -146,12 +146,13 @@ the state machine's command type and the client responder queue (`assume_specifi
 Row 24 is about the protocol's state, with no check in the code, and feeds the refinement proof itself:
 `elect()` after a Pre-Vote is certified under it.
 
-**Row 24 looks violable.** The attempt to prove it failed at the commit step, and `contract-audit.md` §9
-records a sequence that reaches it false: a node that is a voter of the committed membership only starts a
-Pre-Vote round; a delayed AppendEntries, refused for its lower vote, still moves the commit, which commits the
-membership that removes the node; the round then reaches its quorum and `elect` starts a real election. The
-sequence is not yet witnessed by a test. Until it is settled, the theorem says nothing about a run on which it
-happens.
+**Row 24 is not proved, and is not a finding.** The attempt to prove it failed at the commit step, and
+`contract-audit.md` §9 recorded a sequence that seemed to reach it false: a node that is a voter of the committed
+membership only starts a Pre-Vote round, and a delayed AppendEntries, refused for its lower vote, commits the
+membership that removes the node before the round reaches its quorum. Two Engine tests on unmodified upstream
+(`scripts/bench/openraft/witness/upstream/run_row24.sh`) show that it does not: a refused request leaves the local
+commit where it was, and an accepted one ends the round. The row stays assumed until the commit lemmas carry
+these two facts.
 
 Proved on 2026-12-05 and no longer here: rows 3, 13, 22, 23 (three calls), 27 and 51. Proved on 2026-12-14
 (`contract-audit.md` §9): row 31 (the winner of an election holds a log), from the invariant as it stood: a

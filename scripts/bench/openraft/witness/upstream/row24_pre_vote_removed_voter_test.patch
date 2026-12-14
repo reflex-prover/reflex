@@ -1,0 +1,176 @@
+diff --git a/openraft/src/engine/mod.rs b/openraft/src/engine/mod.rs
+index b44779e5..0ddc5e26 100644
+--- a/openraft/src/engine/mod.rs
++++ b/openraft/src/engine/mod.rs
+@@ -55,6 +55,7 @@ mod tests {
+     mod initialize_test;
+     mod install_full_snapshot_test;
+     mod pre_elect_test;
++    mod pre_vote_removed_voter_test;
+     mod refresh_server_state_test;
+     mod startup_test;
+     mod trigger_purge_log_test;
+diff --git a/openraft/src/engine/tests/pre_vote_removed_voter_test.rs b/openraft/src/engine/tests/pre_vote_removed_voter_test.rs
+new file mode 100644
+index 00000000..e4a57ecb
+--- /dev/null
++++ b/openraft/src/engine/tests/pre_vote_removed_voter_test.rs
+@@ -0,0 +1,158 @@
++//! Can a Pre-Vote round reach its quorum on a node that has stopped being a member since the round
++//! began? `handle_tick_election` checks the membership before `pre_elect`; `handle_pre_vote_resp`
++//! does not check it again before `elect`. These tests drive the two ways a round could outlive
++//! the node's membership and record that neither does.
++
++use std::sync::Arc;
++use std::time::Duration;
++
++use maplit::btreeset;
++use pretty_assertions::assert_eq;
++
++use crate::Membership;
++use crate::MembershipState;
++use crate::Vote;
++use crate::core::ServerState;
++use crate::engine::Command;
++use crate::engine::Engine;
++use crate::engine::LogIdList;
++use crate::engine::testing::UTConfig;
++use crate::engine::testing::log_id;
++use crate::entry::RaftEntry;
++use crate::raft::LogSegment;
++use crate::raft::VoteRequest;
++use crate::raft::VoteResponse;
++use crate::raft_state::io_state::log_io_id::LogIOId;
++use crate::type_config::TypeConfigExt;
++use crate::type_config::alias::EntryOf;
++use crate::type_config::alias::LogIdOf;
++use crate::type_config::alias::StoredMembershipOf;
++use crate::type_config::alias::VoteOf;
++use crate::utime::Leased;
++use crate::vote::raft_vote::RaftVoteExt;
++
++fn m123() -> Membership<u64, ()> {
++    Membership::<u64, ()>::new_with_defaults(vec![btreeset! {1,2,3}], [])
++}
++
++fn m23() -> Membership<u64, ()> {
++    Membership::<u64, ()>::new_with_defaults(vec![btreeset! {2,3}], [])
++}
++
++/// What `RaftCore::handle_append_entries_request` does with a request, less the reply channel:
++/// `Engine::handle_append_entries` is `append_entries` plus a `Respond` command, and the commit
++/// step runs after it whatever its result. Returns whether the request was accepted.
++fn core_append(
++    eng: &mut Engine<UTConfig>,
++    vote: VoteOf<UTConfig>,
++    prev: Option<LogIdOf<UTConfig>>,
++    entries: Vec<EntryOf<UTConfig>>,
++    leader_commit: Option<LogIdOf<UTConfig>>,
++) -> bool {
++    let res = eng.append_entries(&vote, LogSegment::new(prev, entries));
++    let committed = LogIOId::new(vote.to_committed(), leader_commit);
++    eng.state.update_committed(committed);
++    res.is_ok()
++}
++
++/// Voters 1, 2, 3; this node is 1. Node 2 leads term 1 and has committed the membership {1,2,3}
++/// at index 1. It then replicates the membership {2,3}, which removes node 1, at index 2, without
++/// committing it. Node 1 is a voter of the committed membership only.
++fn eng() -> Engine<UTConfig> {
++    let mut eng = Engine::<UTConfig>::testing_default(0);
++    eng.state.enable_validation(false); // Disable validation for incomplete state
++    eng.config.id = 1;
++    eng.config.timer_config.leader_lease = Duration::from_millis(0);
++    eng.state.vote = Leased::new(UTConfig::<()>::now(), Duration::from_millis(0), Vote::new_committed(1, 2));
++    eng.state.log_ids = LogIdList::new(None, [log_id(1, 2, 1)]);
++    eng.state.apply_progress_mut().accept(log_id(1, 2, 1));
++    eng.state.membership_state = MembershipState::new(
++        Arc::new(StoredMembershipOf::<UTConfig>::new(Some(log_id(1, 2, 1)), m123())),
++        Arc::new(StoredMembershipOf::<UTConfig>::new(Some(log_id(1, 2, 1)), m123())),
++    );
++    eng.state.server_state = eng.calc_server_state();
++
++    let accepted = core_append(
++        &mut eng,
++        Vote::new_committed(1, 2),
++        Some(log_id(1, 2, 1)),
++        vec![EntryOf::<UTConfig>::new_membership(log_id(1, 2, 2), m23())],
++        Some(log_id(1, 2, 1)),
++    );
++    assert!(accepted);
++    assert!(!eng.state.membership_state.effective().is_voter(&1));
++    assert!(eng.state.membership_state.committed().is_voter(&1));
++    eng.output.take_commands();
++    // Let the zero-length lease of the leader's vote run out.
++    std::thread::sleep(Duration::from_millis(5));
++    eng
++}
++
++/// A request of an older leader is refused for its vote, and its commit step still runs. The
++/// commit does not advance: the vote that made the request stale also replaced the accepted I/O
++/// by a vote I/O, and `do_calculate_local_committed` needs an accepted log I/O.
++#[test]
++fn test_refused_append_does_not_commit_the_removal() -> anyhow::Result<()> {
++    let mut eng = eng();
++
++    // Node 3 campaigns for term 2 and node 1 grants. Its vote is no longer a committed one.
++    let resp = eng.handle_vote_req(VoteRequest::new(Vote::new(2, 3), Some(log_id(1, 2, 2))));
++    assert!(resp.vote_granted);
++    eng.output.take_commands();
++
++    // The election timer fires. The tick lets a voter of the committed membership campaign.
++    assert!(eng.state.membership_state.is_voter_in_effective_or_committed(&1));
++    eng.pre_elect();
++    assert!(eng.pre_candidate_ref().is_some());
++    eng.output.take_commands();
++
++    // A delayed request of the term-1 leader arrives. It carries the commit of index 2.
++    let accepted = core_append(&mut eng, Vote::new_committed(1, 2), Some(log_id(1, 2, 2)), vec![], Some(log_id(1, 2, 2)));
++    assert!(!accepted, "refused: the vote (1,2) is below (2,3)");
++    assert_eq!(Some(&log_id(1, 2, 1)), eng.state.local_committed(), "the commit did not advance");
++    assert!(
++        eng.state.membership_state.committed().is_voter(&1),
++        "node 1 is still a voter of the committed membership"
++    );
++    assert!(eng.pre_candidate_ref().is_some(), "the round is still open");
++
++    // Nodes 2 and 3 would grant. The real election is started by a node that may campaign.
++    eng.handle_pre_vote_resp(2, VoteResponse::new(Vote::new(2, 3), Some(log_id(1, 2, 2)), true));
++    eng.handle_pre_vote_resp(3, VoteResponse::new(Vote::new(2, 3), Some(log_id(1, 2, 2)), true));
++    assert!(eng.state.membership_state.is_voter_in_effective_or_committed(&1));
++    assert_eq!(Vote::new(3, 1), *eng.state.vote_ref());
++    assert_eq!(ServerState::Candidate, eng.state.server_state);
++    Ok(())
++}
++
++/// A request of the current leader is accepted and commits the removal. Accepting it ends the
++/// round, so the responses that arrive later start nothing.
++#[test]
++fn test_accepted_append_commits_the_removal_and_ends_the_round() -> anyhow::Result<()> {
++    let mut eng = eng();
++
++    // The lease of the leader's vote has run out; the election timer fires.
++    assert!(eng.state.membership_state.is_voter_in_effective_or_committed(&1));
++    eng.pre_elect();
++    assert!(eng.pre_candidate_ref().is_some());
++    eng.output.take_commands();
++
++    // A delayed request of the leader arrives. It carries the commit of index 2.
++    let accepted = core_append(&mut eng, Vote::new_committed(1, 2), Some(log_id(1, 2, 2)), vec![], Some(log_id(1, 2, 2)));
++    assert!(accepted);
++    assert_eq!(Some(&log_id(1, 2, 2)), eng.state.local_committed(), "the commit advanced");
++    assert!(
++        !eng.state.membership_state.is_voter_in_effective_or_committed(&1),
++        "node 1 is in neither membership"
++    );
++    assert!(eng.pre_candidate_ref().is_none(), "accepting the request ended the round");
++    eng.output.take_commands();
++
++    // The responses of the ended round start nothing.
++    eng.handle_pre_vote_resp(2, VoteResponse::new(Vote::new_committed(1, 2), Some(log_id(1, 2, 2)), true));
++    eng.handle_pre_vote_resp(3, VoteResponse::new(Vote::new_committed(1, 2), Some(log_id(1, 2, 2)), true));
++    assert_eq!(Vote::new_committed(1, 2), *eng.state.vote_ref());
++    assert!(eng.candidate_ref().is_none());
++    assert_eq!(Vec::<Command<UTConfig>>::new(), eng.output.take_commands());
++    Ok(())
++}
