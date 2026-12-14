@@ -565,7 +565,7 @@ because its proof needs the log view or a construct Verus cannot follow here).
 | 21 | B | `RaftState::update_committed` | the cluster-committed id obeys the commit rule. **Proved** (2026-10-31): `update_committed` requires it, and the carrier proves it (`lemma_learn_lc`, `lemma_commit_ok_here`) |
 | 22 | S | `Leader::update_clock` | the clock progress keeps its ids when it reorders. **Proved** (2026-12-05): `update_at` and `increase_to` ensure `ids_kept` (§23) |
 | 23 | K | the carrier's election, `VoteHandler::update_internal_server_state` | a voter is a node of the membership (openraft's membership validation). **Proved** (2026-12-05): `mem_wf` gains `voters_noded` (upstream's `ensure_voter_nodes`); the election reads its own voter check, `VoteHandler` takes `voter_noded`, proved from the invariant (`contract-audit.md` §9, §23 here) |
-| 24 | B | `Engine::handle_pre_vote_resp` | a node that reaches a pre-vote quorum is a member. Not proved. The sequence that looked like a violation (2026-12-05) does not reach it false on upstream (2026-12-14, `contract-audit.md` §9, `run_row24.sh`) |
+| 24 | B | `Engine::handle_pre_vote_resp` | a node that reaches a pre-vote quorum is a member. **Proved** (2026-12-14): `Engine::wf` gains `round_member` (an open Pre-Vote round of a node that is not a leader is a member's); the commit step keeps it by `lemma_learn_round` (`contract-audit.md` §9, §27 here) |
 | 25 | B | `FollowingHandler::append_entries` | a conflicting entry lies above the purged prefix and the committed membership (S4) |
 | 26 | B | `FollowingHandler::append_entries` | the batch after the conflict point continues the truncated log (indices, order, membership, below `u64::MAX`). **Proved** (2026-12-05, §25): `lemma_conflict_continues`, from row 25, the request's K row 36 and B row 37, and two new invariant clauses at index 0 |
 | 27 | S | `FollowingHandler::truncate_logs` | truncating the log keeps `RaftState::wf` (the new last id is an earlier key's leader at a lower index). **Proved** (2026-12-05): from `probe_ok`'s leader order (§24) |
@@ -1278,3 +1278,25 @@ unchanged: it is about what a follower reports, not about the flags.
 The spec side: `coupling/member.rs` gains `RaftState::lemma_member_holds_log`, `coupling/view.rs`
 `Engine::lemma_inv_member_holds_log`; `coupling/commit.rs`'s `lemma_after_ack` requires the caller's
 `Leader::no_reversion` (as it does `ends_ok`) and `lemma_after_flush` that the entries' flags stay.
+
+## 27. Contract-audit row 24 (2026-12-14)
+
+The last trusted row about the code's own state removed (`contract-audit.md` §9); the `boundary_row(24)` call is
+gone. Edits to ported files, all specification and ghost code (no T3 rewrite, no executable statement changed):
+
+| File | Edit | Kind |
+|---|---|---|
+| `engine/engine_impl.rs` | `Engine::round_member`, a port-own spec function and a new clause of `Engine::wf`; in `handle_pre_vote_resp`, a `proof` block (`reveal`, one assertion) replaces `boundary_row(24)`; `elect` and `do_elect` require the membership only when there is no leader (`self.leader is None ==> ..`), `elect_by_leadership_transfer` and `pre_elect` as before | spec, contract, ghost |
+
+`elect`'s weaker premise is sound for the code as it is: `do_elect` drops the pre-candidate, returns on a leader,
+and reads the membership only after that return.
+
+The spec side:
+- `coupling/view.rs`: `RaftState::commit_not_due`, a new clause of `cc_vote_ok`; `inv_owed(v)` gains "a request at
+  the current vote left no pre-candidate", and `lemma_inv_owed` takes it as a premise.
+- `coupling/follow.rs`: `acc_req` and `conflict_req` gain `mid.pre_candidate is None`; `lemma_acc_log` and
+  `lemma_acc_mono_order` hide the invariant's parts they do not read (the limit).
+- `coupling/fcommit.rs`: `lemma_learn_round`, `lemma_learn_round_low`; `lemma_learn_lc` also ensures that the new
+  commit's index is at most the accepted id's; `lemma_learn_post` calls `lemma_learn_round`.
+- `coupling/member.rs`: `lemma_one_config`, `RaftState::lemma_member_commit_zero`.
+- `coupling/snap.rs`: `lemma_snap_not_due`, called by `lemma_snap_post`.

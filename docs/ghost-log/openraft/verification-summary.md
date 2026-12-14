@@ -9,7 +9,7 @@ stay the authority for it: [`coupling.md`](coupling.md) §2.17 to §2.28 (the ch
 and K1 to K13).
 
 Counts are items / lines of definition, computed from the VIR dump of the tree at `c6641b57` (2026-12-05) and
-from the source, with the sizes, T6 and §3 brought to the tree of 2026-12-14 (rows 31 and 43 proved, D14
+from the source, with the sizes, T6 and §3 brought to the tree of 2026-12-14 (rows 24, 31 and 43 proved, D14
 added); §5 says how each number was obtained.
 
 ## Sizes
@@ -18,14 +18,14 @@ added); §5 says how each number was obtained.
 |---|---:|
 | Specification | 1,635 |
 | Verified implementation | 10,452 |
-| Proof | 25,148 |
+| Proof | 25,302 |
 | Trusted code (§2, "Size in lines") | 238 |
 | To audit for I/O (message readings and wrapper clauses) | 136 |
 
 Non-blank, non-comment lines of this tree, counted by `python3 scripts/locality/paper_table.py` on the tree
 of 2026-12-14. *Specification*: the non-proof lines of the specification's files; its safety proof (28,839
 lines) is in no row. *Verified implementation*: the executable lines inside `verus!`, outside the unverified
-functions. *Proof*: the protocol-side log instance (1,905) and the implementation side (23,243): every
+functions. *Proof*: the protocol-side log instance (1,905) and the implementation side (23,397): every
 verification line in the ported code (contracts, proof blocks, assertions, ghost variables, the records added
 to the ghost log, spec and proof functions) and the port's proof modules. A line that mixes executable code
 with an inline ghost argument counts as implementation.
@@ -87,19 +87,19 @@ differential harness against the pinned original).
 | T3 | The message readings: how a physical message reads as the spec's messages | 19 / 93 | read per case; this is the bridge from real I/O to the model |
 | T4 | Platform contracts: std, time and collection operations Verus has no contract for | 34 / 76 in `shims/verus_glue.rs`, and 37 `assume_specification` declarations there | each states library behaviour; listed, read once |
 | T5 | Functions of the port whose body is not verified | 39 / 84 | read (below) |
-| T6 | Protocol facts assumed inside verified code, not proved: calls of `boundary_row` | 7 rows, 7 call sites | argued in `coupling.md`, not proved in the code (below) |
+| T6 | Protocol facts assumed inside verified code, not proved: calls of `boundary_row` | 6 rows, 6 call sites | argued in `coupling.md`, not proved in the code (below) |
 
 T4 (34 / 76) and T5 (39 / 84) with the three assumption devices (`boundary_row`, `finding_row`, `o4_pending`:
 3 / 6) are the 76 / 166 functions under `src/ports/openraft/` with an `external_body` and the one axiom. `finding_row` and `o4_pending`
 have no call left.
 
-T6 is the item raft-rs does not have. `boundary_row(n, b)` is a trusted proof function that returns `b`. 20
-calls are live, over 17 rows. 13 calls (10 rows) state a fact about what the host, its storage or the
-application did, which somebody outside the verified code answers for; those are external contracts (§3). 7
-calls (7 rows) state a fact that nobody outside answers for: it follows, or should follow, from the protocol
+T6 is the item raft-rs does not have. `boundary_row(n, b)` is a trusted proof function that returns `b`. 19
+calls are live, over 16 rows. 13 calls (10 rows) state a fact about what the host, its storage or the
+application did, which somebody outside the verified code answers for; those are external contracts (§3). 6
+calls (6 rows) state a fact that nobody outside answers for: it follows, or should follow, from the protocol
 and the verified code themselves. Those are T6. On `c6641b57` there were 33 calls and 17 T6 rows; rows 3, 4,
 13, 22, 23, 26, 27 and 51 were proved on 2026-12-05 and row 17 became a precondition of the write path; rows
-31 and 43 were proved on 2026-12-14, row 43 under a premise that is now an external contract (D14)
+24, 31 and 43 were proved on 2026-12-14, row 43 under a premise that is now an external contract (D14)
 (`contract-audit.md` §9).
 
 **T3.** A physical message is one of `PMsg`'s four payload kinds (a vote request, a vote response, a Pre-Vote
@@ -137,30 +137,7 @@ functions; D1), the `Display`, `Validate` and test code (182 `#[verifier::extern
 the state machine's command type and the client responder queue (`assume_specification` with no contract,
 `coupling.md` §2.19).
 
-**T6, first group: the code's own state** (1 row, one call). The row numbers are `port-audit.md` §10.2's (1 to 27) and `coupling.md` §10's.
-
-| Row | Fact assumed | Where | What it serves |
-|---|---|---|---|
-| 24 | a Pre-Vote winner is still a member | `engine_impl` | the precondition of `elect()` |
-
-Row 24 is about the protocol's state, with no check in the code, and feeds the refinement proof itself:
-`elect()` after a Pre-Vote is certified under it.
-
-**Row 24 is not proved, and is not a finding.** The attempt to prove it failed at the commit step, and
-`contract-audit.md` §9 recorded a sequence that seemed to reach it false: a node that is a voter of the committed
-membership only starts a Pre-Vote round, and a delayed AppendEntries, refused for its lower vote, commits the
-membership that removes the node before the round reaches its quorum. Two Engine tests on unmodified upstream
-(`scripts/bench/openraft/witness/upstream/run_row24.sh`) show that it does not: a refused request leaves the local
-commit where it was, and an accepted one ends the round. The row stays assumed until the commit lemmas carry
-these two facts.
-
-Proved on 2026-12-05 and no longer here: rows 3, 13, 22, 23 (three calls), 27 and 51. Proved on 2026-12-14
-(`contract-audit.md` §9): row 31 (the winner of an election holds a log), from the invariant as it stood: a
-campaigner is a member, a member's membership has a log id, and that id is the log's (`lemma_member_holds_log`);
-and row 43 (the conflict updater keeps an entry's matching), with log reversion off: the entry's flag by a new
-clause of the leader's invariant (`Leader::no_reversion`), the configuration's by D14.
-
-**T6, second group: what a leader sent agrees with this node's log** (6 rows, one call each).
+**T6: what a leader sent agrees with this node's log** (6 rows, one call each). The row numbers are `port-audit.md` §10.2's (1 to 27) and `coupling.md` §10's.
 
 | Row | Fact assumed | Where |
 |---|---|---|
@@ -182,6 +159,17 @@ the heartbeat. Rows 5, 8 and 25 cannot be proved from the node's own state: the 
 above this node's commit, and that a conflict never cuts it needs the cluster's fact (`contract-audit.md` §9).
 Rows 4 and 26 were proved on 2026-12-05 from the request's premises.
 
+No row about the code's own state is left. Proved on 2026-12-05: rows 3, 13, 22, 23 (three calls), 27 and 51.
+Proved on 2026-12-14 (`contract-audit.md` §9): row 31 (the winner of an election holds a log), from the
+invariant as it stood: a campaigner is a member, a member's membership has a log id, and that id is the log's
+(`lemma_member_holds_log`); row 43 (the conflict updater keeps an entry's matching), with log reversion off:
+the entry's flag by a new clause of the leader's invariant (`Leader::no_reversion`), the configuration's by D14;
+and row 24 (a Pre-Vote winner is still a member, the precondition of `elect()`), by two new clauses of the
+invariant: an open Pre-Vote round of a node that is not a leader is a member's (`Engine::round_member`), and
+against a cluster commit of the accepted io's own vote the local commit is already the smaller of the two log
+ids (`RaftState::commit_not_due`), so the commit step of a refused request cannot remove the node while the
+round is open, and an accepted request closes the round.
+
 A T6 fact that is false on a reachable run makes the theorem vacuous for that run, and nothing reports it.
 `contract-audit.md` records that rows 8, 25 and 39 fail on upstream as consequences of findings F-O1 and F-O2
 (`findings.md`, `fixes.md`).
@@ -196,7 +184,7 @@ behaviour and nothing about this system; and the statements of the port's own un
 (signatures, `requires`, `ensures`). With everything counted, all trusted items of the port (the 21 type
 shells state nothing) come to 223 statement lines and 263 body lines. The split is by file:
 `shims/verus_glue.rs` is the common part, the rest the port's own; the items were not placed one by one for
-this count. The 20 calls of `boundary_row` (7 of them T6) are one line each and are not in these figures. Blank lines,
+this count. The 19 calls of `boundary_row` (6 of them T6) are one line each and are not in these figures. Blank lines,
 comment lines and lines holding only a brace are not counted; code outside the `verus!` blocks is not in the
 count.
 
@@ -370,9 +358,8 @@ Computed for this document from the VIR dump of `c6641b57` (the dump the raft-rs
   shims/verus_glue.rs`.
 - T3: the spec functions under `src/ports/openraft/` reachable from `pread`, `cmd_pmsg`, `seg_comps`, `proj`,
   `tg` in the dump's references.
-- T6 and the other rows: `grep boundary_row(` over the port, 20 call sites on `or-t6-43-31` (22 on the merged tree of 2026-12-05); on `c6641b57` there were 33, each read
-  at its call site (the fact, the code around it, who could answer for it) and placed in T6's
-  first group, T6's second group or a duty of §3.
+- T6 and the other rows: `grep boundary_row(` over the port, 19 call sites on `or-row24` (20 on `or-t6-43-31`, 22 on the merged tree of 2026-12-05); on `c6641b57` there were 33, each read
+  at its call site (the fact, the code around it, who could answer for it) and placed in T6 or a duty of §3.
 
 From reading, not from a tool: the fourteen duties and their sources, T5's kinds, T6's facts, the scope.
 

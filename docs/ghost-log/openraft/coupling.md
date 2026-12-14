@@ -310,6 +310,13 @@ and no configuration entry (S10, `openraft-spec.md`).
   comes from an earlier vote's cluster commit, whose log id is of a leader at most that vote's (`cc_lid_le`).
 - A follower's commit does not move on an older cluster commit unless an accept at the current vote is still to be
   followed by its commit step (`cc_vote_e`, owed between `append_entries` and `update_committed`: `inv_owed`).
+- [B row 24, 2026-12-14] Nor does it move on a cluster commit of the accepted io's own vote that the step leaves
+  as it was: the local commit already is at least the smaller of the two log ids (`commit_not_due`, a clause of
+  `cc_vote_ok`). And a request at the current vote was accepted, which closed any Pre-Vote round (`inv_owed`). So
+  under an open round, at a node that is not a leader, the commit step is a refused request's and moves the commit
+  at index 0 at most; the node stays a member (`lemma_learn_round`), which keeps `Engine::round_member`: an open
+  Pre-Vote round of a node that is not a leader belongs to a node of the effective membership or a voter of the
+  committed one. `elect` after a Pre-Vote quorum reads it (`contract-audit.md` §9).
 
 F-O1 breaks B row 39 and K5's second half: a stream at `V` that reads a later leader's commit sends a `c` outside
 `V`'s log.
@@ -1540,8 +1547,8 @@ still trusted: rows 1–5, 8 and 10–27 are `boundary_row` calls, and row 18 go
 and is now finding row 5. The coupling argues several of them (rows 4, 21, 25–27 below), but the handlers they sit
 in do not take `inv`, so each call still stands. Removing a call means threading the fact into its handler's
 precondition from the carrier. Proved since, by that route or a new invariant: rows 2, 10–12, 14–16, 19–21
-(2026-10-31), 3, 4, 13, 22, 23, 26 and 27 (2026-12-05); row 17 is a precondition of the write path since 2026-12-05;
-`contract-audit.md` §9 keeps the current list.
+(2026-10-31), 3, 4, 13, 22, 23, 26 and 27 (2026-12-05), 24 (2026-12-14: `Engine::wf` gains `round_member`, §2.9);
+row 17 is a precondition of the write path since 2026-12-05; `contract-audit.md` §9 keeps the current list.
 
 ## 3b. The proof in the paper's terms (O10-13, 2026-10-26; the O10-11 text is in the branch `openraft-reflex`)
 
