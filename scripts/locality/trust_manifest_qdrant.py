@@ -104,7 +104,7 @@ GROUPS = {
         support_specs.rs:transfers_of_replica external_body
         support_specs.rs:update_aliases external_body
     """,
-    "T5 error constructors": """
+    "value builders: error constructors": """
         csm/state/plan.rs:missing_transfer external_body
         deps.rs:already_exists external_body
         deps.rs:bad_input external_body
@@ -145,7 +145,7 @@ GROUPS = {
         support_specs.rs:err_target_shard_unset external_body
         support_specs.rs:err_transfer_without_method external_body
     """,
-    "T5 derived Clone": """
+    "value builders: derived Clone": """
         csm/action.rs:clone external_body
         csm/state/mod.rs:clone external_body
         deps.rs:clone*3 external_body
@@ -254,7 +254,7 @@ def main():
             for line in items[group]:
                 print(f"{group} | {line[:150]}")
     if prefix is None:
-        for head in ("T4", "T5", "no claim"):
+        for head in ("T4", "T5", "value builders", "no claim"):
             print(f"{sum(v for k, v in count.items() if k.startswith(head)):4}  {head} in all")
         print(f"{sum(count.values()):4}  total")
 

@@ -91,11 +91,11 @@ the port; that the port behaves as upstream is separate evidence (`port-audit.md
 | T2 | The common library's visible definitions | 102 / 483 (the count of the raft-rs index) | read once, shared by the cases |
 | T3 | The message readings: a committed entry as the apply layer's `Entry`, an answer as its `Reply` | 33 / 147 | read per case; the bridge from real I/O to the model |
 | T4 | Platform contracts: table well-formedness, std operations Verus has no contract for, the external APIs particular to this case | 7 shared axioms; 44 items | by group below |
-| T5 | Functions of the port whose body is not verified | 94 items (91 functions) | read; by group below |
+| T5 | Functions of the port whose body is not verified and holds logic | 46 items (43 functions) | read; by group below |
 
 `trust_loc.py` finds 168 items in the port: 110 `external_body` functions, 9 `assume_specification`, 14
 uninterpreted spec functions, 5 admitted axioms, 30 opaque type shells (`Ex*`, which state nothing); T4 and
-T5 are the other 138. Every item is placed by name in
+T5 are 90 of the others, and 48 build a value and are listed after T5's table. Every item is placed by name in
 `scripts/locality/trust_manifest_qdrant.py`, which fails when the scan and the placement differ. In the VIR
 dump the port has 321 executable functions, 110 of them with an `external_body`.
 
@@ -134,13 +134,14 @@ In the host group a trusted statement is also an external contract (D5 to D7).
 |---|---|---|
 | `T5 plans and configuration` | 10 items: 9 functions, 273 lines | five plans outside every theorem's scope, without contract (175 lines; `plan_create_shard_key`, `plan_remove_peer`); four functions inside the scope, each behind a clause the proofs use (98 lines; `plan_change_aliases`) |
 | `T5 iterator chains` | 20 functions, 125 lines | Qdrant's expressions over std collections, verbatim; the `ensures` says what `filter`, `find`, `retain` compute |
-| `T5 error constructors` | 39 functions, 123 lines | `StorageError`'s constructors and message builders; the contract is the variant |
-| `T5 derived Clone` | 9 functions, 77 lines | `Clone` of `Action`, `ClusterState` and others: an equal value |
 | `T5 small helpers` | 8 functions, 41 lines | `ReshardState`'s methods, derived comparisons, two shard-number computations |
 | `T5 versions` | 5 items: 3 functions, 7 lines | `all_peers_at_version` and the two version constants |
 | `T5 driver` | 3 functions, 7 lines | `should_check_state_machine` without its 1% sample, a panic, an error builder |
 
-The 94 items are the 91 functions and three uninterpreted names their contracts use. The iterator chains
+The 46 items are the 43 functions and three uninterpreted names their contracts use. Unverified too, and
+placed apart as `value builders`: `StorageError`'s constructors and message builders (39 functions, 123
+lines; the contract is the variant) and the written-out `Clone` of `Action`, `ClusterState` and others (9
+functions, 77 lines; the contract is an equal value). The iterator chains
 carry weight: the filters of a replica's transfers decide which transfers a deactivation aborts, and the
 proofs go against their `ensures`, not their bodies. Two such functions and two constants were once wrong and
 were found by comparison and by Qdrant's tests on the fork (`port-audit.md`).
@@ -150,12 +151,12 @@ Two functions verify above Verus's default resource limit: `apply_entries_impl`
 (`rlimit(60)`) and `plan_set_shard_replica_state` (`rlimit(80)`).
 
 **Size in lines: 555.** The bodies of the port's own unverified functions that hold logic are 453 lines in
-43 functions: the groups of T5 but the last two counted below (273, 125, 41, 7, 7). The external APIs
+43 functions: the groups of T5 (273, 125, 41, 7, 7). The external APIs
 particular to this case are 102 lines in 35 items (87 statement lines, 15 lines of stand-in and forwarding
 bodies): the host 60, the configuration code 24, the opaque types 10, the identifiers 8. Not counted: the
 error constructors (123 lines in 39 functions) and the written-out `Clone` impls (77 lines in 9 functions),
 whose contract is the value they build; the std specifications every case needs, here 20 lines in 9 items
-(`T4 std`); the seven shared table axioms; and the statements of the port's own unverified functions (279
+(`T4 std`); the seven shared table axioms; and the statements of the port's own unverified functions (279, of which the value builders 96
 lines). With everything counted, the 168 items come to 385 statement lines and 669 body lines. The split is
 by item, not by file: `support_specs.rs` holds all three kinds.
 
@@ -234,7 +235,7 @@ All from the tree at `2e7ee9f9`.
 - T4, T5 and the split: `scripts/locality/trust_manifest_qdrant.py`.
 - "Size in lines" and the "Trusted code" row: `python3 scripts/locality/trust_loc.py qdrant --own -v` (453 in
   43 functions; 102 in 35 items; 20 in 9 items not counted; the error constructors and the `Clone` impls are
-  left out of its own groups) and `python3 scripts/locality/trust_loc.py qdrant
+  placed apart as `value builders`) and `python3 scripts/locality/trust_loc.py qdrant
   --groups` (the lines of each group).
 - The I/O wrappers: `python3 scripts/locality/trust_loc.py qdrant --io` (2 wrappers, 9 lines).
 - T3 (33 / 147): `python3 scripts/locality/message_views.py funcs.json qdrant`, over the VIR dump; roots
