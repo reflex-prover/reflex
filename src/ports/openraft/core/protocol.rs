@@ -1001,6 +1001,7 @@ impl CoreProtocol
     pub(crate) fn handle_notification(&mut self, notify: Notification) -> Result<(), Fatal>
         requires self.engine.inv(), self.engine.state.has_room(), self.engine.state.vote.data.leader_id.term < u64::MAX,   // [K row] the term does not saturate
             self.id == self.engine.config.id,   // [contract audit, B row 23] the core's id is its Engine's (`Node::new` builds them so)
+            self.engine.config.no_reversion(),   // [contract audit, K8] the host's configuration keeps log reversion off (`EngineConfig::no_reversion`)
         ensures crate::protocol::ghost_log_io::recvd_gains(old(self).engine.output.grecvd@@, self.engine.output.grecvd@@, Self::notify_rx(old(self).engine, self.engine, notify)), Engine::recv_step(old(self).engine, self.engine),   // [A24, phase 2] IOMatch's receive half
             Engine::sent_step(old(self).engine, self.engine),   // [A24] IOMatch at the step: what it handed out, if anything
             crate::ports::openraft::raft_state::RaftState::log_grows_in(&old(self).engine.state, &self.engine.state, Self::notify_reads(old(self).engine, notify)), self.engine.inv(),   // [O4-7] the carrier keeps the invariant; [A20-7] the receipts read the notification

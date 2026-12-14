@@ -190,7 +190,7 @@ impl<'x> ReplicationHandler<'x>
             let old_progress = leader.progress.clone();
 
             let id_gen = state.progress_id_gen.clone();
-            let default_entry = |id: <C as crate::ports::openraft::RaftTypeConfig>::NodeId| -> (e: ProgressEntry) ensures e.id == id, e.matching is None, e.data.searching_end == end {   // [O8-3d] a fresh entry matches nothing ([contract audit, B row 14] its window ends one past the last log id)
+            let default_entry = |id: <C as crate::ports::openraft::RaftTypeConfig>::NodeId| -> (e: ProgressEntry) ensures e.id == id, e.matching is None, e.data.searching_end == end, !e.data.allow_log_reversion {   // [O8-3d] a fresh entry matches nothing ([contract audit, B row 14] its window ends one past the last log id)
                 let progress_id = StreamId::new(id_gen.next_id());
                 ProgressEntry::empty(id, progress_id, end)
             };
@@ -222,6 +222,12 @@ impl<'x> ReplicationHandler<'x>
                 reveal(crate::ports::openraft::proposer::leader::ends_le);
                 assert forall|t: int| #![trigger leader.progress.entries@[t]] 0 <= t < leader.progress.entries@.len() implies leader.progress.entries@[t].data.searching_end <= <Option<LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&leader.last_log_id) by {
                     if p0.entries@.contains(leader.progress.entries@[t]) { let i = choose|i: int| 0 <= i < p0.entries@.len() && p0.entries@[i] == leader.progress.entries@[t]; assert(p0.entries@[i].data.searching_end <= <Option<LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&leader.last_log_id)); }
+                    else { let x = choose|x: <C as crate::ports::openraft::RaftTypeConfig>::NodeId| #[trigger] call_ensures(default_entry, (x,), leader.progress.entries@[t]); }
+                }
+                // [contract audit, S row 43] a kept entry's flag is the old one (off); a fresh one starts off
+                reveal(crate::ports::openraft::proposer::leader::no_revert);
+                assert forall|t: int| #![trigger leader.progress.entries@[t]] 0 <= t < leader.progress.entries@.len() implies !leader.progress.entries@[t].data.allow_log_reversion by {
+                    if p0.entries@.contains(leader.progress.entries@[t]) { let i = choose|i: int| 0 <= i < p0.entries@.len() && p0.entries@[i] == leader.progress.entries@[t]; assert(!p0.entries@[i].data.allow_log_reversion); }
                     else { let x = choose|x: <C as crate::ports::openraft::RaftTypeConfig>::NodeId| #[trigger] call_ensures(default_entry, (x,), leader.progress.entries@[t]); }
                 }
             }
@@ -363,6 +369,14 @@ impl<'x> ReplicationHandler<'x>
                 let k = choose|k: int| 0 <= k < mid_l.progress.entries@.len() && mid_l.progress.entries@[k] == leader.progress.entries@[t];
                 if k != index as int { assert(mid_l.progress.entries@[k] == e0.leader.unwrap().progress.entries@[k]); }
             }
+        }
+        proof {   // [contract audit, S row 43] the updater keeps the entry's reversion flag (off); the update only reorders
+            let p0 = e0.leader.unwrap().progress;
+            assert forall|j: int| #![trigger mid_l.progress.entries@[j]] 0 <= j < mid_l.progress.entries@.len() implies (mid_l.progress.entries@[j].data.allow_log_reversion ==> p0.entries@[j].data.allow_log_reversion) by {
+                if j != index as int { assert(mid_l.progress.entries@[j] == p0.entries@[j]); }
+            }
+            crate::ports::openraft::proposer::leader::lemma_no_revert_same(mid_l.progress.entries@, p0.entries@);
+            crate::ports::openraft::proposer::leader::lemma_no_revert_members(leader.progress.entries@, mid_l.progress.entries@);
         }
         proof { crate::ports::openraft::engine::Engine::lemma_after_ack(e0, mid_l, crate::ports::openraft::engine::Engine::of_leader(*config, *leader, *state, *output), index as int, node_id, log_id, rec); }   // [O4-3]
 
@@ -506,6 +520,7 @@ impl<'x> ReplicationHandler<'x>
         inflight_id: Option<InflightId>,
     )
         requires old(leader).wf(),
+            old(config).no_reversion(),   // [contract audit, K8] log reversion is off in the configuration (the entries' half is `Leader::wf`'s)
         ensures state.gs == old(state).gs, state.io_state.log_progress.flushed == old(state).io_state.log_progress.flushed /* [OCH-12] */, state.snapshot_meta == old(state).snapshot_meta, state.purge_upto == old(state).purge_upto, crate::ports::openraft::coupling::member::mem_frame(old(state).membership_state, state.membership_state), state.membership_state == old(state).membership_state, crate::ports::openraft::coupling::view::out_frame(*old(output), *output), leader.progress.same_values(old(leader).progress), leader.wf(), leader.committed_vote == old(leader).committed_vote, leader.last_log_id == old(leader).last_log_id, leader.noop_log_id == old(leader).noop_log_id, leader.clock_progress == old(leader).clock_progress, *state == *old(state), *config == *old(config), *output == *old(output),   // [O4-7] under K8 only the search bounds move
     {
         // [O2, T3] `reset_entry_with(&target, |entry| ..)` written out
@@ -526,7 +541,11 @@ impl<'x> ReplicationHandler<'x>
             crate::ports::openraft::coupling::quorum::lemma_vp_facts_log_id();
             assert(<Option<crate::ports::openraft::type_config::alias::LogIdOf> as vstd::std_specs::cmp::PartialOrdSpec>::partial_cmp_spec(&crate::ports::openraft::quorum_set::VecProgressEntry::progress_spec(&leader.progress.entries[index as int]), &prev_progress) matches Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal));
         }
-        proof { crate::ports::openraft::shims::verus_glue::boundary_row(43, leader.progress.entries@[index as int].id == target && leader.progress.entries@[index as int].matching == prev_progress); }   // [O4-7, S row 43] with K8 (no log reversion) the updater keeps the entry's id and matching
+        proof {   // [O4-7, S row 43; contract audit, proved 2026-12-14] with log reversion off (the configuration's flag: K8, required; the entry's: `Leader::wf`) the updater keeps the entry's matching
+            reveal(crate::ports::openraft::proposer::leader::no_revert);
+            assert(!old(leader).progress.entries@[index as int].data.allow_log_reversion);
+            assert(leader.progress.entries@[index as int].id == target && leader.progress.entries@[index as int].matching == prev_progress);
+        }
         let ghost mid_p = leader.progress;   // [O4-7]
         leader.progress.reset_at(index, prev_progress);
         proof {   // [contract audit, B row 14] a conflict only lowers the entry's window; the reset only reorders
@@ -536,6 +555,13 @@ impl<'x> ReplicationHandler<'x>
                 let k = choose|k: int| 0 <= k < mid_p.entries@.len() && mid_p.entries@[k] == leader.progress.entries@[t];
                 assert(mid_p.entries@[k].data.searching_end <= old(leader).progress.entries@[k].data.searching_end);
             }
+        }
+        proof {   // [contract audit, S row 43] the updater only clears the entry's reversion flag; the reset only reorders
+            assert forall|j: int| #![trigger mid_p.entries@[j]] 0 <= j < mid_p.entries@.len() implies (mid_p.entries@[j].data.allow_log_reversion ==> old(leader).progress.entries@[j].data.allow_log_reversion) by {
+                if j != index as int { assert(mid_p.entries@[j] == old(leader).progress.entries@[j]); }
+            }
+            crate::ports::openraft::proposer::leader::lemma_no_revert_same(mid_p.entries@, old(leader).progress.entries@);
+            crate::ports::openraft::proposer::leader::lemma_no_revert_members(leader.progress.entries@, mid_p.entries@);
         }
         proof {   // [O4-7] the values kept
             assert(leader.progress.same_values(old(leader).progress)) by { broadcast use vstd::laws_cmp::group_laws_cmp; assert(crate::ports::openraft::quorum_set::VecProgressEntry::progress_spec(&mid_p.entries@[index as int]) == prev_progress); }
@@ -557,6 +583,7 @@ impl<'x> ReplicationHandler<'x>
     ///   reset.
     /// - If the node is not found in the progress tracker, this method ignore it.
     pub(crate) fn allow_next_revert(config: &mut EngineConfig, leader: &mut Leader<LeaderQuorumSet>, state: &mut RaftState, output: &mut EngineOutput, target: <C as crate::ports::openraft::RaftTypeConfig>::NodeId, allow: bool) -> Result<(), NodeNotFound<<C as crate::ports::openraft::RaftTypeConfig>::NodeId>>
+        requires !allow,   // [contract audit, K8] the entry's half of "no log reversion": allowing a revert is outside the gate (`Leader::no_reversion`; no verified step calls this)
         ensures state.gs == old(state).gs, state.io_state.log_progress.flushed == old(state).io_state.log_progress.flushed /* [OCH-12] */, state.snapshot_meta == old(state).snapshot_meta, state.purge_upto == old(state).purge_upto, crate::ports::openraft::coupling::member::mem_frame(old(state).membership_state, state.membership_state), state.membership_state == old(state).membership_state, crate::ports::openraft::coupling::view::out_frame(*old(output), *output),
     {
         // [O2, T3] `update_data_with(&target, |data| ..)` written out
@@ -590,6 +617,7 @@ impl<'x> ReplicationHandler<'x>
         inflight_id: Option<InflightId>,
     )
         requires crate::ports::openraft::engine::Engine::of_leader(*old(config), *old(leader), *old(state), *old(output)).inv(), old(state).has_room(), old(state).ack_ok(old(config).id, target, repl_res),   // [O4-3; K row 34]
+            old(config).no_reversion(),   // [contract audit, K8] log reversion is off in the configuration
         ensures crate::ports::openraft::raft_state::RaftState::log_grows_in(old(state), state, crate::ports::openraft::coupling::commit::progress_reads(*old(state), target, repl_res)), crate::ports::openraft::engine::Engine::of_leader(*config, *leader, *state, *output).inv(),   // [O4-7]; [A20-7] a match is read as the follower's acknowledgement
             output.gsent == old(output).gsent, output.grecvd == old(output).grecvd,   // [A24] nothing handed out or in
     {
@@ -629,6 +657,7 @@ impl<'x> ReplicationHandler<'x>
                     proof {   // [O4-7] the inflight data is no part of the invariant
                         reveal(crate::ports::openraft::engine::Engine::wf); reveal(crate::ports::openraft::engine::Engine::leader_wf);
                         assert(leader.progress.same_values(e0.leader.unwrap().progress)) by { assert(leader.progress.entries@[index as int].matching == e0.leader.unwrap().progress.entries@[index as int].matching); }
+                        crate::ports::openraft::proposer::leader::lemma_no_revert_same(leader.progress.entries@, e0.leader.unwrap().progress.entries@);   // [contract audit, S row 43] the flags stay
                         crate::ports::openraft::coupling::quorum::lemma_inv_values(e0.leader.unwrap().progress, leader.progress);
                         crate::ports::openraft::engine::Engine::lemma_inv_leader_same(e0, crate::ports::openraft::engine::Engine::of_leader(*config, *leader, *state, *output));
                     }
@@ -666,7 +695,7 @@ impl<'x> ReplicationHandler<'x>
 
         let n = leader.progress.entries.len();
         for idx in 0..n
-            invariant state.gs == old(state).gs, state.io_state.log_progress.flushed == old(state).io_state.log_progress.flushed /* [OCH-12] */, state.snapshot_meta == old(state).snapshot_meta, state.purge_upto == old(state).purge_upto, crate::ports::openraft::coupling::member::mem_frame(old(state).membership_state, state.membership_state), state.membership_state == old(state).membership_state, crate::ports::openraft::coupling::view::out_frame(*old(output), *output), leader.progress.entries.len() == n, leader.progress.voter_count == old(leader).progress.voter_count, leader.clock_progress == old(leader).clock_progress, leader.progress.quorum_accepted == old(leader).progress.quorum_accepted, leader.progress.quorum_set == old(leader).progress.quorum_set, forall|j: int| 0 <= j < n ==> (#[trigger] leader.progress.entries@[j]).id == old(leader).progress.entries@[j].id && leader.progress.entries@[j].matching == old(leader).progress.entries@[j].matching && leader.progress.entries@[j].data.searching_end == old(leader).progress.entries@[j].data.searching_end, leader.committed_vote == old(leader).committed_vote, leader.last_log_id == old(leader).last_log_id, leader.transfer_to == old(leader).transfer_to, leader.noop_log_id == old(leader).noop_log_id, leader.clock_progress == old(leader).clock_progress, state.vote == old(state).vote, state.log_ids == old(state).log_ids, state.membership_state == old(state).membership_state, state.io_state == old(state).io_state, *config == *old(config),
+            invariant state.gs == old(state).gs, state.io_state.log_progress.flushed == old(state).io_state.log_progress.flushed /* [OCH-12] */, state.snapshot_meta == old(state).snapshot_meta, state.purge_upto == old(state).purge_upto, crate::ports::openraft::coupling::member::mem_frame(old(state).membership_state, state.membership_state), state.membership_state == old(state).membership_state, crate::ports::openraft::coupling::view::out_frame(*old(output), *output), leader.progress.entries.len() == n, leader.progress.voter_count == old(leader).progress.voter_count, leader.clock_progress == old(leader).clock_progress, leader.progress.quorum_accepted == old(leader).progress.quorum_accepted, leader.progress.quorum_set == old(leader).progress.quorum_set, forall|j: int| 0 <= j < n ==> (#[trigger] leader.progress.entries@[j]).id == old(leader).progress.entries@[j].id && leader.progress.entries@[j].matching == old(leader).progress.entries@[j].matching && leader.progress.entries@[j].data.searching_end == old(leader).progress.entries@[j].data.searching_end && leader.progress.entries@[j].data.allow_log_reversion == old(leader).progress.entries@[j].data.allow_log_reversion, leader.committed_vote == old(leader).committed_vote, leader.last_log_id == old(leader).last_log_id, leader.transfer_to == old(leader).transfer_to, leader.noop_log_id == old(leader).noop_log_id, leader.clock_progress == old(leader).clock_progress, state.vote == old(state).vote, state.log_ids == old(state).log_ids, state.membership_state == old(state).membership_state, state.io_state == old(state).io_state, *config == *old(config),
         {
             let ghost id0 = leader.progress.entries@[idx as int].id;   // [contract audit, B row 13]
             proof { assert(crate::ports::openraft::coupling::member::eff_mem(*state).nodes@.contains_key(id0)) by { assert(id0 == old(leader).progress.entries@[idx as int].id); } }
@@ -693,6 +722,7 @@ impl<'x> ReplicationHandler<'x>
             assert forall|j: int| #![trigger leader.progress.entries@[j]] 0 <= j < leader.progress.entries@.len() implies leader.progress.entries@[j].data.searching_end <= <Option<crate::ports::openraft::type_config::alias::LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&leader.last_log_id) by {
                 assert(old(leader).progress.entries@[j].data.searching_end <= <Option<crate::ports::openraft::type_config::alias::LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&old(leader).last_log_id));
             }
+            crate::ports::openraft::proposer::leader::lemma_no_revert_same(leader.progress.entries@, old(leader).progress.entries@);   // [contract audit, S row 43] the flags stay
         }
         output.push_command(Command::RebuildReplicationStreams {
             leader_vote: leader.committed_vote.clone(),
@@ -716,7 +746,7 @@ impl<'x> ReplicationHandler<'x>
 
         let n = leader.progress.entries.len();
         for idx in 0..n
-            invariant state.gs == old(state).gs, state.io_state.log_progress.flushed == old(state).io_state.log_progress.flushed /* [OCH-12] */, state.snapshot_meta == old(state).snapshot_meta, state.purge_upto == old(state).purge_upto, crate::ports::openraft::coupling::member::mem_frame(old(state).membership_state, state.membership_state), state.membership_state == old(state).membership_state, crate::ports::openraft::coupling::view::out_frame(*old(output), *output), leader.progress.entries.len() == n, leader.progress.voter_count == old(leader).progress.voter_count, leader.clock_progress == old(leader).clock_progress, leader.progress.quorum_accepted == old(leader).progress.quorum_accepted, leader.progress.quorum_set == old(leader).progress.quorum_set, forall|j: int| 0 <= j < n ==> (#[trigger] leader.progress.entries@[j]).id == old(leader).progress.entries@[j].id && leader.progress.entries@[j].matching == old(leader).progress.entries@[j].matching && leader.progress.entries@[j].data.searching_end == old(leader).progress.entries@[j].data.searching_end, leader.committed_vote == old(leader).committed_vote, leader.last_log_id == old(leader).last_log_id, leader.transfer_to == old(leader).transfer_to, leader.noop_log_id == old(leader).noop_log_id, leader.clock_progress == old(leader).clock_progress, state.vote == old(state).vote, state.log_ids == old(state).log_ids, state.membership_state == old(state).membership_state, state.io_state == old(state).io_state, *config == *old(config),
+            invariant state.gs == old(state).gs, state.io_state.log_progress.flushed == old(state).io_state.log_progress.flushed /* [OCH-12] */, state.snapshot_meta == old(state).snapshot_meta, state.purge_upto == old(state).purge_upto, crate::ports::openraft::coupling::member::mem_frame(old(state).membership_state, state.membership_state), state.membership_state == old(state).membership_state, crate::ports::openraft::coupling::view::out_frame(*old(output), *output), leader.progress.entries.len() == n, leader.progress.voter_count == old(leader).progress.voter_count, leader.clock_progress == old(leader).clock_progress, leader.progress.quorum_accepted == old(leader).progress.quorum_accepted, leader.progress.quorum_set == old(leader).progress.quorum_set, forall|j: int| 0 <= j < n ==> (#[trigger] leader.progress.entries@[j]).id == old(leader).progress.entries@[j].id && leader.progress.entries@[j].matching == old(leader).progress.entries@[j].matching && leader.progress.entries@[j].data.searching_end == old(leader).progress.entries@[j].data.searching_end && leader.progress.entries@[j].data.allow_log_reversion == old(leader).progress.entries@[j].data.allow_log_reversion, leader.committed_vote == old(leader).committed_vote, leader.last_log_id == old(leader).last_log_id, leader.transfer_to == old(leader).transfer_to, leader.noop_log_id == old(leader).noop_log_id, leader.clock_progress == old(leader).clock_progress, state.vote == old(state).vote, state.log_ids == old(state).log_ids, state.membership_state == old(state).membership_state, state.io_state == old(state).io_state, *config == *old(config),
         {
             let item = &mut leader.progress.entries[idx];
             // TODO: update matching should be done here for leader
@@ -749,6 +779,7 @@ impl<'x> ReplicationHandler<'x>
             assert forall|j: int| #![trigger leader.progress.entries@[j]] 0 <= j < leader.progress.entries@.len() implies leader.progress.entries@[j].data.searching_end <= <Option<crate::ports::openraft::type_config::alias::LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&leader.last_log_id) by {
                 assert(old(leader).progress.entries@[j].data.searching_end <= <Option<crate::ports::openraft::type_config::alias::LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&old(leader).last_log_id));
             }
+            crate::ports::openraft::proposer::leader::lemma_no_revert_same(leader.progress.entries@, old(leader).progress.entries@);   // [contract audit, S row 43] the flags stay
         }
     }
 

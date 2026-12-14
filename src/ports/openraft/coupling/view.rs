@@ -1611,6 +1611,16 @@ impl Engine {
         self.state.lemma_eff_voters_noded(self.state.gview());
     }
 
+    /// [contract audit, B row 31] Under the invariant a node of the effective membership, or a voter of the committed
+    /// one, holds a log (a campaigner is one: `candidate_wf`).
+    pub(crate) proof fn lemma_inv_member_holds_log(&self, id: u64)
+        requires self.inv_g1(),
+            self.state.membership_state.contains_spec(id) || (*self.state.membership_state.committed).membership.is_voter_spec(id),
+        ensures self.state.log_ids.last_spec() is Some,
+    {
+        self.state.lemma_member_holds_log(id, self.state.gview());
+    }
+
     /// [contract audit, B row 15] The invariant gives `probe_ok` (`next_send`'s probe range).
     pub(crate) proof fn lemma_inv_probe_ok(&self)
         requires self.inv_g1(), self.wf(),

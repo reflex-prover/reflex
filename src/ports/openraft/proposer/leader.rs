@@ -98,6 +98,36 @@ pub(crate) open spec fn ends_le(entries: Seq<ProgressEntry>, last: Option<LogIdO
     forall|j: int| #![trigger entries[j]] 0 <= j < entries.len() ==> entries[j].data.searching_end <= <Option<LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&last)
 }
 
+/// [contract audit, S row 43] No entry allows a log reversion (`Leader::no_reversion`).
+#[verifier::opaque]
+pub(crate) open spec fn no_revert(entries: Seq<ProgressEntry>) -> bool {
+    forall|j: int| #![trigger entries[j]] 0 <= j < entries.len() ==> !entries[j].data.allow_log_reversion
+}
+
+/// [contract audit, S row 43] Entries that are each one of `b`'s (a reordering, a subset) allow no reversion when `b`'s do not.
+pub(crate) proof fn lemma_no_revert_members(a: Seq<ProgressEntry>, b: Seq<ProgressEntry>)
+    requires no_revert(b), crate::ports::openraft::coupling::quorum::members_of(a, b),
+    ensures no_revert(a),
+{
+    reveal(no_revert);
+    assert forall|j: int| #![trigger a[j]] 0 <= j < a.len() implies !a[j].data.allow_log_reversion by {
+        let k = choose|k: int| 0 <= k < b.len() && b[k] == a[j];
+        assert(!b[k].data.allow_log_reversion);
+    }
+}
+
+/// [contract audit, S row 43] Entries whose flags are `b`'s, position by position, allow no reversion when `b`'s do not.
+pub(crate) proof fn lemma_no_revert_same(a: Seq<ProgressEntry>, b: Seq<ProgressEntry>)
+    requires no_revert(b), a.len() == b.len(),
+        forall|j: int| #![trigger a[j]] 0 <= j < a.len() ==> (a[j].data.allow_log_reversion ==> b[j].data.allow_log_reversion),
+    ensures no_revert(a),
+{
+    reveal(no_revert);
+    assert forall|j: int| #![trigger a[j]] 0 <= j < a.len() implies !a[j].data.allow_log_reversion by {
+        assert(!b[j].data.allow_log_reversion);
+    }
+}
+
 impl<QS> Leader<QS>
 where
     QS: QuorumSet<Id = <C as crate::ports::openraft::RaftTypeConfig>::NodeId> + Clone + fmt::Debug + 'static,
@@ -111,6 +141,7 @@ where
             && self.progress.inv()   // [O4-3] the replication progress's quorum invariant (O4-Q)
             && self.clock_progress.inv()   // [O4-7] the read clock's quorum invariant (O4-Q)
             && self.ends_ok()   // [contract audit, B row 14]
+            && self.no_reversion()   // [contract audit, S row 43]
             && self.clock_progress.voters_ok()   // [contract audit, B row 51] the read clock's voters are its quorum set's (stated outright since Verus
                                                  // 0.2026.12: `ids_cond` is prophetic there, so `new` requires it instead of `wf` guarding on it)
     }
@@ -120,6 +151,13 @@ where
     /// past an id of the log, a conflict only lowers it).
     pub(crate) open spec fn ends_ok(&self) -> bool {
         ends_le(self.progress.entries@, self.last_log_id)
+    }
+
+    /// [contract audit, S row 43] No progress entry allows a log reversion: an entry starts with the flag off
+    /// (`ProgressData::new`), only `ReplicationHandler::allow_next_revert` sets it (required off there: the entry's
+    /// half of K8), and no step but the conflict updater, which clears it, writes it.
+    pub(crate) open spec fn no_reversion(&self) -> bool {
+        no_revert(self.progress.entries@)
     }
 
     // leader_id: Copy is feature gated
@@ -143,7 +181,7 @@ where
             match last_leader_log_ids { None => r.noop_log_id.index == 0, Some(l) => if l.committed_leader_id == crate::ports::openraft::vote::RaftLeaderId::to_committed_spec(&vote.leader_id) { r.noop_log_id.index == l.first } else { r.noop_log_id.index == crate::ports::openraft::shims::verus_glue::succ_spec(l.last) } },
             QS::ids_cond() ==> crate::ports::openraft::coupling::quorum::ids_from(r.progress.entries@, r.progress.quorum_set.ids_spec(), learner_ids@),   // [contract audit, B row 13] every entry is a voter's or a given learner's
     {
-        proof { crate::ports::openraft::shims::verus_glue::lemma_clid_ok_adv(); reveal(ends_le); }
+        proof { crate::ports::openraft::shims::verus_glue::lemma_clid_ok_adv(); reveal(ends_le); reveal(no_revert); }
         let cl_id = vote.committed_leader_id();
 
         if let Some(log_ids) = &last_leader_log_ids {
@@ -182,7 +220,7 @@ where
         proof { crate::ports::openraft::coupling::quorum::lemma_vp_facts_log_id(); }   // [O4-3]
         let learner_ids_c = learner_ids.clone();   // [contract audit, T3] the copy named for its proof (B row 13)
         proof { assert forall|a: &u64, b: u64| #[trigger] call_ensures(<u64 as Clone>::clone, (a,), b) implies b == *a by {} assert(learner_ids_c@ =~= learner_ids@); }   // [contract audit, B row 13] a copy of the learners
-        let progress = VecProgress::new(quorum_set.clone(), learner_ids_c, |id: <C as crate::ports::openraft::RaftTypeConfig>::NodeId| -> (e: ProgressEntry) ensures e.id == id, e.matching is None, e.data.searching_end == <Option<LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&last_log_id) {   // [O4-3, T3] the closure's contract: a fresh entry matches nothing
+        let progress = VecProgress::new(quorum_set.clone(), learner_ids_c, |id: <C as crate::ports::openraft::RaftTypeConfig>::NodeId| -> (e: ProgressEntry) ensures e.id == id, e.matching is None, e.data.searching_end == <Option<LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&last_log_id), !e.data.allow_log_reversion {   // [O4-3, T3] the closure's contract: a fresh entry matches nothing
             let stream_id = StreamId::new(id_gen.next_id());
             ProgressEntry::empty(id, stream_id, last_log_id.next_index())
         });
@@ -194,6 +232,7 @@ where
             assert forall|j: int| 0 <= j < progress.entries@.len() implies (#[trigger] progress.entries@[j]).matching is None by {}
             // [contract audit, B row 14] a fresh entry's search window ends one past the last log id
             assert forall|j: int| 0 <= j < progress.entries@.len() implies (#[trigger] progress.entries@[j]).data.searching_end == <Option<LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&last_log_id) by {}
+            assert forall|j: int| 0 <= j < progress.entries@.len() implies !(#[trigger] progress.entries@[j]).data.allow_log_reversion by {}   // [contract audit, S row 43] a fresh entry allows no reversion
         }
         let mut clock_progress = VecProgress::new(quorum_set, learner_ids, |id: <C as crate::ports::openraft::RaftTypeConfig>::NodeId| -> (e: IdVal<<C as crate::ports::openraft::RaftTypeConfig>::NodeId, Option<InstantOf>>) ensures e.id == id, e.val is None { IdVal::new(id, None) });   // [O4-7, T3] `IdVal::new_default` as the closure it is (`Option::default()` is `None`), with its contract
         proof {   // [O4-7] no voter has a clock yet

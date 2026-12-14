@@ -1166,6 +1166,34 @@ impl RaftState {
         }
     }
 
+    /// [contract audit, B row 31] A node of the effective membership, or a voter of the committed one, holds a log:
+    /// a membership with a node or a voter has a log id (`mem_ok`: with no entry there is none at all), and that id is
+    /// the log's (`mem_ids_in`): at its index, at most the purged id, or the initialization entry's, which is held.
+    pub proof fn lemma_member_holds_log(&self, id: u64, s: LState)
+        requires
+            self.mem_ok(s), self.mem_ids_in(),
+            self.membership_state.contains_spec(id) || (*self.membership_state.committed).membership.is_voter_spec(id),
+        ensures self.log_ids.last_spec() is Some,
+    {
+        let e = *self.membership_state.effective;
+        let m = *self.membership_state.committed;
+        if e.log_id is None {
+            assert(mem_empty(e.membership) && mem_empty(m.membership));
+            if m.membership.is_voter_spec(id) {
+                let i = choose|i: int| 0 <= i < m.membership.configs.len() && #[trigger] m.membership.configs[i]@.contains(id);
+            }
+            assert(!e.membership.nodes@.contains_key(id));
+            assert(false);
+        }
+        let x = e.log_id.unwrap();
+        assert(id_in(self.log_ids, x) && self.zero_held(e.log_id));
+        if self.log_ids.purged is None && self.log_ids.key_log_ids.len() == 0 {
+            assert(self.log_ids.at_view(x.index as int) is None);
+            assert(self.log_ids.at_view(0) is None);
+            assert(false);
+        }
+    }
+
     /// [O8-3c] A quorum set that is the effective membership: its view is the active configuration.
     pub proof fn lemma_qs_conf(&self, qs: crate::ports::openraft::proposer::LeaderQuorumSet, s: LState)
         requires self.mem_ok(s), qs_ok(qs, *self),

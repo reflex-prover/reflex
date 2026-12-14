@@ -85,6 +85,7 @@ impl ProgressEntry
     pub(crate) fn empty(id: <C as crate::ports::openraft::RaftTypeConfig>::NodeId, stream_id: StreamId, end: u64) -> (r: Self)
         ensures r.id == id, r.matching is None,   // [O4-3]
             r.data.searching_end == end,   // [contract audit, B row 14]
+            !r.data.allow_log_reversion,   // [contract audit, S row 43] a fresh entry allows no reversion
     {
         Self {
             id,
@@ -123,6 +124,7 @@ impl ProgressData
 {
     pub(crate) fn new(stream_id: StreamId, searching_end: u64) -> (r: Self)
         ensures r.searching_end == searching_end,   // [contract audit, B row 14]
+            !r.allow_log_reversion,   // [contract audit, S row 43]
     {
         Self {
             stream_id,
@@ -251,6 +253,7 @@ impl ProgressEntry
         ensures log_state.gs == old(log_state).gs, log_state.snapshot_meta == old(log_state).snapshot_meta, log_state.purge_upto == old(log_state).purge_upto, crate::ports::openraft::coupling::member::mem_frame(old(log_state).membership_state, log_state.membership_state), log_state.membership_state == old(log_state).membership_state, log_state.vote == old(log_state).vote, log_state.log_ids == old(log_state).log_ids, log_state.membership_state == old(log_state).membership_state, log_state.io_state == old(log_state).io_state,
             self.id == old(self).id, self.matching == old(self).matching,   // [O4-3] only the inflight state changes
             self.data.searching_end == old(self).data.searching_end,   // [contract audit, B row 14]
+            self.data.allow_log_reversion == old(self).data.allow_log_reversion,   // [contract audit, S row 43]
             r matches Ok(i) ==> !(*i is None),   // [contract audit, B row 15] an inflight handed out is not empty
     {
         if !self.data.inflight.is_none() {

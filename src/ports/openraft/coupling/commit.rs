@@ -407,6 +407,7 @@ impl Engine {
             members_of(e1.leader.unwrap().progress.entries@.take(mid.progress.voter_count as int), mid.progress.entries@.take(mid.progress.voter_count as int)),
             members_of(e1.leader.unwrap().progress.entries@, mid.progress.entries@),   // [O8-3d] every entry (a learner's too) is one of `mid`'s
             e1.leader.unwrap().ends_ok(),   // [contract audit, B row 14] the caller's
+            e1.leader.unwrap().no_reversion(),   // [contract audit, S row 43] the caller's
             e1.leader.unwrap().progress.quorum_accepted == e0.leader.unwrap().progress.quorum_accepted
                 || e1.leader.unwrap().progress.qa_of_voter(),
             // what the acknowledgement says (K row 34)
@@ -619,7 +620,8 @@ impl Engine {
             // [contract audit, B row 14] the entries' windows stay
             e1.leader.unwrap().progress.entries@.len() == e0.leader.unwrap().progress.entries@.len(),
             forall|j: int| #![trigger e1.leader.unwrap().progress.entries@[j]] 0 <= j < e1.leader.unwrap().progress.entries@.len()
-                ==> e1.leader.unwrap().progress.entries@[j].data.searching_end == e0.leader.unwrap().progress.entries@[j].data.searching_end,
+                ==> e1.leader.unwrap().progress.entries@[j].data.searching_end == e0.leader.unwrap().progress.entries@[j].data.searching_end
+                    && e1.leader.unwrap().progress.entries@[j].data.allow_log_reversion == e0.leader.unwrap().progress.entries@[j].data.allow_log_reversion,   // [contract audit, S row 43] and their reversion flags
             n <= replay(e0.state.glog()).log.len(),
             RaftState::raw_grows(&e0.state, &e1.state), RaftState::bounds_kept(&e0.state, &e1.state),   // [O10-13] the reply binding's transport
             e1.state == (RaftState { gs: GhostState {
@@ -637,6 +639,7 @@ impl Engine {
         let p0 = e0.leader.unwrap().progress;
         let p1 = e1.leader.unwrap().progress;
         crate::ports::openraft::coupling::quorum::lemma_inv_values(p0, p1);
+        crate::ports::openraft::proposer::leader::lemma_no_revert_same(p1.entries@, p0.entries@);   // [contract audit, S row 43]
         assert(e1.leader.unwrap().ends_ok()) by {   // [contract audit, B row 14]
             reveal(crate::ports::openraft::proposer::leader::ends_le);
             assert forall|j: int| #![trigger p1.entries@[j]] 0 <= j < p1.entries@.len() implies p1.entries@[j].data.searching_end <= <Option<LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&e1.leader.unwrap().last_log_id) by {

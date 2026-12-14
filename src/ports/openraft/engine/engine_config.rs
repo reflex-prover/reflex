@@ -52,6 +52,14 @@ pub struct EngineConfig {
 
 impl EngineConfig
 {
+    /// [contract audit, K8] Log reversion is off in the configuration (`Config::allow_log_reversion` unset or
+    /// `false`, the default): the premise under which a conflict never lowers a follower's acknowledged match
+    /// (`Updater::update_conflicting`, S row 43). Owed by the host that builds the configuration; required where a
+    /// replication result enters (`CoreProtocol::handle_notification`).
+    pub open spec fn no_reversion(&self) -> bool {
+        !self.allow_log_reversion
+    }
+
     #[verifier::external_body]
     pub(crate) fn new(id: <C as crate::ports::openraft::RaftTypeConfig>::NodeId, config: &Config) -> Self {
         let mut this = Self {

@@ -63,6 +63,9 @@ impl<'a> Updater<'a>
             final(self).entry.id == old(self).entry.id,
             final(self).entry.data.searching_end <= old(self).entry.data.searching_end,
             final(self).entry.matching == old(self).entry.matching || final(self).entry.matching is None,
+            // [contract audit, S row 43] with log reversion off (the entry's flag and the configuration's, K8) the matching stays; the flag is only ever cleared here
+            (!old(self).entry.data.allow_log_reversion && old(self).engine_config.no_reversion()) ==> final(self).entry.matching == old(self).entry.matching,
+            final(self).entry.data.allow_log_reversion ==> old(self).entry.data.allow_log_reversion,
     {
         crate::ports::openraft::shims::tracing::debug!(
             "update_conflict: current progress_entry: {}; conflict: {}",
@@ -145,6 +148,7 @@ impl<'a> Updater<'a>
                 || (final(self).entry.matching == matching && crate::ports::openraft::coupling::quorum::p_gt(matching, old(self).entry.matching)),
             final(self).entry.data.searching_end == old(self).entry.data.searching_end
                 || final(self).entry.data.searching_end == <Option<LogIdOf> as crate::ports::openraft::log_id::LogIdOptionExt>::next_index_spec(&matching),
+            final(self).entry.data.allow_log_reversion == old(self).entry.data.allow_log_reversion,   // [contract audit, S row 43]
     {
         crate::ports::openraft::shims::tracing::debug!(
             "update_matching: current progress_entry: {}; matching: {}",
