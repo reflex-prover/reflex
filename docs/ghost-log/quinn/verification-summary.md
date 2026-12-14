@@ -117,7 +117,7 @@ specification's endpoint (`coupling.md` §2); a wrong view makes the proof fail.
 | table well-formedness | 7 axioms, shared | `group_tables_wf` (`docs/dev/verus-2026-12.md` §1), enabled in `assembler.rs`, `streams/state.rs`, `streams/mod.rs`, `streams/recv.rs`; not in the range set, whose invariant carries its tree's well-formedness |
 | `VarInt` and the errors | 21, and 1 impl | a `VarInt` is below 2^62 (one `admit`) and ordered by value; an error constructor carries its RFC 9000 code |
 | the codec's output | 12, with 11 impls, 3 trait specifications and 25 constants | a write appends the value's encoding, uninterpreted for the three frame encoders; a frame-type constant has its number |
-| impls beside the core | 3, and 1 derive | two conversions and one derived `Default` return the stated value |
+| impls beside the core | 3, and 1 derive | one conversion and two `Default`s return the stated value |
 
 The codec is quinn's own code, verbatim outside `verus!`, and verified code calls it: that
 `ResetStream::encode` writes a RESET_STREAM for its frame is assumed.
@@ -156,7 +156,7 @@ An external contract is something the verified stream core cannot check and some
 
 | # | Duty | Owed by | Formal statement |
 |---|---|---|---|
-| D1 | The coupling of each endpoint starts at `set_params` on the state `new` left; after that the state changes only by calls of the verified entry points, one at a time, and none after a call returned a stream-layer error; one endpoint is the client, the other the server | `Connection`, the application | `q_run_ok`: `q_fresh`, `q_call`, `timing_ok` (P1); `spec_g0().me` of the two. "None after an error" has no predicate of its own: `q_call` asks `coupled()` after every call, and only the six handlers state what a call outside the live coupling keeps (`gsame`) |
+| D1 | The coupling of each endpoint starts at `set_params` on the state `new` left; after that the state changes only by calls of the verified entry points, one at a time, and none after a call returned a stream-layer error; one endpoint is the client, the other the server | `Connection`, the application | `q_run_ok`: `q_fresh`, `q_call`, `timing_ok`; `spec_g0().me` of the two. "None after an error" has no predicate of its own: `q_call` asks `coupled()` after every call, and only the six handlers state what a call outside the live coupling keeps (`gsame`) |
 | D2 | The numbers are in range. A frame handed in was decoded: ids, offsets and lengths are below 2^62, and a STREAM frame's payload is at most `payload_len`, which is below 2^16. The stream limits in the transport parameters and in the configuration are at most 2^60, and the parameters are not below what is already opened and written. The frame counters have room, the queued STOP_SENDING ids are below 2^62, and a queued MAX_STREAM_DATA value fits a `VarInt` | the frame decoder and `Connection` (`TransportParameters::read`); the configuration; the run's length | the `requires` of the four reception handlers, of `set_params` and of `set_max_concurrent`; `writing_ok` (`rest_ok`, `msd_fits`) |
 | D3 | A STOP_SENDING for a receive-only stream or for an unopened local stream is rejected before the core is called | `Connection` | `stop_sending_checked` |
 | D4 | The peer stays within the MAX_STREAMS and the MAX_DATA advertised to it | the peer | `peer_id_ok`, `peer_credit_ok` |
@@ -165,7 +165,7 @@ An external contract is something the verified stream core cannot check and some
 | D7 | The queues of RESET_STREAM and STOP_SENDING hold only frames the core queued or wrote | `Connection` (`Retransmits`) | `queues_ok` |
 | D8 | An acknowledged STREAM range was sent and is not queued for retransmission; a lost range was sent and is not acknowledged | `Connection`'s packet tracking | `ack_ok`, `lost_ok` |
 | D9 | The application finishes or resets only a stream it opened or accepted | the application, through `Connection::send_stream` | `may_close` |
-| D10 | Every frame handed to a call of one endpoint was written by a call of the other endpoint that had returned before; loss, duplication and reordering are allowed | the network, with the packet layer of both hosts | `net_ok` (P2, P3) over the records of `q_run` |
+| D10 | Every frame handed to a call of one endpoint was written by a call of the other endpoint that had returned before; loss, duplication and reordering are allowed | the network, with the packet layer of both hosts | `net_ok` over the records of `q_run` |
 
 The list was made from the premises of `theorem_exec_quinn`, from the `requires` and the coupling clauses of
 the entry points the step-contract check lists, and from `coupling.md` §5 and §8.16. Not contracts:
@@ -222,10 +222,11 @@ Not assumptions: places the theorem does not reach.
 ## 5. Where the numbers come from
 
 The sizes: `python3 scripts/locality/paper_table.py`. The line counts of §2: `python3
-scripts/locality/trust_loc.py quinn --items` and `python3 scripts/locality/trust_loc.py quinn` (105 items, 228
-statement lines, 115 body lines); "Size in lines" is `python3 scripts/locality/trust_loc.py quinn --own -v`
-(own bodies 98 in 24 functions, case-specific external APIs 104 in 42 items, together 202; `shims.rs` apart,
-52 lines in 16 items).
+scripts/locality/trust_loc.py quinn --items` and `python3 scripts/locality/trust_loc.py quinn` (105 items,
+228 statement lines, 115 body lines); "Size in lines" is `python3 scripts/locality/trust_loc.py quinn --own
+-v` (own bodies 98 in 24 functions, case-specific external APIs 104 in 42 items, together 202; `shims.rs`
+apart, 52 lines in 16 items). The scan lists `VarInt::MAX`, a constant, under the name of the function after
+it (`from_u32`); both are one line.
 
 T3: `python3 scripts/locality/message_views.py funcs.json quinn -v` (37 definitions, 123 lines); `funcs.json`
 is `scripts/locality/parse_vir.py` on a VIR log of the tree. The roots and the files it stays in are in the

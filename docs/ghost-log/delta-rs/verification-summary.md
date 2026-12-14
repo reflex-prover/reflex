@@ -19,7 +19,7 @@ of that tree. Earlier counts in other documents were not used. §5 says how to r
 | Specification | 449 |
 | Verified implementation | 1,541 |
 | Proof | 4,233 |
-| Trusted code (§2, "Size in lines") | 240 |
+| Trusted code (§2, "Size in lines") | 246 |
 | To audit for I/O (message readings and wrapper clauses) | 181 |
 
 Non-blank, non-comment lines of this tree, counted by `python3 scripts/locality/paper_table.py`.
@@ -47,7 +47,7 @@ Two statements, not joined in one theorem:
 | Statement | Runs it covers | Conclusion |
 |---|---|---|
 | per commit: `PreparedCommit::into_future_entry` (`src/ports/deltars/kernel/transaction/mod.rs`) | one prepared commit, started under `entry_ok(h0)`, against a store whose calls answer as their contracts say (§2, T4) | the writer's ghost log is certified and closed; every PUT was certified (`lands`) and recorded before it reached the store; `Ok(v)` means version `v` is this transaction's and no other is; after a conflict verdict it is in no version and no PUT of it can still land (`writer_ok`, `wl_done`); the records are the log's sends and receipts (`io_step`) |
-| the run: `theorem_exec_delta` (`src/ports/deltars/coupling/dist_bridge.rs`) | a store certified as the specification's store and `n` writers, one transaction each, every boundary as the commit loop leaves it, under P1 to P3, with fresh ids and data files | the logs have a schedule that is a behavior of the distributed specification; in its last state the store's log is the log of a run of the commit model, the model's invariant holds, the table's ghost log refines the model (`table_refines`), and `Committed(v)` told by a writer names its version, `Conflict` means it is in no version |
+| the run: `theorem_exec_delta` (`src/ports/deltars/coupling/dist_bridge.rs`) | a store certified as the specification's store and `n` writers, one transaction each, every boundary as the commit loop leaves it, the calls timed and the messages delivered as the run model asks (D1 to D3), with fresh ids and data files (D4) | the logs have a schedule that is a behavior of the distributed specification; in its last state the store's log is the log of a run of the commit model, the model's invariant holds, the table's ghost log refines the model (`table_refines`), and `Committed(v)` told by a writer names its version, `Conflict` means it is in no version |
 
 The invariant (`inv`, `src/protocol/Delta/safety.rs`) gives P1, P2, P4, P5 and P5b of `spec.md` §4. A writer
 that tells `Unknown` (any error that is not a conflict verdict) is promised nothing beyond P1. Safety only.
@@ -82,11 +82,12 @@ the evidence is separate (`port-audit.md`, the witnesses as regression tests, `p
 | T5 | Code of the port that is not verified | 18 functions, and the code outside `verus!` | read (below) |
 | T6 | Facts assumed inside verified code | 2 | read (below) |
 
-The search finds 117 items in the port. T4, T5 and T6 are 84 of them (60, 18, and 6: the two facts of T6 with
-the four uninterpreted functions they are about). The other 33 carry no claim: 30 opaque type shells and 3
-`assume_specification`s with no `ensures`. The specification's files hold no trust annotation but the
-uninterpreted `row_of` of `content.rs`. In the VIR dump the port has 194 executable functions, 48 of them with
-an `external_body`.
+The search finds 117 items in the port. T4, T5 and T6 are 83 of them (60, 18, and 5: the two facts of T6 and
+the three uninterpreted identities beside them). The other 34 carry no claim: 30 opaque type shells and 4
+`assume_specification`s with no `ensures`. Every item is placed by name in
+`scripts/locality/trust_manifest_deltars.py`, which fails when the scan and the placement differ. The
+specification's files hold no trust annotation but the uninterpreted `row_of` of `content.rs`. In the VIR
+dump the port has 194 executable functions, 48 of them with an `external_body`.
 
 **T3.** A recorded PUT (the history below its version, and its bytes) reads as the request `Put` (`put_msg`):
 the version is that history's length and the commit is the bytes read by `abs_commit`, through the
@@ -97,7 +98,7 @@ exhausted-retries error is `Conflict`, any other error is `Unknown`.
 
 Not in the TCB: the writer's view of its node, the replay of the log (`coupling.md` §6).
 
-**T4 by group.**
+**T4 by group** (statement and body lines together).
 
 | Group | Items / lines | What it says |
 |---|---|---|
@@ -129,19 +130,17 @@ Unverified and outside the `verus!` blocks, so not in the search:
   two `Ghost::assume_new()` arguments; nothing checks `entry_ok` there (D5, D6).
 
 **T6.** Two axioms, `axiom_file_id_injective` and `axiom_app_int_injective` (`coupling/checker.rs`), say that
-distinct paths are distinct files of the model, and likewise application ids.
+distinct paths are distinct files of the model, and likewise application ids. They stand beside three
+uninterpreted identities (`file_id`, `app_int`, `proto_id`); the third has no axiom.
 
-**Size in lines: 240.** By `trust_loc.py deltars --own`, which splits by file. The bodies of the unverified
-functions in the port's own files are 54 lines in 18 functions. The external APIs particular to this case, the
-items of the six stand-in files, are 186 lines in 46 items (119 statement lines, 67 body lines). Not counted:
-the specifications of std operations that every case needs (`shims/glue.rs`, `shims/mod.rs`), here 26 lines in
-11 items; the seven shared table axioms; and the statements of the port's own unverified functions. With
-everything counted, the 117 items come to 219 statement lines and 121 body lines. Code outside the `verus!`
-blocks is not in the count.
-
-The row is the script's by-file figure. The two tables above place the same items one by one and sum to 246
-(91 body lines of own functions, 155 lines of external APIs); the difference is the clones in stand-in files,
-the four JSON stand-ins of `kernel/transaction/mod.rs`, and the statements in `coupling/`.
+**Size in lines: 246.** By item, over the placement. The bodies of the port's own unverified functions are 91
+lines in 18 functions: the groups of T5 (56, 22, 13). The external APIs particular to this case are 155 lines
+in 49 items (125 statement lines, 30 lines of stand-in bodies): the store 41, the snapshot replay 70,
+DataFusion 17, the JSON codec 27. Not counted: the specifications of std operations that every case needs,
+here 32 lines in 11 items; the seven shared table axioms; the statements of the port's own unverified
+functions (49 lines); the two axioms of T6 with their identities (9 lines); and the four specifications
+without `ensures` (4 lines). With everything counted, the 117 items come to 219 statement lines and 121 body
+lines. Code outside the `verus!` blocks is not in the count.
 
 ## 3. External contracts
 
@@ -153,8 +152,8 @@ hypothesis of P3. (`findings.md` numbers the bugs D1 to D3; here D1 to D13 are d
 | # | Duty | Owed by | Formal statement |
 |---|---|---|---|
 | D1 | The store is a put-if-absent register per version: a request lands when it is for the next version and is refused otherwise; a read is served a prefix of the log; one request at a time | the object store | `store_ok`: the log certified as the specification's store, `node_ok`, `timing_ok` |
-| D2 | Every request the store handles was issued by a writer of the run, and every answer a writer is handed was served by the store, by a call that had returned before (P2, P3) | whoever operates the table; the network | `net_ok` over the PUTs read by `put_msg` and the answers read by `ans_msg` |
-| D3 | A writer is one transaction, committed once; its calls do not overlap (P1); its log starts empty and every boundary is one the loop leaves | the application; by hand (§1) | `w_run_ok` |
+| D2 | Every request the store handles was issued by a writer of the run, and every answer a writer is handed was served by the store, by a call that had returned before | whoever operates the table; the network | `net_ok` over the PUTs read by `put_msg` and the answers read by `ans_msg` |
+| D3 | A writer is one transaction, committed once; its calls do not overlap; its log starts empty and every boundary is one the loop leaves | the application; by hand (§1) | `w_run_ok` |
 | D4 | Transaction ids are distinct, and so are the data files of distinct writers | the code that prepares a commit | `dcfg_ok`; at the entry, `absent(h0, txn_owner)` |
 | D5 | The configuration: `max_retries < usize::MAX - 1`, the conditional-put committer, the commit handed over as bytes | the application, the log store | `gate_ok` in `entry_ok` |
 | D6 | The preparation against the history `h0`: the read snapshot replays `h0` up to the read version; the transaction removes only files live there, and the files it names as read are live there; one action per file; a creator writes Metadata and Protocol; the table is not set to snapshot isolation; an `isBlindAppend` claim is true; the bytes are the actions' JSON | the operation that builds the commit; the application for `isBlindAppend` | `prepared(h0)` in `entry_ok` |
@@ -216,10 +215,10 @@ All from the tree at `2e7ee9f9`.
 - The sizes: `python3 scripts/locality/paper_table.py`, the `delta-rs` entry.
 - The trusted items: `python3 scripts/locality/trust_loc.py deltars --items` (one line per item) and
   `python3 scripts/locality/trust_loc.py deltars` (117 items, 219 statement lines, 121 body lines, by kind).
-- "Size in lines": `python3 scripts/locality/trust_loc.py deltars --own -v` (own bodies 54 lines in 18
-  functions, case-specific external APIs 186 lines in 46 items, together 240; common specifications 26 lines
-  in 11 items). The groups of §2 were computed for this document from the item list; the port has no
-  placement script.
+- "Size in lines": `python3 scripts/locality/trust_loc.py deltars --own -v` (own bodies 91 lines in 18
+  functions, case-specific external APIs 155 lines in 49 items, together 246; common specifications 32 lines
+  in 11 items). The groups of §2 and their lines: `scripts/locality/trust_manifest_deltars.py` and `python3
+  scripts/locality/trust_loc.py deltars --groups`.
 - The I/O wrappers: `python3 scripts/locality/trust_loc.py deltars --io` (7 wrappers, 14 lines), over the
   `deltars` entry of `scripts/io_boundary_lint.py`.
 - T3: `python3 scripts/locality/message_views.py funcs.json delta-rs -v`, over a VIR dump of the tree

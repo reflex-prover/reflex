@@ -42,19 +42,19 @@ PORTS = {
 OWN_GROUPS = {'tikv': ('T5 ', 'T4 codec'), 'kad': ('T5 ',), 'timely': ('T5 ',),
               # Qdrant's error constructors and written-out `Clone` impls are placed apart (`value builders: ...`): their
               # contract is the value built, and they are not in the summary's "Trusted code" figure
-              'qdrant': ('T5 ',)}
+              'qdrant': ('T5 ',),
+              # delta-rs: by item (trust_manifest_deltars.py): the stand-in files also hold written-out `Clone` impls and
+              # std specifications, and the port's own files hold the stand-ins for the JSON code
+              'deltars': ('T5 ',)}
 # --own, ports without a placement script: files whose trusted items state library behaviour
 LIBRARY_FILES = {'raftrs': ('shims.rs', 'eraftpb.rs'), 'openraft': ('shims/verus_glue.rs',), 'smoltcp': ('shims.rs',),
                  # quinn: support_specs.rs holds the codec, `VarInt`, the errors and the `StreamId` key model, with some std
                  # specifications among them (counted as case-specific: the split is by file)
-                 'quinn': ('shims.rs', 'support_specs.rs'),
-                 # delta-rs: the stand-ins for delta-kernel, object_store, the snapshot replay, DataFusion, the log store
-                 'deltars': ('shims/glue.rs', 'shims/mod.rs', 'shims/delta_kernel.rs', 'shims/object_store.rs',
-                             'kernel/snapshot.rs', 'delta_datafusion.rs', 'kernel/transaction/state.rs', 'logstore/mod.rs')}
+                 'quinn': ('shims.rs', 'support_specs.rs')}
 # --own: the external APIs every case shares (std collections, time, shared cells): not counted per case
 COMMON = {'tikv': ('T4 std',), 'kad': ('T4 std', 'T4 clock'), 'timely': ('T4 std', 'T4 shared'),
           'raftrs': ('shims.rs',), 'openraft': ('shims/verus_glue.rs',), 'smoltcp': ('shims.rs',),
-          'quinn': ('shims.rs',), 'deltars': ('shims/glue.rs', 'shims/mod.rs'),
+          'quinn': ('shims.rs',), 'deltars': ('T4 std',),
           # Qdrant: by item (trust_manifest_qdrant.py): support_specs.rs mixes std specifications, stand-ins and Qdrant's own
           # expressions kept verbatim, so no file is a library file
           'qdrant': ('T4 std',)}
