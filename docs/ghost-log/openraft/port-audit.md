@@ -1254,3 +1254,27 @@ The spec side: `coupling/follow.rs` gains `lemma_enc_le_leader`, `lemma_present_
 `mem_ids_in` for each membership; `coupling/view.rs`'s `commit_in` gains it for the commit, with
 `lemma_commit_in_frame` (what `commit_in` reads). `ghost_learn_commit` (`coupling/fcommit.rs`) hides `commit_in`
 and carries it over by that lemma: the new clause's `at_view(0)` pushed the step past its resource limit (120).
+
+## 26. Contract-audit rows 31 and 43 (2026-12-14)
+
+Two more trusted rows removed (`contract-audit.md` §9); the two `boundary_row` calls are gone. Edits to ported
+files, all specification and ghost code (no T3 rewrite, no executable statement changed):
+
+| File | Edit | Kind |
+|---|---|---|
+| `engine/engine_impl.rs` | `establish_leader`: a lemma call (`lemma_inv_member_holds_log`) replaces `boundary_row(31)` | ghost |
+| `engine/engine_config.rs` | `EngineConfig::no_reversion`, a port-own spec function: the configuration's `allow_log_reversion` is off (K8) | spec |
+| `progress/entry/update.rs` | `Updater::update_conflicting` ensures that the matching stays when the entry's flag and the configuration's are off, and that the entry's flag is only ever cleared; `update_matching` ensures the flag unchanged | spec |
+| `progress/entry/mod.rs` | `ProgressData::new` and `ProgressEntry::empty` ensure the flag off; `next_send` ensures it unchanged | spec |
+| `proposer/leader.rs` | `no_revert` (opaque) and `Leader::no_reversion`, a new clause of `Leader::wf`; `lemma_no_revert_members`, `lemma_no_revert_same`; `Leader::new`: the entry closure ensures the flag off, one assertion, one `reveal` | spec, ghost |
+| `engine/handler/replication_handler/mod.rs` | `update_conflicting` and `update_progress` require `config.no_reversion()`; a `proof` block replaces `boundary_row(43)`; `allow_next_revert` requires `!allow`; `rebuild_progresses` (the entry closure ensures the flag off), `update_matching`, `update_conflicting`, `update_progress`, `rebuild_replication_streams` and `initiate_replication` (one loop-invariant clause each) keep `Leader::no_reversion` in `proof` blocks | contract, ghost |
+| `core/protocol.rs` | `handle_notification` requires `self.engine.config.no_reversion()` | contract |
+
+`allow_next_revert` is called by no verified function of the port (the port carries no caller but the handler's own
+test); that test (`update_conflicting_test.rs`, not verified) still calls it with `true`.
+The run-time check in `update_conflicting`'s other branch (`debug_assert_host!`, K8 in §10's host-contract checks) is
+unchanged: it is about what a follower reports, not about the flags.
+
+The spec side: `coupling/member.rs` gains `RaftState::lemma_member_holds_log`, `coupling/view.rs`
+`Engine::lemma_inv_member_holds_log`; `coupling/commit.rs`'s `lemma_after_ack` requires the caller's
+`Leader::no_reversion` (as it does `ends_ok`) and `lemma_after_flush` that the entries' flags stay.

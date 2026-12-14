@@ -110,7 +110,7 @@ the carrier.
 | K28 | K | a vote request leaves after the vote IO, which follows earlier log IO | holds | holds | write IO serialized, `save_vote` durable on return, commands run in order |
 | K29, K32, K36, K44, K47 | K | network inputs are well formed (vote and append requests and replies, `HigherVote`, snapshot requests) | holds | holds | RaftCore passes them unchecked; honest peers assumed. K36 contains K2 (scope restriction) |
 | B30, B33 | B | static voters; a batch holds no membership entry | discharged | discharged | |
-| B31 | B | an election winner holds a log | holds | holds | still trusted (`engine_impl.rs:1234`), contrary to the doc |
+| B31 | B | an election winner holds a log | holds | holds | still trusted (`engine_impl.rs:1234`), contrary to the doc; **proved** 2026-12-14 (§9) |
 | S34 / K34 | S/K | the matching updater; a success names a log id this leader sent | holds | holds | S34 is still trusted (`replication_handler/mod.rs:302`), contrary to the doc |
 | K35 | K | a flushed log io of this leader names an id of its log | holds | holds | |
 | B37 | B | request content at or below this node's commit is its log | violated (F-O2), derived (F-O1) | derived (F-O1) | §6.8 |
@@ -120,7 +120,7 @@ the carrier.
 | K41 | K | the restart rebuilds the certificate's state | **violated** (#2177, #2222) + scope restriction | holds within scope | §6.6, **checked** |
 | K42, K45 | K | the restart and `refresh_server_state` membership and vote | scope restriction | scope restriction | a restarting learner is outside |
 | K46 | K | a built snapshot lies at or below the commit | holds | holds | |
-| B47, B25, S43 | B/S | the snapshot lies in one log; the conflict point; the conflict updater | holds | holds | |
+| B47, B25, S43 | B/S | the snapshot lies in one log; the conflict point; the conflict updater | holds | holds | S43 **proved** 2026-12-14 under K8, now a stated premise (§9) |
 | K48 | K | ReadIndex and a monotone clock | scope restriction (LeaseRead) | same | there is no default; the caller picks per read |
 | K49 | K | the credited time is the answered RPC's | violated (F-O3) | violated (F-O3) | #2246 |
 | K50, K52, K53, K57, K58 | K | read queue; commit channel; log reader; one leader state per request; heartbeat shape | holds | holds | main's new `.await` in `next_request` comes after the request is built |
@@ -145,7 +145,7 @@ the carrier.
 | K3s | a snapshot install is reported only once durable | open | open | the trait asks only that the snapshot be "saved" |
 | K5 | the replication stream (retired; now K53/57/58/60) | commit clause violated (F-O1) | same | |
 | K6 | a monotone clock | holds | holds | |
-| K7, K8 | `enable_leader_restore` on; `allow_log_reversion` off | scope restriction (defaults inside) | same | main replaced the direct resume (#2236); K7 dropped on `openraft-fix` (2026-11-02) with #2236 ported |
+| K7, K8 | `enable_leader_restore` on; `allow_log_reversion` off | scope restriction (defaults inside) | same | main replaced the direct resume (#2236); K7 dropped on `openraft-fix` (2026-11-02) with #2236 ported. K8 is stated in the code since 2026-12-14: `EngineConfig::no_reversion`, required by `handle_notification`, and `!allow` in `allow_next_revert` (§9) |
 | K9 | LeaseRead out of scope | scope restriction | same | LeaseRead is a supported policy |
 | K10 | a transfer-induced election checks voter status | holds in practice | the voter wording fails | a learner target campaigns on main |
 | K11 | SaveVote finishes before the next command | holds | holds | the executor enforces it given the storage contract; the old "nothing enforces it" note is corrected |
@@ -528,6 +528,53 @@ checks the membership before `pre_elect`; nothing checks it again when the pre-v
   pre-vote is meant to stop.
 - Next: an Engine unit test that drives this sequence (as for F-O1), then the row becomes a finding row or a
   scope note. The code edits of the attempt are not kept.
+
+**Rows 31 and 43: proved (2026-12-14).** Two of the three rows about the code's own state that were left in
+`coupling.md` §10. Row 31 followed from the invariant as it stood; row 43 needed K8 written down.
+
+- **Row 31** (the winner of an election holds a log, which `ghost_become_leader` needs for the spec's
+  `LBecomeLeader`). No invariant had to change. `RaftState::lemma_member_holds_log` (`coupling/member.rs`):
+  - a campaigner is a node of the effective membership or a voter of the committed one (`candidate_wf`'s member
+    clause);
+  - a membership with a node or a voter is not the default one, so the effective membership has a log id
+    (`mem_ok`: with no membership entry, both memberships are empty);
+  - that id is the log's (`mem_ids_in`, rows 12 and 21's clause): held at its index, or at most the purged id, or
+    the initialization entry's at index 0, which the log holds or has purged (`zero_held`, row 26's clause). In
+    each case the log-id list has a key or a purged id, so `last_spec()` is `Some`.
+
+  `Engine::lemma_inv_member_holds_log` states it under `inv_g1`; `establish_leader` calls it in place of the row.
+  `coupling.md` §10 had expected "a `RaftState` invariant relating the membership's log id to the log ids": that is
+  `mem_ids_in` with `zero_held`, both added for other rows.
+- **Row 43** (after the conflict updater the entry keeps its id and its matching). The id half was proved with rows
+  11 and 16. The matching half is true only with log reversion off: `Updater::update_conflicting` resets the
+  matching to `None` exactly when the entry's `allow_log_reversion` or the configuration's is set and the conflict
+  lies below the matching. Until now nothing in the code said the two flags were off (K8 was a scope note).
+  - The updater now ensures: with both flags off the matching is unchanged; and the entry's flag is only ever
+    cleared.
+  - **The entry's flag** is an invariant, a new clause of `Leader::wf`: `Leader::no_reversion` (`no_revert` of the
+    progress entries, opaque, as row 14's `ends_le`). A fresh entry has the flag off (`ProgressData::new`,
+    `ProgressEntry::empty`, the two entry closures); `next_send`, the matching updater and the two stream loops
+    leave it; the conflict updater only clears it; the vector's reorderings keep the entries
+    (`lemma_no_revert_members`); `lemma_after_flush` and `lemma_after_ack` carry it. The one function that sets
+    it, `ReplicationHandler::allow_next_revert`, now requires `!allow`. No verified function calls it, so the
+    clause costs no step anything.
+  - **The configuration's flag** is an external contract, stated by name: `EngineConfig::no_reversion()`
+    (`!allow_log_reversion`). `ReplicationHandler::update_conflicting` requires it, `update_progress` passes it
+    up, and the carrier's `handle_notification` requires it of its Engine's configuration: the host that builds
+    the configuration owes it (`Config::allow_log_reversion` unset or `false`, the default;
+    `verification-summary.md` §3, D14). It was not made a clause of `Engine::wf`: the configuration comes from an
+    unverified constructor (`EngineConfig::new`), so the clause would be a premise on the fresh node all the same,
+    and `wf` is revealed at about 150 sites, through which a clause about the configuration would have to be
+    carried. A premise at the one entry point whose code reads the flag is the smaller change and hides nothing.
+
+  With an entry's flag or the configuration's on, the row is false (the matching is reset): that is the K8 scope,
+  unchanged.
+
+Whole crate on eeb1220b (Verus 0.2026.12.11 with `--cfg vstd_hash_wf`, default rlimit): 13,270 verified, 0 errors,
+0 trigger notes. Nothing else went over its limit with the new `Leader::wf` clause; no rlimit was added or raised.
+The Python lints (`port_diff2_lint.py`, `ghost_fields_lint.py`, `io_boundary_lint.py`, `openraft_channel_lint.py`)
+pass; the full gate (`scripts/ci_local.sh`) was not run on this branch. 20 calls of `boundary_row` are left (7 of
+them protocol facts: rows 5, 8, 24, 25, 39, 47, 59).
 
 **Status of the 27 O3 rows (2026-10-31; row 9 updated 2026-11-02, rows 3, 4, 13, 17, 22, 23, 26 and 27 2026-12-05):**
 - **Proved:** 2 (with the ported fix), 3, 4, 6, 7, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 26, 27. Row 17 is a
