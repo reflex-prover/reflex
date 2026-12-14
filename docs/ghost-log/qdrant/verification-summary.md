@@ -92,11 +92,10 @@ the port; that the port behaves as upstream is separate evidence (`port-audit.md
 | T3 | The message readings: a committed entry as the apply layer's `Entry`, an answer as its `Reply` | 33 / 147 | read per case; the bridge from real I/O to the model |
 | T4 | Platform contracts: table well-formedness, std operations Verus has no contract for, the external APIs particular to this case | 7 shared axioms; 44 items | by group below |
 | T5 | Functions of the port whose body is not verified | 94 items (91 functions) | read; by group below |
-| T6 | Facts assumed inside verified code | 0 | no `assume` in the port or the spec; the five admitted axioms are in T4 |
 
 `trust_loc.py` finds 168 items in the port: 110 `external_body` functions, 9 `assume_specification`, 14
 uninterpreted spec functions, 5 admitted axioms, 30 opaque type shells (`Ex*`, which state nothing); T4 and
-T5 are the other 138. `src/protocol/Qdrant/` has no trusted item. Every item is placed by name in
+T5 are the other 138. Every item is placed by name in
 `scripts/locality/trust_manifest_qdrant.py`, which fails when the scan and the placement differ. In the VIR
 dump the port has 321 executable functions, 110 of them with an `external_body`.
 
@@ -241,8 +240,7 @@ All from the tree at `2e7ee9f9`.
 - 321 / 110: the port's executable functions in the VIR dump, and those with an `external_body`.
 - T2: the raft-rs index's count of the library. The table axioms: `docs/dev/verus-2026-12.md`.
 
-From reading, not from a tool: the five statements, the nine duties, the group descriptions, the scope. There
-is no `surface/trusted.txt` and no generated audit index for Qdrant.
+From reading, not from a tool: the five statements, the nine duties, the group descriptions, the scope.
 
 Not done:
 

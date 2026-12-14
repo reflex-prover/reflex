@@ -128,8 +128,7 @@ Unverified and outside the `verus!` blocks, so not in the search:
 - **The glue** `IntoFuture::into_future`, compiled in ordinary builds only. It calls `into_future_entry` with
   two `Ghost::assume_new()` arguments; nothing checks `entry_ok` there (D5, D6).
 
-**T6.** There is no `assume` in the port. Of the six `admit`s, each the body of a named axiom, four are in T4.
-The other two, `axiom_file_id_injective` and `axiom_app_int_injective` (`coupling/checker.rs`), say that
+**T6.** Two axioms, `axiom_file_id_injective` and `axiom_app_int_injective` (`coupling/checker.rs`), say that
 distinct paths are distinct files of the model, and likewise application ids.
 
 **Size in lines: 240.** By `trust_loc.py deltars --own`, which splits by file. The bodies of the unverified
@@ -229,7 +228,7 @@ All from the tree at `2e7ee9f9`.
 - T2: the raft-rs index's count.
 - `group_tables_wf`: `grep -rn group_tables_wf src/ports/deltars`.
 
-There is no generated audit index for delta-rs. From reading, not from a tool: the thirteen duties, the
+From reading, not from a tool: the thirteen duties, the
 placement of the 117 items, the scope.
 
 Not done:

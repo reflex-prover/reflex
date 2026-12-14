@@ -88,7 +88,6 @@ specification is proved. The claim is about the port, which differs from the pin
 | T3 | The frame readings: a frame handed in or written as the specification's, and as bytes | 37 definitions / 123 lines | read per case |
 | T4 | Platform contracts: std, `bytes`, the table axioms, quinn's codec | 68 listed items, 42 statements found by search, 7 shared axioms | listed below |
 | T5 | Functions of the core with an unverified body | 24 functions / 98 lines | read |
-| T6 | Facts assumed inside verified code | 0 `assume`; 5 `admit` axioms, in T4 | read |
 
 `trust_loc.py quinn --items` lists 105 items (37 `external_body` functions, 37 `assume_specification`s, 15
 uninterpreted spec functions, 11 opaque types, 5 `admit`s): 68 in T4, 36 in T5 (the 24 functions and 12
@@ -138,9 +137,6 @@ The 12 items with no body: the pending-streams queue (an opaque type and five me
 it only orders the writes) and the byte sources' two opaque types and four uninterpreted views.
 `abort` carries `requires false`, so reaching a panic of the original is a proof failure. `Chunks`' `Drop`,
 outside `verus!`, is one line calling the verified `finalize_inner`.
-
-**T6.** No `assume` is in the port or the specification. The five `admit`s are T4's axioms. The two masked
-findings are fixed and their masks removed (`coupling.md` §8.16); one mask remains, `d5_masked` (D7).
 
 **Size in lines: 202.** The bodies of the port's own unverified functions are 98 lines in 24 functions:
 `streams/send.rs` 27, `streams/state.rs` 18, `assembler.rs` 15, `send_buffer.rs` 15, `btree_range_set.rs` 12,
@@ -246,7 +242,7 @@ Computed for this document: 337 / 62, from the VIR dump; the placement of the
 105 items in T4 and T5 and the 69 / 35 split; the trusted statements found by a search of `src/ports/quinn/`
 and `src/protocol/Quic/` (`assume_external_impl`, `external_trait_specification`, `external_derive`,
 `assume(`, `admit`, the entries of `frame_types!`); the modules that enable `group_tables_wf`. From reading:
-the duties, T5, the scope. quinn has no generated audit index.
+the duties, T5, the scope.
 
 Not done:
 

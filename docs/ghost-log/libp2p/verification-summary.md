@@ -71,7 +71,6 @@ Three things lie under the theorem:
 | T3 | The message readings: how a message handed to a handler, and an event a handler hands in, read as the specification's packets | 31 definitions / 160 lines | read per case; this is the bridge from real I/O to the model |
 | T4 | Platform contracts: the hash and the XOR metric, the clock, std operations Verus has no contract for, functions of the other libp2p crates | 169 items | each states library behaviour; listed in the manifest |
 | T5 | Code of the crate that is not verified, and what is assumed of it | 54 items of the manifest | read (below) |
-| T6 | Facts assumed inside verified code | 0 | a search: no `assume`; every `admit` is the body of a named axiom, counted in T4 or T5 |
 
 The manifest has 248 lines and 258 items. T4 and T5 are 223 of them. The rest: 4 belong to external contracts
 (the application's key conversions, D8, 3 items; the store's iterator, D3, 1 item), and 31 carry no claim (30
