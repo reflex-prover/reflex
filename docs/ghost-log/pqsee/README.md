@@ -1,6 +1,10 @@
 # PQSee capture streams
 
-## Claim under review
+[Verification results](verification-summary.md) · [Specification](spec.md) ·
+[Port changes](port-audit.md) · [Host contract](host-contract.md) ·
+[Review index](audit-surface.md)
+
+## Claim
 
 For [pqsee 0.3.5](https://github.com/ncsa/pqsee/tree/530f6cf238b32bfb092ff54064f768f451a4d317/src/pqsee-rs)
 with the [oversize fix](../../../third_party/pqsee-oversize.patch), given serialized,
@@ -11,7 +15,7 @@ incomplete suffix on normal return with explicit stop and error semantics,
 and QUIC `CryptoSink::write` with `deliver` preserves the earliest byte at
 each offset and forwards only the first size-accepted handshake in order.
 
-## Boundary confirmed by the requester
+## Verified boundary
 
 * One TCP receive direction with an initial sequence number, including wrap,
   duplicate and overlapping ranges, gaps, out-of-order blocks, and permanent

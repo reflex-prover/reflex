@@ -5,7 +5,7 @@ found. To add a system you verified, see [Add your system](#add-your-system).
 
 ## Verified systems
 
-All of these systems are on `main` and verify together as one crate.
+These components share the ReFlex crate.
 
 | System | Component | Spec and properties | Bugs found | Docs |
 |---|---|---|---:|---|
@@ -18,6 +18,7 @@ All of these systems are on `main` and verify together as one crate.
 | [quinn](https://github.com/quinn-rs/quinn) | `quinn-proto` stream layer and flow control | RFC 9000 streams; flow-control limits, final sizes, delivery of the bytes written | 8 | [summary](ghost-log/quinn/verification-summary.md), [findings](ghost-log/quinn/findings.md) |
 | [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol; one history, reports that agree with it | 3 | [summary](ghost-log/delta-rs/verification-summary.md), [findings](ghost-log/delta-rs/findings.md) |
 | [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule; replay after a crash, shard invariants, agreement | 13 | [summary](ghost-log/qdrant/verification-summary.md), [findings](ghost-log/qdrant/findings.md) |
+| [PQSee](https://github.com/ncsa/pqsee) | Corrected pqsee-rs capture port | TCP chunk order and loss, TLS dispatch and suffixes, first-writer QUIC CRYPTO | 1 | [summary](ghost-log/pqsee/verification-summary.md), [finding](ghost-log/pqsee/findings.md) |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -26,17 +27,20 @@ case trusts and excludes.
 
 ## Bugs found
 
-The tables list 72 bugs: the 48 reported in the paper, which were found in raft-rs, OpenRaft, TiKV,
+The original nine projects account for 72 bugs, including the 48 reported in the paper, which were found in raft-rs, OpenRaft, TiKV,
 rust-libp2p, smoltcp and Timely Dataflow, and 24 found since in quinn, delta-rs and Qdrant. Each
 system's findings document (linked in the table above) has the details, the witness and the fix.
-For the last three systems each bug listed was reproduced on the unmodified upstream code or is
+For quinn, delta-rs and Qdrant each bug listed was reproduced on the unmodified upstream code or is
 tracked by the upstream issue cited, and the findings documents use their own names, given in
 parentheses.
+
+The additional PQSee finding was reproduced on the pinned Rust code before porting. The proof covers the corrected version.
 
 ### Bugs in the verified components
 
 | System | ID | Bug |
 |---|---|---|
+| PQSee | PQ-01 | A later CRYPTO write could forward unframed bytes after an oversized first handshake was rejected. [Witness and fix](ghost-log/pqsee/findings.md). |
 | raft-rs | R-01 | After a leader loses leadership, delayed heartbeat responses for a reused read context can falsely confirm a pending read, causing the old leader to return stale data ([Issue #600](https://github.com/tikv/raft-rs/issues/600)). |
 | raft-rs | R-02 | After a crash, the persisted commit index can lag behind the applied index. Although raft-rs accepts this state on restart, the first `advance` panics, leaving the node in a crash loop ([PR #492](https://github.com/tikv/raft-rs/pull/492)). |
 | raft-rs | R-03 | The leader accesses the first entry of a ReadIndex request without checking whether it exists. A request with an empty entry list therefore crashes the leader ([Issue #595](https://github.com/tikv/raft-rs/issues/595)). |
