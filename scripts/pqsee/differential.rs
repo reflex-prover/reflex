@@ -11,8 +11,8 @@ struct Ctx {
     calls: Vec<(bool, u8, Vec<u8>)>,
     events: std::cell::RefCell<Vec<(bool,u8)>>,
 }
-impl Handler for Ctx {
-    fn handshake_message(&mut self, d: bool, ty:u8, b:&[u8], stopped:&mut bool, flipped:&mut bool)
+impl Ctx {
+    fn outcome(&mut self, d: bool, ty:u8, b:&[u8], stopped:&mut bool, flipped:&mut bool)
         -> Result<(),HandshakeError> {
         self.calls.push((d,ty,b.to_vec()));
         *flipped ^= ty == 1;
@@ -23,6 +23,12 @@ impl Handler for Ctx {
             _ => {}
         }
         Ok(())
+    }
+}
+impl Handler for Ctx {
+    fn handshake_message(&mut self, d: bool, ty:u8, b:&[u8], stopped:&mut bool, flipped:&mut bool,
+        _: vstd::prelude::Ghost<capture::ports::pqsee::coupling::Journal>) -> Result<(),HandshakeError> {
+        self.outcome(d,ty,b,stopped,flipped)
     }
     fn violation(&mut self, _:bool) -> Result<(),()> { if self.mode == 3 {Err(())} else {Ok(())} }
     fn handshake_message_event(&mut self,d:bool,ty:u8) {self.events.borrow_mut().push((d,ty));}
@@ -41,7 +47,7 @@ mod original {
     impl Tls {
         // INSERT tls
         fn handshake_message(&mut self,ctx:&mut Ctx,d:bool,ty:u8,b:&[u8]) -> Result<(),HandshakeError> {
-            ctx.handshake_message(d,ty,b,&mut self.stopped,&mut self.flipped).map_err(|e| match e {
+            ctx.outcome(d,ty,b,&mut self.stopped,&mut self.flipped).map_err(|e| match e {
                 port_tls::HandshakeError::Malformed => HandshakeError::Malformed,
                 port_tls::HandshakeError::Io(()) => HandshakeError::Io(io::Error::other("body")),
             })

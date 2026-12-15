@@ -12,7 +12,9 @@ pub enum HandshakeError { Io(()), Malformed }
 
 pub trait Handler {
     fn handshake_message(&mut self, orig: bool, ty: u8, body: &[u8], stopped: &mut bool,
-        flipped: &mut bool) -> Result<(),HandshakeError>;
+        flipped: &mut bool, ledger: Ghost<Journal>) -> Result<(),HandshakeError>
+        requires ledger@.closed(), ledger@.io_ok(),
+            sent_last(ledger@.log@@, Msg::Dispatch(orig,ty,body@));
     fn violation(&mut self, skip: bool) -> Result<(),()>;
     fn handshake_message_event(&mut self, client: bool, ty: u8);
 }
@@ -161,7 +163,8 @@ impl TlsPort {
             self.core.handshake == old(self).core.handshake,
     {
         self.journal.release_output(Ghost(Msg::Dispatch(side,ty,bytes@)));
-        ctx.handshake_message(side,ty,bytes,&mut self.core.stopped,&mut self.core.flipped)
+        ctx.handshake_message(side,ty,bytes,&mut self.core.stopped,&mut self.core.flipped,
+            Ghost(self.journal))
     }
 
     fn finish_call(&mut self, Ghost(status):Ghost<Status>, Ghost(origin):Ghost<Journal>, Ghost(receipt):Ghost<Msg>)
