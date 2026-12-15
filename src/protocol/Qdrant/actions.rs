@@ -30,6 +30,14 @@ pub enum Act {
     /// [QD12-5] A resharding transfer registered, unregistered.
     RegisterMove { c: CId, mv: Move },
     UnregisterMove { c: CId, mv: Move },
+    /// [QD19] Several shards created with their replicas and listed under their shard key, in order
+    /// (`CreateAndRegisterShards` with any number of shards; the key is known afterwards even with none).
+    PutShards { c: CId, shards: Seq<(ShardId, Replicas)>, key: Option<SKey> },
+    /// [QD19] `RemoveShardKey`: the key and the shards listed under it.
+    RemoveKey { c: CId, key: SKey },
+    /// [QD19] `AddPeer`, `RemovePeer`.
+    AddPeer { peer: PeerId },
+    RemovePeer { peer: PeerId },
     /// Changes no cluster state: transfer drivers, proxies, local shards (`state/apply.rs:128, 225, 270-275`).
     Local,
 }
@@ -37,6 +45,20 @@ pub enum Act {
 /// `s` with collection `c`'s state changed by `f`, if `c` exists.
 pub open spec fn on_coll(s: CState, c: CId, coll: Coll) -> CState {
     CState { collections: s.collections.insert(c, coll), ..s }
+}
+
+/// [QD19] Shards put one after the other, listed under `key`; the key is known afterwards.
+pub open spec fn put_shards(coll: Coll, shards: Seq<(ShardId, Replicas)>, key: Option<SKey>) -> Coll
+    decreases shards.len(),
+{
+    if shards.len() == 0 {
+        match key {
+            Some(k) => if coll.keys.contains_key(k) { coll } else { Coll { keys: coll.keys.insert(k, Set::empty()), ..coll } },
+            None => coll,
+        }
+    } else {
+        put_shard(put_shards(coll, shards.drop_last(), key), shards.last().0, shards.last().1, key)
+    }
 }
 
 pub open spec fn apply(s: CState, a: Act) -> CState {
@@ -100,6 +122,14 @@ pub open spec fn apply(s: CState, a: Act) -> CState {
                 on_coll(s, c, Coll { moves: coll.moves.remove(mv), ..coll })
             } else { s }
         },
+        Act::PutShards { c, shards, key } => {
+            if s.collections.contains_key(c) { on_coll(s, c, put_shards(s.collections[c], shards, key)) } else { s }
+        },
+        Act::RemoveKey { c, key } => {
+            if s.collections.contains_key(c) { on_coll(s, c, remove_key(s.collections[c], key)) } else { s }
+        },
+        Act::AddPeer { peer } => CState { peers: s.peers.insert(peer), ..s },
+        Act::RemovePeer { peer } => CState { peers: s.peers.remove(peer), ..s },
         Act::Local => s,
     }
 }

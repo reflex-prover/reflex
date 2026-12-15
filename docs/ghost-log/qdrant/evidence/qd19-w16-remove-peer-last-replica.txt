@@ -1,0 +1,27 @@
+== qdrant 0dc965afc w16_remove_peer_last_replica (appended to tests/ops/peer.rs)
+W16 (a) action 1: RemoveReplica { collection: "alpha", shard_id: 0, peer_id: 43 }
+W16 (a) action 2: RemovePeer { peer_id: 43 }
+W16 (a) accepted=true after: ["shard 0 [] source=false"]
+W16 (b) before: ["shard 0 [42:Active,43:Partial] source=true"]
+W16 (b) action 1: StopTransferDriver { collection: "alpha", key: ShardTransferKey { shard_id: 0, to_shard_id: None, from: 42, to: 43 } }
+W16 (b) action 2: SetReplicaState { collection: "alpha", shard_id: 0, peer_id: 43, state: Dead }
+W16 (b) action 3: RevertProxyShard { collection: "alpha", shard_id: 0 }
+W16 (b) action 4: UnregisterTransfer { collection: "alpha", key: ShardTransferKey { shard_id: 0, to_shard_id: None, from: 42, to: 43 }, outcome: Abort }
+W16 (b) action 5: RemoveReplica { collection: "alpha", shard_id: 0, peer_id: 42 }
+W16 (b) action 6: RemovePeer { peer_id: 42 }
+W16 (b) accepted=true after: ["shard 0 [43:Dead] source=false"]
+
+thread 'content_manager::consensus_state_machine::tests::ops::peer::w16_remove_peer_last_replica' (2824823) panicked at lib/storage/src/content_manager/consensus_state_machine/tests/ops/peer.rs:411:5:
+P2: an accepted RemovePeer left a shard without a source of truth
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+content_manager::consensus_state_machine::tests::ops::peer::w16_remove_peer_last_replica --- FAILED
+
+failures:
+
+failures:
+    content_manager::consensus_state_machine::tests::ops::peer::w16_remove_peer_last_replica
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 224 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p storage --lib`
+EXIT 101

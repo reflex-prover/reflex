@@ -32,6 +32,15 @@ pub enum Op {
     StartMove { c: CId, mv: Move },
     FinishMove { c: CId, mv: Move },
     AbortMove { c: CId, mv: Move },
+    /// [QD19] A shard key created with its shards (Qdrant's `CreateShardKey`): each shard of `shards` with a replica,
+    /// in `state`, on each of its peers.
+    CreateShardKey { c: CId, key: SKey, shards: Map<ShardId, Set<PeerId>>, state: RState },
+    /// [QD19] A shard key dropped with its shards.
+    DropShardKey { c: CId, key: SKey },
+    /// [QD19] The cluster's peers: one joins; one leaves, and with it its replicas, its transfers and the
+    /// resharding it drives, in every collection.
+    AddPeer { peer: PeerId },
+    RemovePeer { peer: PeerId },
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -333,6 +342,124 @@ pub open spec fn deactivates_resharding(coll: Coll, shard: ShardId, peer: PeerId
         && coll.shards[shard][peer].resharding()
 }
 
+// ---------------------------------------------------------------------------------------------
+// [QD19] Pieces of the shard-key and peer operations
+// ---------------------------------------------------------------------------------------------
+
+/// [QD19] The shards a new shard key brings: a replica in `state` on every listed peer.
+pub open spec fn key_shards(shards: Map<ShardId, Set<PeerId>>, state: RState) -> Map<ShardId, Replicas> {
+    Map::new(shards.dom(), |sh: ShardId| Map::new(shards[sh], |p: PeerId| state))
+}
+
+/// [QD19] The collection with a new shard key and its shards.
+pub open spec fn add_key(coll: Coll, key: SKey, shards: Map<ShardId, Set<PeerId>>, state: RState) -> Coll {
+    Coll { shards: coll.shards.union_prefer_right(key_shards(shards, state)), keys: coll.keys.insert(key, shards.dom()), ..coll }
+}
+
+/// [QD19] Shard key `key` and the shards listed under it removed (nothing to do when the key is unknown).
+pub open spec fn remove_key(coll: Coll, key: SKey) -> Coll {
+    if coll.keys.contains_key(key) {
+        Coll { shards: coll.shards.remove_keys(coll.keys[key]), keys: coll.keys.remove(key), ..coll }
+    } else {
+        coll
+    }
+}
+
+/// [QD19] The resharding in progress aborted at any stage (dropping the key it works on, or removing the peer that
+/// drives it, leaves nothing to complete it with). As `abort_resharding` otherwise: its moves unregistered; a
+/// scale-up's new shard gone, if no transfer names it (`None` otherwise); a scale-down's replicas given back.
+pub open spec fn abort_resharding_forced(coll: Coll) -> Option<Coll> {
+    let r = coll.resharding.unwrap();
+    let c0 = unrelated(coll, r.k, None);
+    match r.k.dir {
+        Dir::Up => {
+            if !names_shard(c0, r.k.shard) {
+                Some(Coll { resharding: None, ..drop_shard(c0, r.k.shard, r.k.key) })
+            } else {
+                None
+            }
+        },
+        Dir::Down => Some(Coll { resharding: None, ..restore(c0, r.k, None) }),
+    }
+}
+
+/// [QD19] Before shard key `key` is dropped, a resharding of that key's ring is aborted, at any stage (`None`: a
+/// transfer names the shard the abort would drop).
+pub open spec fn key_aborted(coll: Coll, key: SKey) -> Option<Coll> {
+    if coll.resharding is Some && coll.resharding.unwrap().k.key == Some(key) {
+        abort_resharding_forced(coll)
+    } else {
+        Some(coll)
+    }
+}
+
+/// [QD19] No registered transfer or move names a shard listed under `key`.
+pub open spec fn key_unnamed(coll: Coll, key: SKey) -> bool {
+    coll.keys.contains_key(key) ==> forall|sh: ShardId| #![trigger coll.keys[key].contains(sh)]
+        coll.keys[key].contains(sh) ==> !names_shard(coll, sh)
+}
+
+/// [QD19] Some registered move has `peer` as its source or its destination peer.
+pub open spec fn peer_moves(coll: Coll, peer: PeerId) -> bool {
+    exists|mv: Move| #![trigger coll.moves.contains(mv)] coll.moves.contains(mv) && (mv.from == peer || mv.to == peer)
+}
+
+/// [QD19] The moves of `peer` unregistered.
+pub open spec fn without_moves(coll: Coll, peer: PeerId) -> Coll {
+    Coll { moves: coll.moves.filter(|mv: Move| mv.from != peer && mv.to != peer), ..coll }
+}
+
+/// [QD19] The collection without `peer`: in every shard, the transfer the peer's replica takes part in aborted and
+/// the replica removed, as `RemoveReplica` leaves that shard (`remove_after`); the peer's transfers unregistered.
+pub open spec fn without_peer(coll: Coll, peer: PeerId) -> Coll {
+    Coll {
+        shards: Map::new(coll.shards.dom(), |sh: ShardId| remove_after(coll, sh, peer).shards[sh]),
+        transfers: coll.transfers.filter(|t: Transfer| t.from != peer && t.to != peer),
+        ..coll
+    }
+}
+
+/// [QD19] What removing `peer` leaves of one collection (before the guard). The resharding the peer drives is
+/// aborted, at any stage. The moves of the peer are aborted as `AbortMove` does it: the resharding in progress, if
+/// any, with them (`None`: it cannot be aborted any more). Then the peer's transfers are aborted and its replicas
+/// removed.
+pub open spec fn remove_peer_outcome(coll: Coll, peer: PeerId) -> Option<Coll> {
+    let s1 = if coll.resharding is Some && coll.resharding.unwrap().k.peer == peer {
+        abort_resharding_forced(coll)
+    } else {
+        Some(coll)
+    };
+    match s1 {
+        None => None,
+        Some(c1) => {
+            let s2 = if peer_moves(c1, peer) {
+                if c1.resharding is Some {
+                    match abort_resharding(c1, None) {
+                        Some(x) => Some(without_moves(x, peer)),
+                        None => None,
+                    }
+                } else {
+                    Some(without_moves(c1, peer))
+                }
+            } else {
+                Some(c1)
+            };
+            match s2 {
+                Some(c2) => Some(without_peer(c2, peer)),
+                None => None,
+            }
+        },
+    }
+}
+
+/// [QD19] One collection after the removal of `peer` (`None`: rejected): no shard loses its source of truth.
+pub open spec fn remove_peer_step(coll: Coll, peer: PeerId) -> Option<Coll> {
+    match remove_peer_outcome(coll, peer) {
+        Some(after) => if keeps_sources(coll, after) { Some(after) } else { None },
+        None => None,
+    }
+}
+
 /// A hash-ring commit: the resharding named `k` moves from the stage before `to` to `to`; committing again changes
 /// nothing; with no resharding in progress there is nothing to commit.
 pub open spec fn commit(coll: Coll, k: RKey, to: Stage) -> Option<Coll> {
@@ -489,18 +616,43 @@ pub open spec fn coll_step(s: CState, coll: Coll, op: Op) -> Option<Coll> {
         Op::StartResharding { .. } | Op::CommitRead { .. } | Op::CommitWrite { .. } | Op::FinishResharding { .. }
         | Op::AbortResharding { .. } => resharding_step(coll, op),
         Op::StartMove { .. } | Op::FinishMove { .. } | Op::AbortMove { .. } => move_step(coll, op),
+        // [QD19] custom sharding; the key is new; it brings at least one shard; every shard is new, lists at least
+        // one peer and known peers only; the replicas' state makes each a source of truth
+        Op::CreateShardKey { c: _, key, shards, state } => {
+            let ok = !coll.auto && !coll.keys.contains_key(key)
+                && (exists|sh: ShardId| shards.contains_key(sh))
+                && (forall|sh: ShardId| #![trigger shards.contains_key(sh)] shards.contains_key(sh) ==>
+                        !coll.shards.contains_key(sh) && shards[sh] != Set::<PeerId>::empty()
+                        && shards[sh].subset_of(s.peers))
+                && (state.active() || state.founding());
+            if ok { Some(add_key(coll, key, shards, state)) } else { None }
+        },
+        // [QD19] custom sharding; a resharding of the key's ring is aborted first; no transfer names a dropped
+        // shard. Dropping an unknown key changes nothing more
+        Op::DropShardKey { c: _, key } => {
+            if coll.auto {
+                None
+            } else {
+                match key_aborted(coll, key) {
+                    Some(c1) => if key_unnamed(c1, key) { Some(remove_key(c1, key)) } else { None },
+                    None => None,
+                }
+            }
+        },
         _ => None,
     }
 }
 
-/// The collection an operation names.
+/// The collection an operation names ([QD19] none for the operations on the peers).
 pub open spec fn op_coll(op: Op) -> CId {
     match op {
         Op::CreateCollection { c, .. } | Op::DeleteCollection { c } | Op::StartTransfer { c, .. }
         | Op::FinishTransfer { c, .. } | Op::AbortTransfer { c, .. } | Op::SetReplicaState { c, .. }
         | Op::RemoveReplica { c, .. } | Op::StartResharding { c, .. } | Op::CommitRead { c, .. }
         | Op::CommitWrite { c, .. } | Op::FinishResharding { c, .. } | Op::AbortResharding { c, .. }
-        | Op::StartMove { c, .. } | Op::FinishMove { c, .. } | Op::AbortMove { c, .. } => c,
+        | Op::StartMove { c, .. } | Op::FinishMove { c, .. } | Op::AbortMove { c, .. }
+        | Op::CreateShardKey { c, .. } | Op::DropShardKey { c, .. } => c,
+        Op::AddPeer { .. } | Op::RemovePeer { .. } => Seq::empty(),
     }
 }
 
@@ -515,6 +667,21 @@ pub open spec fn step(s: CState, op: Op) -> Option<CState> {
         },
         // deleting an absent collection is accepted and changes nothing (Qdrant answers `false`)
         Op::DeleteCollection { c } => Some(CState { collections: s.collections.remove(c), ..s }),
+        // [QD19] a peer joins (joining again changes nothing)
+        Op::AddPeer { peer } => Some(CState { peers: s.peers.insert(peer), ..s }),
+        // [QD19] a peer leaves every collection, then the cluster; rejected if a collection rejects it
+        Op::RemovePeer { peer } => {
+            let ok = forall|c: CId| #![trigger s.collections[c]] s.collections.contains_key(c)
+                ==> remove_peer_step(s.collections[c], peer) is Some;
+            if ok {
+                Some(CState {
+                    collections: Map::new(s.collections.dom(), |c: CId| remove_peer_step(s.collections[c], peer).unwrap()),
+                    peers: s.peers.remove(peer),
+                })
+            } else {
+                None
+            }
+        },
         _ => {
             let c = op_coll(op);
             if s.collections.contains_key(c) {

@@ -1,0 +1,26 @@
+== qdrant 0dc965afc w17_shard_key_ops (appended to tests/ops/shard_key.rs)
+
+running 1 test
+W17 (a) action 1: InvalidateCleanLocalShards { collection: "alpha", shard_ids: [1] }
+W17 (a) action 2: RemoveShardKey { collection: "alpha", shard_key: Keyword("north") }
+W17 (a) action 3: DropShard { collection: "alpha", shard_id: 1 }
+W17 (a) transfer start ok=true | drop ok=true | after: shards=[], transfers naming a missing shard=[ShardTransferKey { shard_id: 1, to_shard_id: None, from: 42, to: 43 }]
+W17 (b) placement [[]]: accepted=true after: shards=["1[]"]
+W17 (c) initial_state Partial: accepted=true after: shards=["1[42:Partial]"]
+W17 (d) before: shards=["1[43:Active]"] (shard 1 under no key)
+W17 (d) accepted=true after: shards=["1[42:Initializing]"]
+
+thread 'content_manager::consensus_state_machine::tests::ops::shard_key::w17_shard_key_ops' (2825243) panicked at lib/storage/src/content_manager/consensus_state_machine/tests/ops/shard_key.rs:486:5:
+P2: an accepted DropShardKey dropped a shard that a registered transfer still names
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+content_manager::consensus_state_machine::tests::ops::shard_key::w17_shard_key_ops --- FAILED
+
+failures:
+
+failures:
+    content_manager::consensus_state_machine::tests::ops::shard_key::w17_shard_key_ops
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 224 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p storage --lib`
+EXIT 101
