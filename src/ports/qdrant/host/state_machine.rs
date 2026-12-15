@@ -52,6 +52,8 @@ impl<C: CollectionContainer> ConsensusManager<C> {
             retried_w(*old(self), *final(self), *operation, r), // [QD17-5]
             stuttered_one(*old(self), *final(self), *operation, r), // [QD5a-3]
             p3_one(*old(self), *final(self), *operation, r), // [QD5c-3]
+            p2_one(*old(self), *operation), // [QD18]
+            r is Err && !(r->Err_0 is ServiceError) ==> !final(self).state_machine.needs_reload, // [QD18] the plan's rejection
     {
         let ghost s0 = self.storage();
         let ghost ctx = self.toc.spec_node_context();
@@ -73,6 +75,10 @@ impl<C: CollectionContainer> ConsensusManager<C> {
                 lemma_all_local(view(s0), plan.actions@, 0);
                 lemma_slice_w(plan.actions@); // [QD12-5] local actions are in both scopes
             }
+            if pre && pre2 { // [QD18] the plan's state-changing actions are the model's step
+                rp::lemma_strip_apply(view(s0), acts_view_w(plan.actions@));
+                crate::protocol::Qdrant::p2::theorem_p2_step(view(s0), op.unwrap());
+            }
         }
         // [port, QT16] `for action in &plan.actions`: by index
         let mut i: usize = 0;
@@ -86,6 +92,7 @@ impl<C: CollectionContainer> ConsensusManager<C> {
                 pre2 == (old(self).host_inv() && rp::p1_scope(s0, ctx, *operation)),
                 pre3 == (old(self).host_inv() && local_op(*operation)),
                 pre4 == (old(self).host_inv() && wide::w_scope(s0, ctx, *operation)), // [QD17-5]
+                p2_one(*old(self), *operation), // [QD18]
                 pre4 ==> wide::w_ok(s0, ctx, *operation) && in_slice_w(plan.actions@)
                     && qa::apply_all(view(s0), acts_view_w(plan.actions@)) == qa::on_coll(view(s0), wide::w_view(s0, *operation).unwrap().0, wide::w_goal(s0, *operation))
                     && crate::ports::qdrant::reshard::traj_by(view(s0), wide::w_view(s0, *operation).unwrap().0, plan.actions@, wide::w_pts(s0, ctx, *operation))

@@ -541,3 +541,17 @@ Trusted, new (category 1a): `axiom_string_ord`, "`String`'s `Ord` obeys the comp
 admitted as the key model is).
 vstd states the laws for integers, tuples and `Option`, not for `String`; the two alias helpers iterate and build
 B-trees keyed by `String`. Removed from the trusted base: the twenty bodies above and their twenty contracts.
+
+**QD18 (2026-12-14): one theorem for the four properties** (`roadmap.md` §18). No ported line changed. Contracts
+and proof only: `apply_with_state_machine` (two postconditions, one invariant line, one proof block),
+`apply_normal_entry` (one clause restated, its agreement case analysis replaced by `lemma_agree_step`),
+`apply_entries` (the step contract `applied_entries`, one ghost binding, two proof blocks). Port-owned:
+`host/agreement.rs` (the replay at the reading, P2's clause), `host/dist_bridge.rs` (the driven run and the
+theorem), `protocol/Qdrant/dist_log.rs` (the reading that waits). No new trusted code and no new trusted
+contract. The message reading of the send record changed: an answer that is a service error is no message of the
+specification (`replies_sent`, `cans`).
+
+| scope or premise added | category | where |
+|---|---|---|
+| a failed attempt is replayed in the run where the first slice's P1 covers the operation at the first state (`p1_scope`, `p1_premises`), not for a deletion nor a local operation; any other failed attempt ends the peer's reading (QD18) | 3a | `host/agreement.rs` (`retriable`, `retry_pt`) |
+| the run's steps: a call of `apply_entries` by its contract, a restart that keeps what is on disk, the host's bookkeeping of the WAL and the apply queue (QD18; D3) | 2 | `host/dist_bridge.rs` (`p_step`, `p_init`) |

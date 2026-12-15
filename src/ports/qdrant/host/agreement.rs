@@ -25,6 +25,10 @@ use crate::protocol::Qdrant::dist::*;
 use crate::protocol::Qdrant::dist_log::*;
 use crate::protocol::ghost_log_core::Entry;
 use super::events::{Event, hist};
+use crate::ports::qdrant::replay as rp; // [QD18]
+use crate::protocol::Qdrant::actions as qa;
+use crate::protocol::Qdrant::model as qm;
+use crate::protocol::Qdrant::safety as qs;
 
 verus! {
 
@@ -170,7 +174,53 @@ impl Machine for QM {
     }
 }
 
+/// [QD18] Where a failed application may be attempted again: where P1 covers the operation (`replay.rs`: its scope
+/// and its premises at the state where the first attempt begins), for an operation that is neither a deletion (P1
+/// says nothing of the aliases a replayed deletion leaves) nor one the model does not see.
+impl Retry for QM {
+    open spec fn retriable(c: NodeContext, s: HView, o: ConsensusOperations) -> bool {
+        let w = some_state(s);
+        rp::p1_scope(w, c, o) && rp::p1_premises(w, o) && !rp::p1_deletes(o) && !local_op(o)
+    }
+}
+
 pub type QP = Apply<QM>;
+
+/// [QD18] Storage `s` is where failed attempts of `o`, the first begun at compared part `h`, may have left it: `h`
+/// itself, or a point on the trajectory of the first attempt's plan, with the aliases and the peers kept (the
+/// invariant of `retry::apply_until_done`'s loop). `h` is a compared part, and P1 covers `o` there.
+pub open spec fn retry_pt(h: HView, c: NodeContext, o: ConsensusOperations, s: ClusterState) -> bool {
+    let w = some_state(h);
+    &&& hview(w) == h
+    &&& rp::p1_scope(w, c, o) && rp::p1_premises(w, o) && !rp::p1_deletes(o) && !local_op(o)
+    &&& hview(s) == h || (rp::p1_accepts(w, c, o) && rp::traj_point(h.0, rp::p1_acts(w, o), view(s)) && rp::p1_kept(w, s, o))
+}
+
+/// [QD18] The refinement's premises for a committed operation at a compared part (P2's side): the model does not
+/// see the operation, or it reads it as a step whose premises hold there (`couple.rs`, `premises_w`: the witnessed
+/// defects K1 to K5, L8, L10 excluded, and what the proposer owes).
+pub open spec fn m_pre(h: HView, o: ConsensusOperations) -> bool {
+    let w = some_state(h);
+    local_op(o) || (op_view_w(w, o) is Some && premises_w(w, op_view_w(w, o).unwrap()))
+}
+
+/// [QD18] A sequence of committed operations, applied from `s0`, meets the refinement's premises: `s0` satisfies
+/// P2's invariant, and every operation meets `m_pre` at the compared part where it is applied.
+pub open spec fn m_scoped(c: NodeContext, s0: HView, ops: Seq<ConsensusOperations>) -> bool
+    decreases ops.len(),
+{
+    if ops.len() == 0 { qs::inv(s0.0) } else {
+        m_scoped(c, s0, ops.drop_last()) && m_pre(crate::protocol::Qdrant::dist::run::<QM>(c, s0, ops.drop_last()), ops.last())
+    }
+}
+
+/// [QD18] The answers that are not service errors, in order: the ones the apply layer's spec speaks of (a service
+/// error answers an application that did not complete; the entry is applied again).
+pub open spec fn cans(rs: Seq<(ConsensusOperations, StorageResult<bool>)>) -> Seq<(ConsensusOperations, StorageResult<bool>)>
+    decreases rs.len(),
+{
+    if rs.len() == 0 { Seq::empty() } else if completed(rs.last().1) { cans(rs.drop_last()).push(rs.last()) } else { cans(rs.drop_last()) }
+}
 
 /// The machine's step at a compared part is P3's at any state with that compared part, with the node's own context.
 pub proof fn lemma_machine(s: ClusterState, ctx: NodeContext, o: ConsensusOperations)
@@ -226,11 +276,28 @@ impl<C: CollectionContainer> ConsensusManager<C> {
         rx_msgs(self.recvd@@) == op_entries(self.events@@.me, self.aread().node.ops)
     }
 
-    /// THE COUPLING of the agreement log with the driver. StateMatch, while the reading is alive: the driver's
-    /// invariant, and storage's compared part is the reading's state.
-    pub open spec fn agree_inv(self) -> bool {
-        self.aread().alive ==> self.host_inv() && hview(self.storage()) == self.aread().node.st
+    /// THE COUPLING of the agreement log with the driver, while the reading is alive.
+    /// - StateMatch: the driver's invariant; storage's compared part is the reading's state, or ([QD18]) while the
+    ///   reading waits for an operation's next attempt, storage is where its failed attempts may have left it
+    ///   (`retry_pt`).
+    /// - [QD18] P2: if the operations the reading applied meet the refinement's premises (`m_scoped`), the reading's
+    ///   state satisfies P2's invariant; and so will the state after the operation it waits for, if that meets them.
+    pub open(crate) spec fn agree_inv(self) -> bool {
+        agree_core(self.aread(), ctx_shared(self.toc.spec_node_context()), self.events@@.h0, self.host_inv(), self.storage())
     }
+}
+
+/// The coupling (`agree_inv`), of what it reads: the agreement log's reading `a`, the shared context, the log's
+/// start, the driver's invariant and storage. Opaque: the driver's code carries it whole (a step that leaves these
+/// five leaves the coupling); `lemma_agree_step` and the run theorem open it.
+#[verifier::opaque]
+pub open spec fn agree_core(a: ARead<QM>, c: NodeContext, h0: HView, host_inv: bool, storage: ClusterState) -> bool {
+    &&& a.alive ==> host_inv && match a.pend {
+            None => hview(storage) == a.node.st,
+            Some(o) => retry_pt(a.node.st, c, o, storage),
+        }
+    &&& a.alive && m_scoped(c, h0, a.node.ops) ==> qs::inv(a.node.st.0)
+            && (a.pend matches Some(o) ==> (m_pre(a.node.st, o) ==> qs::inv(QM::next(c, a.node.st, o).0)))
 }
 
 /// A close added to the log: the record of applications gains it.
@@ -258,21 +325,222 @@ pub proof fn lemma_ard_grows(i: int, ctx: NodeContext, h0: HView, a: Seq<Event>,
     lemma_aread_grows::<QM>(aconsts(i, ctx), h0, adones(a), adones(b));
 }
 
-/// The answers the reading's log records are the answers of the log's first closes: the operations it applied are
-/// the first applications, all of them while it is alive.
+/// [QD18] The completed applications of a history are its answers that are not service errors.
+pub proof fn lemma_comp_cans(h: Seq<Seg>)
+    ensures
+        comp(h.map_values(|s: Seg| adone(s))).len() == cans(resps(h)).len(),
+        forall|j: int| 0 <= j < cans(resps(h)).len() ==>
+            (#[trigger] cans(resps(h))[j]) == ((comp(h.map_values(|s: Seg| adone(s)))[j]).o, comp(h.map_values(|s: Seg| adone(s)))[j].r),
+    decreases h.len(),
+{
+    if h.len() > 0 {
+        let d = h.drop_last();
+        lemma_comp_cans(d);
+        assert(h.map_values(|s: Seg| adone(s)).drop_last() =~= d.map_values(|s: Seg| adone(s)));
+        assert(resps(h).drop_last() =~= resps(d));
+        assert(resps(h).last() == (h.last().op, h.last().r));
+        assert(h.map_values(|s: Seg| adone(s)).last() == adone(h.last()));
+    }
+}
+
+/// [QD18] The answers the reading's log records are the log's first answers that are not service errors: the
+/// operations it applied are the first completed applications, all of them while it is alive.
 pub proof fn lemma_ard_first(i: int, ctx: NodeContext, h0: HView, ev: Seq<Event>)
     ensures ({
         let a = ard(i, ctx, h0, ev);
-        &&& a.node.ops.len() <= hist(ev).len()
+        let cs = cans(resps(hist(ev)));
+        &&& a.node.ops.len() <= cs.len()
         &&& a.rs.len() == a.node.ops.len()
-        &&& a.alive ==> a.node.ops.len() == hist(ev).len()
-        &&& forall|j: int| 0 <= j < a.node.ops.len() ==> a.node.ops[j] == (#[trigger] hist(ev)[j]).op && a.rs[j] == hist(ev)[j].r
+        &&& a.alive ==> a.node.ops.len() == cs.len()
+        &&& forall|j: int| 0 <= j < a.node.ops.len() ==> (#[trigger] cs[j]) == (a.node.ops[j], a.rs[j])
     }),
 {
     lemma_aread_first::<QM>(aconsts(i, ctx), h0, adones(ev));
+    lemma_comp_cans(hist(ev));
     let a = ard(i, ctx, h0, ev);
-    assert forall|j: int| 0 <= j < a.node.ops.len() implies a.node.ops[j] == (#[trigger] hist(ev)[j]).op && a.rs[j] == hist(ev)[j].r by {
-        assert(adones(ev)[j] == adone(hist(ev)[j]));
+    let cs = cans(resps(hist(ev)));
+    assert forall|j: int| 0 <= j < a.node.ops.len() implies (#[trigger] cs[j]) == (a.node.ops[j], a.rs[j]) by {
+        assert(a.node.ops[j] == comp(adones(ev))[j].o);
+    }
+}
+
+// ---------------------------------------------------------------
+// [QD18] One application against the reading: a completed application, a failed attempt, a replay
+// ---------------------------------------------------------------
+
+/// L5 for P1's scope and acceptance: two contexts that differ only in `peer_id` give the same.
+pub proof fn lemma_p1_ctx(s: ClusterState, a: NodeContext, b: NodeContext, o: ConsensusOperations)
+    requires ctx_shared(a) == ctx_shared(b),
+    ensures rp::p1_scope(s, a, o) == rp::p1_scope(s, b, o), rp::p1_accepts(s, a, o) == rp::p1_accepts(s, b, o),
+{
+    assert(a.is_distributed == b.is_distributed && a.max_collections == b.max_collections);
+}
+
+/// What `retried_one` says of the storage before and after one attempt, when its hypothesis holds.
+pub open spec fn retried_s(s0: ClusterState, s1: ClusterState, ctx: NodeContext, o: ConsensusOperations, r: StorageResult<bool>,
+    reload: bool) -> bool {
+    let acts = rp::p1_acts(s0, o);
+    &&& r is Ok ==> rp::p1_accepts(s0, ctx, o) && view(s1) == qa::apply_all(view(s0), acts) && rp::p1_kept(s0, s1, o)
+    &&& r is Err ==> (s1 == s0 && !rp::p1_accepts(s0, ctx, o) && !reload)
+        || (reload && rp::p1_accepts(s0, ctx, o) && rp::traj_point(view(s0), acts, view(s1)) && rp::p1_kept(s0, s1, o))
+}
+
+/// THE REPLAY AT THE READING (P1 in the run). Storage `x` is where failed attempts of `o` left it, the first begun
+/// at compared part `h`; one more attempt takes it to `s1` with result `r`. P1 covers the operation at `x`. If the
+/// attempt completed (a success, or the plan's rejection), storage's compared part is the machine's step from `h`:
+/// where one application from `h` leads. If it failed again, storage is again where failed attempts leave it.
+pub proof fn lemma_retry_step(h: HView, ctx: NodeContext, o: ConsensusOperations, x: ClusterState, s1: ClusterState,
+    r: StorageResult<bool>, reload: bool)
+    requires
+        retry_pt(h, ctx_shared(ctx), o, x),
+        QM::scope(ctx_shared(ctx), h, o),
+        rp::p1_scope(x, ctx, o) ==> retried_s(x, s1, ctx, o, r, reload),
+        agree::p3_scope(x, ctx, o) && completed(r) ==> hview(s1) == agree::p3_next(x, ctx, o),
+        r is Err && !(r->Err_0 is ServiceError) ==> s1 == x && !reload,
+    ensures
+        rp::p1_scope(x, ctx, o),
+        completed(r) ==> hview(s1) == QM::next(ctx_shared(ctx), h, o),
+        !completed(r) ==> retry_pt(h, ctx_shared(ctx), o, s1),
+{
+    let c = ctx_shared(ctx);
+    let w = some_state(h);
+    let a0 = rp::p1_acts(w, o);
+    lemma_p1_ctx(w, c, ctx, o);
+    lemma_p1_ctx(x, c, ctx, o);
+    assert(ctx_shared(c) == c);
+    if hview(x) == h {
+        // nothing of the plan took effect: an attempt from the first state
+        rp::lemma_p1_same_hview(w, x, ctx, o);
+        lemma_machine(x, ctx, o);
+        if !completed(r) && !(s1 == x) {
+            assert(rp::p1_kept(w, s1, o));
+        }
+    } else {
+        let j = choose|j: int| 0 <= j <= a0.len() && #[trigger] qa::apply_all(h.0, a0.take(j)) == view(x);
+        rp::lemma_p1_retry(w, x, c, o, j);
+        let again = rp::p1_acts(x, o);
+        if r is Ok {
+            // the replay reaches the goal; the aliases and the peers are the first state's
+            assert(view(s1) == qa::apply_all(h.0, a0));
+            assert(hview(s1) == QM::next(c, h, o));
+        } else if completed(r) {
+            // rejected: the crash had reached the goal
+            assert(view(x) == qa::apply_all(h.0, a0));
+            assert(hview(x) == QM::next(c, h, o));
+        } else if !(s1 == x) {
+            // a crash during the replay: on the first plan's trajectory
+            let k = choose|k: int| 0 <= k <= again.len() && #[trigger] qa::apply_all(view(x), again.take(k)) == view(s1);
+            rp::lemma_shaped_prefix(h.0, a0, j, again, k);
+            assert(rp::p1_kept(w, s1, o));
+        }
+    }
+}
+
+/// P2 for one completed application, from a state that satisfies P2's invariant, of an operation that meets the
+/// refinement's premises there: the model's step (`applied_one`), a stutter (`stuttered_one`), or the plan's
+/// rejection keeps the invariant (`theorem_p2_step`).
+pub proof fn lemma_p2_direct<C: CollectionContainer>(m0: ConsensusManager<C>, m1: ConsensusManager<C>, o: ConsensusOperations,
+    r: StorageResult<bool>)
+    requires
+        m0.host_inv(), qs::inv(view(m0.storage())), m_pre(hview(m0.storage()), o), completed(r),
+        applied_one(m0, m1, o, r), stuttered_one(m0, m1, o, r),
+        r is Err ==> m1.storage() == m0.storage(),
+    ensures qs::inv(view(m1.storage())),
+{
+    let s0 = m0.storage();
+    let w = some_state(hview(s0));
+    assert(hview(w) == hview(s0));
+    if r is Ok && !local_op(o) {
+        let op = op_view_w(w, o).unwrap();
+        lemma_same_hview(w, s0, o, op, Seq::empty());
+        crate::protocol::Qdrant::p2::theorem_p2_step(view(s0), op);
+    }
+}
+
+/// P2 for the operation a failed first attempt leaves the reading waiting for: where one application leads
+/// satisfies P2's invariant, if the operation meets the refinement's premises (`p2_one`: the first attempt's plan
+/// refines the model's step).
+pub proof fn lemma_p2_first<C: CollectionContainer>(m0: ConsensusManager<C>, o: ConsensusOperations)
+    requires
+        m0.host_inv(), p2_one(m0, o),
+        QM::retriable(ctx_shared(m0.toc_s().spec_node_context()), hview(m0.storage()), o),
+        m_pre(hview(m0.storage()), o),
+    ensures qs::inv(QM::next(ctx_shared(m0.toc_s().spec_node_context()), hview(m0.storage()), o).0),
+{
+    let s0 = m0.storage();
+    let ctx = m0.toc.spec_node_context();
+    let c = ctx_shared(ctx);
+    let w = some_state(hview(s0));
+    assert(hview(w) == hview(s0));
+    let op = op_view_w(w, o).unwrap();
+    lemma_same_hview(w, s0, o, op, Seq::empty());
+    rp::lemma_p1_same_hview(w, s0, c, o);
+    lemma_p1_ctx(s0, c, ctx, o);
+    lemma_machine(s0, ctx, o);
+}
+
+/// THE AGREEMENT LOG'S COUPLING OVER ONE APPLICATION (`apply_normal_entry`): `m0` before, `m1` after the attempt
+/// (`apply_with_state_machine`, whose postconditions are the premises), `m2` after the application's close `seg`
+/// joined the log. The coupling holds again; the reading gained the operation, or nothing; while it is alive, it
+/// gained the operation exactly if the application completed.
+pub proof fn lemma_agree_step<C: CollectionContainer>(m0: ConsensusManager<C>, m1: ConsensusManager<C>, m2: ConsensusManager<C>,
+    o: ConsensusOperations, r: StorageResult<bool>, seg: Seg)
+    requires
+        applied_one(m0, m1, o, r), retried_one(m0, m1, o, r), stuttered_one(m0, m1, o, r), p3_one(m0, m1, o, r), p2_one(m0, o),
+        r is Err && !(r->Err_0 is ServiceError) ==> m1.storage() == m0.storage() && (m0.host_inv() ==> m1.host_inv())
+            && !m1.state_machine_s().needs_reload,
+        m1.toc_s().spec_node_context() == m0.toc_s().spec_node_context(),
+        m2.toc_s() == m1.toc_s() && m2.persistent_s() == m1.persistent_s() && m2.state_machine_s() == m1.state_machine_s(),
+        m2.events_s()@@.h0 == m0.events_s()@@.h0 && m2.events_s()@@.me == m0.events_s()@@.me,
+        adones(m2.events_s()@@.ev) == adones(m0.events_s()@@.ev).push(adone(seg)),
+        seg.op == o && seg.r == r,
+    ensures
+        m0.agree_inv() ==> m2.agree_inv(),
+        m2.aread().node.ops == m0.aread().node.ops || m2.aread().node.ops == m0.aread().node.ops.push(o),
+        m2.aread().alive ==> m2.aread().node.ops == m0.aread().node.ops + (if completed(r) { seq![o] } else { Seq::<ConsensusOperations>::empty() }),
+{
+    reveal(agree_core);
+    let me = m0.events@@.me;
+    let ctx = m0.toc.spec_node_context();
+    let c = ctx_shared(ctx);
+    let h0 = m0.events@@.h0;
+    let a0 = m0.aread();
+    let a1 = m2.aread();
+    let (s0, s1) = (m0.storage(), m1.storage());
+    lemma_aread_push::<QM>(aconsts(me, ctx), h0, adones(m0.events@@.ev), adone(seg));
+    lemma_aread_run::<QM>(aconsts(me, ctx), h0, adones(m0.events@@.ev));
+    assert(m2.storage() == s1 && m2.host_inv() == m1.host_inv());
+    assert(a0.node.ops + seq![o] =~= a0.node.ops.push(o));
+    assert(a0.node.ops + Seq::<ConsensusOperations>::empty() =~= a0.node.ops);
+    if a1.alive && m0.agree_inv() {
+        let h = a0.node.st;
+        assert(QM::scope(c, h, o));
+        if a0.pend is None {
+            lemma_machine(s0, ctx, o);
+            if completed(r) {
+                // the machine's step (`p3_one`)
+                assert(hview(s1) == QM::next(c, h, o));
+                if m_scoped(c, h0, a1.node.ops) {
+                    assert(a1.node.ops.drop_last() =~= a0.node.ops);
+                    lemma_p2_direct(m0, m1, o, r);
+                }
+            } else {
+                // a first failure: the reading waits
+                let w = some_state(h);
+                assert(hview(w) == h);
+                assert(retry_pt(h, c, o, s0));
+                lemma_retry_step(h, ctx, o, s0, s1, r, m1.state_machine.needs_reload);
+                if m_scoped(c, h0, a1.node.ops) && m_pre(h, o) {
+                    lemma_p2_first(m0, o);
+                }
+            }
+        } else {
+            // an attempt of the operation the reading waits for
+            lemma_retry_step(h, ctx, o, s0, s1, r, m1.state_machine.needs_reload);
+            if completed(r) && m_scoped(c, h0, a1.node.ops) {
+                assert(a1.node.ops.drop_last() =~= a0.node.ops);
+            }
+        }
     }
 }
 

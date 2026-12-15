@@ -14,13 +14,15 @@ place and undone, so run it in a clean checkout of its own (it refuses a dirty t
                  qd12-mixed-wf, qd12-mixed-listing,
                  qd13-mv-start, qd13-mv-keys, qd13-mv-abort, qd13-mv-vacuity,
                  qd13-w-start, qd13-w-remove, qd13-w-dead, qd13-w-deadscope, qd13-w-vacuity,
-                 qd14-nocross, qd14-sentsame, qd14-recvdsame, qd14-rxdrop, qd14-lint)
+                 qd14-nocross, qd14-sentsame, qd14-recvdsame, qd14-rxdrop, qd14-lint,
+                 qd18-nopremise, qd18-delete, qd18-otherop, qd18-serviceanswer, qd18-p2, qd18-restart, qd18-init,
+                 qd18-vacuity)
   A control whose module is LINT runs scripts/io_boundary_lint.py instead of the verifier; it must report the mutation.
 """
 import os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-VERUS = os.path.expanduser("~/.local/verus-shim/verus-1018")
+VERUS = os.path.expanduser("~/.local/verus-shim/verus-1211")
 ENTRY = "src/ports/qdrant/host/entry.rs"
 BRIDGE = "src/ports/qdrant/host/dist_bridge.rs"
 EVENTS = "src/ports/qdrant/host/events.rs"
@@ -36,12 +38,12 @@ CONTROLS = {
     "qd9-norecord": (ENTRY, "            self.events.borrow_mut().update(el, ());\n        }\n        self.notify_operation(", "        }\n        self.notify_operation(",
         "ports::qdrant::host::entry",
         "the send rule: an answer handed out with no close recorded in the log (the notifier's precondition)"),
-    "qd9-noscope": (DISTLOG, "        if p.alive && d.completed && M::scope(c.c, p.node.st, d.o) {\n            al_apply::<M>(&mut g, d.o, d.r);",
-        "        if p.alive && d.completed {\n            al_apply::<M>(&mut g, d.o, d.r);",
+    "qd9-noscope": (DISTLOG, "    p.alive && M::scope(c.c, p.node.st, d.o) && (p.pend is None || p.pend == Some(d.o))\n",
+        "    p.alive && (p.pend is None || p.pend == Some(d.o))\n",
         "protocol::Qdrant::dist_log",
         "certification: the reading keeps a segment for an operation outside the machine's scope (the handle refuses it)"),
     "qd9-incomplete": (AGREE, "    r is Ok || !(r->Err_0 is ServiceError)\n}", "    true\n}",
-        "ports::qdrant::host::entry",
+        "ports::qdrant::host::agreement",
         "StateMatch: the reading keeps a segment for an application that did not complete (a service error)"),
     "qd9-otherresult": (ENTRY, "let ghost seg = Seg { op: operation, label: reading(m0, operation, result), r: result };",
         "let ghost seg = Seg { op: operation, label: reading(m0, operation, result), r: Ok(true) };",
@@ -50,6 +52,34 @@ CONTROLS = {
     "qd9-vacuity": (BRIDGE, "    (sched, ds)\n}", "    assert(false);\n    (sched, ds)\n}",
         "ports::qdrant::host::dist_bridge",
         "vacuity: the end-to-end theorem's premises do not prove false"),
+    # QD18 (roadmap.md §18): the run driven by the entry point, with failed attempts, replays and restarts; P2 and P4
+    "qd18-nopremise": (AGREE, "    &&& rp::p1_scope(w, c, o) && rp::p1_premises(w, o) && !rp::p1_deletes(o) && !local_op(o)\n    &&& hview(s) == h ||",
+        "    &&& rp::p1_scope(w, c, o) && !rp::p1_deletes(o) && !local_op(o)\n    &&& hview(s) == h ||",
+        "ports::qdrant::host::agreement",
+        "P1 in the run: a replay without P1's premises at the first state (the witnessed defects L9, E1, E1b, E1c)"),
+    "qd18-delete": (AGREE, "    &&& rp::p1_scope(w, c, o) && rp::p1_premises(w, o) && !rp::p1_deletes(o) && !local_op(o)\n    &&& hview(s) == h ||",
+        "    &&& rp::p1_scope(w, c, o) && rp::p1_premises(w, o) && !local_op(o)\n    &&& hview(s) == h ||",
+        "ports::qdrant::host::agreement",
+        "P1 in the run: a replayed deletion read as one application (P1 says nothing of the aliases it leaves)"),
+    "qd18-otherop": (DISTLOG, "    p.alive && M::scope(c.c, p.node.st, d.o) && (p.pend is None || p.pend == Some(d.o))\n",
+        "    p.alive && M::scope(c.c, p.node.st, d.o)\n",
+        "ports::qdrant::host::agreement",
+        "P1 in the run: after a failed attempt the reading takes another operation's application"),
+    "qd18-serviceanswer": (AGREE, "} else if completed(rs.last().1) { cans(rs.drop_last()).push(rs.last()) }", "} else if true { cans(rs.drop_last()).push(rs.last()) }",
+        "ports::qdrant::host::agreement",
+        "P4: a service error's answer read as an answer of the spec (it answers an application that did not complete)"),
+    "qd18-p2": (AGREE, "    local_op(o) || (op_view_w(w, o) is Some && premises_w(w, op_view_w(w, o).unwrap()))\n", "    true\n",
+        "ports::qdrant::host::agreement",
+        "P2 along the run: without the refinement's premises on the operations applied"),
+    "qd18-restart": (BRIDGE, "    &&& b.persistent == a.persistent && b.toc == a.toc && b.wal == a.wal\n", "    &&& b.wal == a.wal\n",
+        "ports::qdrant::host::dist_bridge",
+        "the run's steps: a restart that does not keep storage"),
+    "qd18-init": (BRIDGE, "    &&& m.host_inv()\n    &&& hview(m.storage()) == cfg.s0\n", "    &&& m.host_inv()\n",
+        "ports::qdrant::host::dist_bridge",
+        "the run's start: a manager whose storage is not the configuration's start"),
+    "qd18-vacuity": (AGREE, "            rp::lemma_shaped_prefix(h.0, a0, j, again, k);\n", "            rp::lemma_shaped_prefix(h.0, a0, j, again, k);\n            assert(false);\n",
+        "ports::qdrant::host::agreement",
+        "vacuity: a crash during a replay is not excluded by the premises"),
     # QD10 (roadmap.md §11): the event log read as a ticket history of the library
     "qd10-stutter": (EVENTS, "        Label::Stutter => end.0 == start.0,\n", "        Label::Stutter => true,\n",
         "ports::qdrant::host::events",
@@ -212,7 +242,8 @@ def run(name, verus):
         if module == "LINT":
             r = subprocess.run([sys.executable, "scripts/io_boundary_lint.py"], cwd=ROOT, capture_output=True, text=True)
         else:
-            r = subprocess.run([verus, "--crate-type=dylib", "src/lib.rs", "--verify-module", module], cwd=ROOT,
+            cfg = subprocess.run(["bash", "scripts/verus_cfg.sh", verus], cwd=ROOT, capture_output=True, text=True).stdout.split()
+            r = subprocess.run([verus, *cfg, "--crate-type=dylib", "src/lib.rs", "--verify-module", module], cwd=ROOT,
                                capture_output=True, text=True)
     finally:
         open(p, "w").write(orig)

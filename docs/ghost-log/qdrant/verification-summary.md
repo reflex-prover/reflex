@@ -44,30 +44,43 @@ operation into storage actions) and the part of the consensus manager that drive
 `apply_normal_entry`, `apply_with_state_machine`). The properties (`roadmap.md` §3): P1, a replay after a
 crash converges; P2, the metadata invariants; P3, agreement; P4, a client is answered after the apply.
 
-Five statements, not joined in one theorem:
+One theorem carries the four properties since QD18 (2026-12-14, `roadmap.md` §18): `theorem_exec_qdrant`
+(`host/dist_bridge.rs`). The statements under it, and the two that stand beside it:
 
 | Statement | Covers | Conclusion |
 |---|---|---|
-| `theorem_p2`, `theorem_p2_step`, `theorem_p2_init` (`src/protocol/Qdrant/p2.rs`, `safety.rs`) | every operation of the abstract model | **P2** of the model |
-| the postconditions of `apply_with_state_machine` and `apply_normal_entry` (`host/state_machine.rs`, `host/entry.rs`) | one committed entry in scope, under the driver's invariant | a success takes the model's step on storage (`applied_one`); **P4** for one entry (`responded_one`); the compared part afterwards is a function of the compared part, the shared context and the operation (`p3_one`) |
-| `apply_until_done`, `apply_until_done_w` (`host/retry.rs`), with `replay_*` (`replay.rs`) | one operation attempted any number of times, each failed attempt stopping after a prefix of its plan | **P1**: storage ends where one successful attempt leaves it |
-| `theorem_events_refine` (`host/events.rs`) | one peer's event log while it reads as the model | the log's certified states form a behavior of the model-level protocol and end at the log's replay |
-| `theorem_exec_qdrant` (`host/dist_bridge.rs`), with `theorem_apply_safety` (`src/protocol/Qdrant/dist_compose.rs`) | a committed log (node 0) and `n` peers whose boundaries satisfy the coupling | the logs have a schedule that is a behavior of `dist.rs` and ends in a state satisfying its invariant; two alive peers that applied the same number of operations hold the same compared part (**P3**) |
+| **`theorem_exec_qdrant`** (`host/dist_bridge.rs`), with `theorem_apply_safety` (`src/protocol/Qdrant/dist_compose.rs`) | a committed log (node 0) and `n` peers, each the manager as the host builds it and then driven by calls of `apply_entries` (a call that fails in the middle of an entry's plan included), restarts, and the host's bookkeeping between calls | **refinement**: the logs have a schedule that is a behavior of `dist.rs` and ends in a state satisfying its invariant; **P3**: a settled peer's compared part is the machine's run over the first committed operations, as many as it applied, so two settled peers that applied the same number agree; **P1**: a peer that waits for an entry's replay holds storage where failed attempts leave it, and once the replay completes it is settled, with one application of the operation; **P2**: at every point of a peer's run where it is settled and the operations it applied meet the refinement's premises, the model's view of its storage satisfies `inv`; **P4**: the answers handed out are the results of the applications the log closed, the `j`-th that is not a service error answers the `j`-th committed operation and is in the spec's network, and an answer is in the network only once its sender applied the operation |
+| used by it: `theorem_p2_step` (`src/protocol/Qdrant/p2.rs`; `theorem_p2`, `theorem_p2_init` beside it) | every operation of the abstract model | **P2** of the model |
+| used by it: the postconditions of `apply_with_state_machine`, `apply_normal_entry` and `apply_entries` (`host/state_machine.rs`, `host/entry.rs`) | one attempt at a committed operation; one committed entry; one call of the driver | a success takes the model's step on storage (`applied_one`); **P4** for one entry (`responded_one`); the compared part afterwards is a function of the compared part, the shared context and the operation (`p3_one`); the replay's goal satisfies P2's invariant (`p2_one`); the driver's step contract (`applied_entries`) |
+| used by it: `lemma_retry_step`, `lemma_agree_step` (`host/agreement.rs`), with `replay.rs` | one more attempt at an operation whose earlier attempts failed | **P1** at the agreement log's reading: the attempt completes where one application leads, or leaves storage where failed attempts leave it |
+| beside it: `apply_until_done`, `apply_until_done_w` (`host/retry.rs`), with `replay_*` (`replay.rs`, `replay_rs.rs`) | one operation attempted any number of times by a loop over one manager, each failed attempt stopping after a prefix of its plan | **P1**: storage ends where one successful attempt leaves it; `apply_until_done_w` for resharding and moves (`roadmap.md` §17) |
+| beside it: `theorem_events_refine` (`host/events.rs`) | one peer's event log while it reads as the model | the log's certified states form a behavior of the model-level protocol and end at the log's replay |
 
 The compared part (`hview`, `couple.rs`) is the model's view of the cluster state, the aliases and the peers'
-addresses and metadata; configurations, payload schemas, cluster metadata and the quota are not compared.
+addresses and metadata; configurations, payload schemas, cluster metadata and the quota are not compared. A peer
+is *settled* when its agreement log's reading is alive and waits for no replay (`dist_bridge::settled`).
 
-What the statements do not say together:
+What the theorem does not say:
 
-- **The run theorem takes the peers' boundaries as a premise** (`p_run_ok`). No statement in
-  the tree starts from a manager driven by calls of `apply_entries` and ends at the theorem's conclusion.
-- **The run theorem has no premise about operations.** The refinement's premises (§4) enter through the
-  machine's scope: a peer's reading is alive until the first application that did not complete or was out of
-  scope, and P3 is concluded for alive peers only.
-- **P1 and the run are apart.** The run has no restart. Nothing in the tree calls `apply_until_done` or
-  `apply_until_done_w`.
-- **P2 is not stated of a peer's storage along a run.** It is proved of the model, and at the code for one
-  accepted plan (`theorem_plan_keeps_p2`, in the scope without moves).
+- **The run's steps are contracts, not code.** A step is what `apply_entries` ensures (`entry::applied_entries`), a
+  restart as `restarted` describes one, or the host's bookkeeping (`hosted`). That every step of a peer's real run is
+  one of these, from a manager as `p_init` describes it, is the host's (D3); the port has no constructor and no
+  start-up code.
+- **The theorem has no premise about operations.** The refinement's premises (§4) enter through the machine's
+  scope and, for P2, through a condition in the conclusion (`m_scoped`: the operations a peer applied meet the
+  premises where they were applied). A peer's reading is alive until the first application that was out of scope,
+  or that failed where no replay is covered; P3 and P2 are concluded for settled peers only.
+- **P1 is in the run for the first slice only.** A failed attempt is replayed in the reading where P1's first
+  statement covers the operation (`replay.rs`: `p1_scope` and `p1_premises` at the state where the first attempt
+  began), except a deletion. A failed attempt of a deletion, of a resharding operation, or of an operation with
+  moves registered (`apply_until_done_w`'s scope) ends the peer's reading. Nothing calls `apply_until_done` or
+  `apply_until_done_w`; the run uses the first one's lemmas.
+- **A service error's answer is outside P4.** Qdrant tells the waiting client of a service error before any
+  application of the entry completed; the theorem reads such an answer as no message of the specification (T3).
+- **The event log's refinement stands beside the theorem**: `theorem_events_refine` is about a log that reads as
+  the model, and a failed attempt ends that reading.
+- **A crash that is not a failed call is not a step**: a process that dies between two actions of a plan returns
+  nothing and records no close; the run's points are the returns of calls.
 - **The verified driver is not code a Qdrant build runs.** The trusted bodies of `host/` are `unimplemented!`
   stand-ins, and the fork mounts only the CSM (`perf.md` §1).
 
@@ -102,8 +115,10 @@ VIR dump the port has 325 executable functions, 90 of them with an `external_bod
 **T3.** The run theorem compares two records with the specification's messages (`p_run`,
 `host/dist_bridge.rs`).
 
-- *Out.* The send record `responses` holds what `notify_operation` handed the notifier; the `j`-th answer
-  reads as `Reply { from: me, idx: j, o, r }` (`replies_sent`, `reply_msg`).
+- *Out.* The send record `responses` holds what `notify_operation` handed the notifier; the `j`-th answer that
+  is not a service error reads as `Reply { from: me, idx: j, o, r }` (`replies_sent`, `cans`, `reply_msg`). A
+  service error reads as no message: it answers an attempt that did not complete (since QD18; until then the
+  record's `j`-th answer was read, and a service error ended the reading).
 - *In.* The receive record `recvd` holds each entry handed to `apply_normal_entry` with its reading. The
   reading is not a function of the entry: it is fixed when the application returns (`rx_reading`),
   `Some(Entry { to: me, idx: j, o })` when the peer's agreement log took the operation as its `j`-th, `None`
@@ -166,8 +181,8 @@ An external contract is something the verified code cannot check and somebody el
 |---|---|---|---|
 | D1 | One committed sequence: the committed log commits operations in one order and serves the operation at an index as committed; its calls do not overlap and its records match its log | consensus: raft-rs, Qdrant's Ready loop and `Storage`, the WAL | `committed_ok`: node 0's log certified as the specification's committed log (`node_cert_from`), `node_ok`, `timing_ok` |
 | D2 | Every entry a peer's applier took, read as the peer's `j`-th operation, was served by the committed log to that peer for index `j`, by a call that had returned before | consensus, and the host's apply queue | `net_ok` over `rx_msgs(recvd)` and node 0's sends |
-| D3 | The host builds the manager with an empty log and records and a coupled cache, and changes it only through the entry points, one call at a time | Qdrant's consensus thread | `p_run_ok`: the first log empty, `p_bound` at every boundary (`agree_inv`, `io_inv`, `rx_inv`), `p_call`, `timing_ok` |
-| D4 | One cluster: every peer starts from the same compared part, has its own index, and has the same node configuration but for `peer_id` | the deployment, the operator (finding L5) | `events.h0 == cfg.s0`, `events.me == i`, `ctx_shared(node_context) == cfg.c` in `p_bound` |
+| D3 | The host builds the manager with an empty log and records and a coupled cache; from there every step is a call of `apply_entries` in scope, a restart that keeps what is on disk and loses the cache, or its own bookkeeping of the WAL and the apply queue; one step at a time | Qdrant's consensus thread | `p_driven`: `p_init` at the start, `p_step` at every step (`entries_pre` and `applied_entries`; `restarted`; `hosted`), `timing_ok` |
+| D4 | One cluster: every peer starts from the same compared part, in its log and in its storage, has its own index, and has the same node configuration but for `peer_id` | the deployment, the operator (finding L5) | `events.h0 == cfg.s0`, `hview(storage) == cfg.s0`, `events.me == i`, `ctx_shared(node_context) == cfg.c` in `p_init` |
 | D5 | Storage: an action that succeeds changes the stored cluster state as `ClusterState::apply_action` changes the cache; one that fails took effect whole or not at all and is reported as a service error; a read returns the stored state; nothing else writes the compared part | Qdrant's table of contents, collection and persistent-state code; the API threads | C1: the `ensures` of `apply_action` (`host/action_applier.rs`) and of `read_cluster_state`; C4 (`env_ops`) |
 | D6 | The WAL returns the entry stored at a raft index; writing the state file changes nothing the driver reads | Qdrant's WAL and state-file code | C3: `ConsensusOpWal::entry` (`spec_wal_entry`), `Persistent::save`, `save_if_dirty` |
 | D7 | An entry's bytes decode to one operation, or fail with a service error | serde_cbor and the operations' serialization | `operation_of_entry` (`spec_entry_op`) |
@@ -178,14 +193,22 @@ The list was made from the premise of `theorem_exec_qdrant` (`q_exec_pre`: four 
 the public functions of `ConsensusManager`, `Persistent` and `ConsensusStateMachine` (the machine's six carry
 none), the `requires` of the two retry functions, the `CollectionContainer` trait, and the trusted items that
 state something about code outside the port. Not contracts: the node's own invariants (`host_inv`,
-`node_inv`, `events_inv`, `agree_inv`, `io_inv`, `rx_inv`), which every entry point keeps; and the send rule
-on `notify_operation`, discharged by `apply_normal_entry`, its only caller.
+`node_inv`, `events_inv`, `agree_inv`, `io_inv`, `rx_inv`), which every entry point keeps (since QD18 the
+theorem derives `agree_inv`, `io_inv` and `rx_inv` at every point of a run from `p_init` and the steps:
+`lemma_p_driven`); and the send rule on `notify_operation`, discharged by `apply_normal_entry`, its only caller.
+
+The theorem's premise in full (`q_exec_pre`), clause by clause: the number of peers is the configuration's; the
+committed log's contract (`committed_ok`, D1); every peer's run is driven (`p_driven`, D3 and D4; its `timing_ok`
+says a peer's steps do not overlap); every entry a peer took was served before by the committed log to that peer
+(`net_ok`, D2).
 
 **Premises that exclude witnessed bugs are owed by nobody.** The refinement's premises include `k1_free`,
 `l8_free` and the clauses for K2 to K5 and L10; the retry adds `l9_free`, `e1_free`, `e1b_free`, `e1c_free`.
 Qdrant accepts the operations they exclude (`findings.md`, with witnesses on the pin), so they are not a duty
 of the proposer. They are scope (§4): the theorems do not cover a peer from the point it applies such an
-operation.
+operation. In the run theorem none of them is a premise: the refinement's are in the machine's scope
+(`p3_scope`) and in P2's condition (`m_pre`); the retry's are in `retriable`, where a failed attempt may be
+replayed in the reading.
 
 **D1 and D2 stand where a theorem about consensus would.** The Ready loop, `Storage`, the snapshot path and
 the WAL are not ported, and no statement in the tree connects node 0's contract to the raft-rs case. D2 is
@@ -202,7 +225,7 @@ the one known outside writer leaves alone (`host.md`).
 
 **Which statement needs which.** P2 of the model needs none. The per-operation statements and the retry need
 D5, D6 (for `apply_entries`), D7, D9 and the invariants of D3. The run theorem needs D1 to D4, and D5 to D9
-through the entry points that keep its boundaries.
+through the contract of the entry point its steps are calls of.
 
 ## 4. Scope
 
@@ -210,13 +233,16 @@ Not assumptions: places the theorems do not reach.
 
 - A changing peer set: no configuration-change entry in an applied range (`no_conf_changes`); its handler is
   trusted and answers an `AddPeer` past the send wrapper.
-- Restart, snapshot installation and start: not in the port. After a service error the run theorem says
-  nothing more of that peer.
+- Restart, snapshot installation and start: not in the port. The run theorem has a restart as a step of its own
+  description (`restarted`: what is on disk stays, the cache is rebuilt). After a service error in the middle of
+  an operation's plan the theorem follows the peer through the replay where the first slice's P1 covers the
+  operation and it is not a deletion; after any other service error it says nothing more of that peer.
 - Operations outside `p3_scope` (`agree.rs`), among them shard keys and a transfer's restart and recovery
   step. The first one a peer applies ends its reading.
 - Runs that trigger a known defect (K1, L8, K2 to K5, L10; for P1 also L9, E1, E1b, E1c, L13, L14): excluded
   by the premises (§3).
-- P1 with moves registered holds under further premises (`w_pre`, `roadmap.md` §17).
+- P1 with moves registered holds under further premises (`w_pre`, `roadmap.md` §17), as a statement about one
+  manager (`apply_until_done_w`); it is not in the run theorem.
 - Mixed-version clusters: removals and deactivations in a move are covered only where every peer reports the
   cancellation fix (`cancellation_fixed`).
 - What the compared part leaves out (§1), and effects outside `ClusterState`: transfer drivers, proxies,
@@ -242,7 +268,10 @@ All from the tree at `241f1408`.
 - 325 / 90: the port's executable functions in the VIR dump, and those with an `external_body`.
 - T2: the raft-rs index's count of the library. The table axioms: `docs/dev/verus-2026-12.md`.
 
-From reading, not from a tool: the five statements, the nine duties, the group descriptions, the scope.
+From reading, not from a tool: the statements of §1, the nine duties, the group descriptions, the scope. §1,
+the T3 paragraph, D3, D4 and the restart and P1 items of §4 were rewritten for QD18 at the tree that holds it; the
+sizes and the counts of §2 are as measured at `2e7ee9f9` and were not measured again (QD18 adds proof lines, one
+definition to the send reading, and no trusted item).
 
 Not done:
 
