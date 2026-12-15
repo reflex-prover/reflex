@@ -939,3 +939,11 @@ premises; a replayed deletion; the reading taking another operation while it wai
 as an answer of the spec; P2 without the premises on the operations; a restart that does not keep storage; a start
 whose storage is not the configuration's; `assert(false)` in the branch of a crash during a replay. The anchors of
 `qd9-noscope` and `qd9-incomplete` moved with the reading.
+
+**What ran (2026-12-14).** Code of commit `0f56f3d2`, Verus 0.2026.12.11 with `--cfg vstd_hash_wf`, default
+resource limit, whole crate: 13,294 verified, 0 errors, exit 0, no trigger notes. The four lints pass. The eight
+`qd18-*` controls and `qd9-noscope`, `qd9-incomplete`, `qd9-vacuity` were run on `0f56f3d2` (module runs) and all
+fail. `qd9-vacuity` (`assert(false)` at the end of `theorem_exec_qdrant`) fails by exceeding the resource limit,
+not by a failed assertion, so it is weaker evidence than the others; `qd18-vacuity` fails by a failed assertion.
+The other controls of the script were not rerun; `qd12-vacuity` and `qd12-mv-vacuity` had lost their anchors in
+`plan.rs` before this step.
