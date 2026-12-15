@@ -30,8 +30,7 @@ impl Handler for Ctx {
 
 mod original {
     use super::*;
-    use vstd::prelude::*;
-    verus! { fn erased<T>() -> Ghost<T> { Ghost(arbitrary()) } }
+    use capture::ports::pqsee::coupling::{TcpPort,TlsPort,QuicPort};
     // INSERT pending
     // INSERT limit
     // INSERT tcp
@@ -54,26 +53,26 @@ mod original {
     }
     fn tcp(seq:Option<u32>, calls:&[(u32,Vec<u8>)]) {
         let mut x=Endpoint{next_seq:seq,..Default::default()};
-        let mut y=port_tcp::Endpoint::new(seq);
+        let mut y=TcpPort::new(seq);
         for (n,b) in calls {
-            assert_eq!(x.accept(*n,b),y.accept(*n,b,erased()));
+            assert_eq!(x.accept(*n,b),y.accept(*n,b));
             assert_eq!((x.next_seq,x.next,x.lost,x.size,x.pending_bytes,&x.pending),
-                (y.next_seq,y.next,y.lost,y.size,y.pending_bytes,&y.pending));
+                (y.core.next_seq,y.core.next,y.core.lost,y.core.size,y.core.pending_bytes,&y.core.pending));
         }
     }
     fn udp(calls:&[(u64,Vec<u8>)]) {
         let mut x=CryptoSink::default();
-        let mut y=port_udp::CryptoSink::new();
+        let mut y=QuicPort::new();
         for (n,b) in calls {
             let (mut a,mut c)=(vec![],vec![]);
-            assert_eq!(x.write(*n,b,&mut a),y.write(*n,b,&mut c,erased()));
+            assert_eq!(x.write(*n,b,&mut a),y.write(*n,b,&mut c));
             assert_eq!(a,c);
             assert_eq!((x.delivered,x.length,x.forwarded,x.finished,&x.header,&x.pending),
-                (y.delivered,y.length,y.forwarded,y.finished,&y.header,&y.pending));
+                (y.core.delivered,y.core.length,y.core.forwarded,y.core.finished,&y.core.header,&y.core.pending));
         }
     }
     fn tls(calls:&[(bool,Vec<u8>,u8)]) {
-        let (mut x,mut y)=(Tls::default(),port_tls::Tls::new());
+        let (mut x,mut y)=(Tls::default(),TlsPort::new());
         let (mut a,mut b)=(Ctx::default(),Ctx::default());
         for (side,data,mode) in calls {
             a.mode=*mode; b.mode=*mode;
@@ -81,7 +80,7 @@ mod original {
             let g=y.handshake_data(&mut b,*side,data);
             assert_eq!(f.is_err(),g.is_err());
             assert_eq!(a,b);
-            assert_eq!((&x.handshake,x.stopped,x.flipped),(&y.handshake,y.stopped,y.flipped));
+            assert_eq!((&x.handshake,x.stopped,x.flipped),(&y.core.handshake,y.core.stopped,y.core.flipped));
             if x.stopped || f.is_err() { break; }
         }
     }

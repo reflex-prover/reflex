@@ -36,3 +36,27 @@ tree with the calibration toolchain, the standalone build (including its
 shared modules) verified 275 obligations with 0 errors. The driver matched
 1,002 TCP, 1,002 QUIC and 1,055 TLS sequences, exit 0 in 2.740 s. This
 tests port fidelity and does not prove equality of the programs.
+
+## Instrumentation after e08115af
+
+`entries.rs` owns the two batch boundaries. The original TCP and QUIC
+methods run under exclusive borrow. A caller cannot see the returned
+chunks or access the lent output vector until the wrapper returns. A
+whole state write at that boundary comprises the private changes, with a
+postcondition from the inner call justifying it. No message crosses
+between these changes. The QUIC binding uses the witnessed consumed prefix
+of the concrete block removals. The TCP binding reads the actual batch.
+
+TLS must expose the body at dispatch. The same loop now takes the pair
+of interpreter and journal as receiver. It records feed, each dispatch,
+each continuation and final status separately. The early return of
+violation reporting is expanded so the same I/O error is recorded before
+return. Every callback and error arm remains in order. The driver calls
+the instrumented entries and reads the original state through their core.
+
+`Journal::record` opens with the permission for a complete action, performs
+the single abstract state write, sends the optional message and closes.
+`grows` retains the original start, log prefix and ordered projections.
+`scripts/pqsee/steps.sh` reads actual Verus intermediate code and requires
+all three steps to appear. Phase 5 verified 286 obligations in the standalone
+build and the comparison passed in 2.618 s, exit 0.

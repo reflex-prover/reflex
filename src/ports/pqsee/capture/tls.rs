@@ -1,5 +1,7 @@
 //! PQSee capture/tls.rs, Apache-2.0. Body handlers are supplied by the host.
 use vstd::prelude::*;
+use super::super::{record::*,coupling::*};
+use crate::protocol::Pqsee::model::{Tls as Frame, State, Act, Msg, Status, put, idle};
 use super::std_ops::copy_bytes;
 use super::handshake::{first_message, consumed, scan_from, frame_size};
 use crate::protocol::Pqsee::model::{Bytes, complete, size};
@@ -34,36 +36,64 @@ impl Tls {
         Self { handshake: [Vec::new(), Vec::new()], stopped: false, flipped: false }
     }
 
+}
+
+impl TlsPort {
     pub fn handshake_data<H:Handler>(&mut self, ctx: &mut H, is_orig: bool, data: &[u8]) -> (r:Result<(),()>)
-        requires !old(self).stopped,
-            old(self).handshake@[is_orig as int]@.len() + data.len() <= isize::MAX,
-        ensures ({
+        requires old(self).tls_inv(), !old(self).tls_view().halted, !old(self).core.stopped,
+            old(self).core.handshake@[is_orig as int]@.len() + data.len() <= isize::MAX,
+        ensures self.tls_inv(), grows(old(self).journal,self.journal),
+            rx(self.journal.log@@) == rx(old(self).journal.log@@).push(Msg::Handshake(is_orig,data@)),
+            tx(self.journal.log@@).len() > tx(old(self).journal.log@@).len(),
+            (if r is Err { tx(self.journal.log@@).last() == Msg::End(Status::Io) }
+                else if !self.core.stopped { tx(self.journal.log@@).last() == Msg::End(Status::Normal) }
+                else { tx(self.journal.log@@).last() == Msg::End(Status::Stop)
+                    || tx(self.journal.log@@).last() == Msg::End(Status::Malformed) }),
+            self.tls_view().halted == (r is Err || self.core.stopped),
+            ({
             let d = is_orig as int;
-            let b = old(self).handshake@[d]@ + data@;
-            &&& r is Err ==> self.handshake@[d]@ == b && self.handshake@[1-d]@ == old(self).handshake@[1-d]@
-            &&& r is Ok && self.stopped ==> self.handshake@[d]@.len() == 0
-            &&& r is Ok && !self.stopped ==> self.handshake@[d]@ == b.skip(scan_from(b,0))
-                && !complete(self.handshake@[d]@) && self.handshake@[1-d]@ == old(self).handshake@[1-d]@
+            let b = old(self).core.handshake@[d]@ + data@;
+            &&& r is Err ==> self.core.handshake@[d]@ == b && self.core.handshake@[1-d]@ == old(self).core.handshake@[1-d]@
+            &&& r is Ok && self.core.stopped ==> self.core.handshake@[d]@.len() == 0
+            &&& r is Ok && !self.core.stopped ==> self.core.handshake@[d]@ == b.skip(scan_from(b,0))
+                && !complete(self.core.handshake@[d]@) && self.core.handshake@[1-d]@ == old(self).core.handshake@[1-d]@
         }),
     {
+        let ghost origin = self.journal;
+        let ghost t = self.tls_view();
+        let ghost receipt = Msg::Handshake(is_orig,data@);
         let side = is_orig as usize;
-        self.handshake[side].extend_from_slice(data);
-        let ghost b = self.handshake@[side as int]@;
-        let whole = consumed(&self.handshake[side]);
+        self.core.handshake[side].extend_from_slice(data);
+        let ghost b = self.core.handshake@[side as int]@;
+        let ghost feed = Frame { active: Some(is_orig), ..put(t,is_orig,b) };
+        proof {
+            if is_orig { assert(b == t.b + data@); } else { assert(b == t.a + data@); }
+            assert(b == crate::protocol::Pqsee::model::buf(t,is_orig)+data@);
+            assert(self.journal.state() == State::Tls(t));
+        }
+        self.journal.record(Ghost(Act { input:Some(receipt),output:None }),Ghost(State::Tls(feed)));
+        proof { assert(rx(self.journal.log@@) =~= rx(origin.log@@).push(receipt)); }
+        let whole = consumed(&self.core.handshake[side]);
         let mut at = 0usize;
         loop
-            invariant_except_break !self.stopped,
+            invariant_except_break !self.core.stopped,
             invariant
-                side == is_orig as int,
-                self.handshake@[side as int]@ == b,
-                self.handshake@[1-side as int]@ == old(self).handshake@[1-side as int]@,
-                b == old(self).handshake@[side as int]@ + data@,
+                side == is_orig as int, self.journal.closed(),
+                origin == old(self).journal, grows(origin,self.journal),
+                receipt == Msg::Handshake(is_orig,data@),
+                rx(self.journal.log@@) == rx(origin.log@@).push(receipt),
+                feed.active == Some(is_orig), !feed.halted,
+                feed.a == self.core.handshake@[0]@, feed.b == self.core.handshake@[1]@,
+                self.journal.state() == State::Tls(Frame { at: at as int, waiting:self.core.stopped, ..feed }),
+                self.core.handshake@[side as int]@ == b,
+                self.core.handshake@[1-side as int]@ == old(self).core.handshake@[1-side as int]@,
+                b == old(self).core.handshake@[side as int]@ + data@,
                 at <= b.len() <= isize::MAX,
                 whole == scan_from(b,0), scan_from(b,at as int) == whole,
-            ensures !self.stopped ==> whole == at && !complete(b.skip(whole as int)),
+            ensures !self.core.stopped ==> whole == at && !complete(b.skip(whole as int)),
             decreases b.len()-at,
         {
-            let buffer = &self.handshake[side][at..];
+            let buffer = &self.core.handshake[side][at..];
             proof {
                 assert(buffer@ == b.subrange(at as int,b.len() as int));
                 reveal_with_fuel(scan_from, 2);
@@ -81,28 +111,72 @@ impl Tls {
                 assert(scan_from(b,at+end) == whole);
             }
             at += end;
-            match ctx.handshake_message(is_orig, msg_type, &body, &mut self.stopped, &mut self.flipped) {
+            let ghost prior = self.journal;
+            let ghost pending = Frame { at:at as int, waiting:true, ..feed };
+            let ghost msg = Msg::Dispatch(is_orig,msg_type,body@);
+            self.journal.record(Ghost(Act { input:None,output:Some(msg) }),Ghost(State::Tls(pending)));
+            proof { chain(origin,prior,self.journal); assert(rx(self.journal.log@@) =~= rx(prior.log@@)); }
+            match ctx.handshake_message(is_orig, msg_type, &body, &mut self.core.stopped, &mut self.core.flipped) {
                 Ok(()) => {}
-                Err(HandshakeError::Io(e)) => return Err(e),
+                Err(HandshakeError::Io(e)) => {
+                    self.finish_call(Ghost(Status::Io),Ghost(origin));
+                    return Err(e);
+                }
                 Err(HandshakeError::Malformed) => {
-                    ctx.violation(false)?;
-                    self.stopped = true;
-                    self.handshake = [Vec::new(), Vec::new()];
+                    if let Err(e) = ctx.violation(false) {
+                        self.finish_call(Ghost(Status::Io),Ghost(origin));
+                        return Err(e);
+                    }
+                    self.core.stopped = true;
+                    self.core.handshake = [Vec::new(), Vec::new()];
+                    self.finish_call(Ghost(Status::Malformed),Ghost(origin));
                     return Ok(());
                 }
             }
-            let is_client = is_orig ^ self.flipped;
+            let is_client = is_orig ^ self.core.flipped;
             ctx.handshake_message_event(is_client, msg_type);
-            if self.stopped {
+            if self.core.stopped {
                 break;
             }
+            let ghost prev = self.journal;
+            self.journal.record(Ghost(Act { input:None,output:None }),
+                Ghost(State::Tls(Frame { waiting:false, ..pending })));
+            proof { chain(origin,prev,self.journal); assert(rx(self.journal.log@@) =~= rx(prev.log@@)); }
         }
-        if self.stopped {
-            self.handshake[side] = Vec::new();
+        if self.core.stopped {
+            self.core.handshake[side] = Vec::new();
         } else {
-            drain(&mut self.handshake[side], whole);
+            drain(&mut self.core.handshake[side], whole);
         }
+        self.finish_call(Ghost(if self.core.stopped { Status::Stop } else { Status::Normal }),Ghost(origin));
         Ok(())
+    }
+
+    fn finish_call(&mut self, Ghost(status):Ghost<Status>, Ghost(origin):Ghost<Journal>)
+        requires old(self).journal.closed(), grows(origin,old(self).journal),
+            old(self).journal.state() is Tls,
+            ({
+                let t = old(self).journal.state()->Tls_0;
+                let post = idle(Frame { a:old(self).core.handshake@[0]@, b:old(self).core.handshake@[1]@, ..t },
+                    !(status is Normal));
+                &&& old(self).core.stopped ==> !(status is Normal)
+                &&& crate::protocol::Pqsee::model::tls_step(t,post,Act { input:None, output:Some(Msg::End(status)) })
+            }),
+        ensures self.tls_inv(), grows(origin,self.journal), self.core == old(self).core,
+            rx(self.journal.log@@) == rx(old(self).journal.log@@),
+            tx(self.journal.log@@) == tx(old(self).journal.log@@).push(Msg::End(status)),
+            tx(self.journal.log@@).len() > tx(origin.log@@).len(),
+            self.tls_view().halted == !(status is Normal),
+    {
+        let ghost t = self.journal.state()->Tls_0;
+        let ghost post = idle(Frame { a:self.core.handshake@[0]@, b:self.core.handshake@[1]@, ..t }, !(status is Normal));
+        let ghost prev = self.journal;
+        self.journal.record(Ghost(Act {input:None, output:Some(Msg::End(status))}), Ghost(State::Tls(post)));
+        proof {
+            chain(origin,prev,self.journal);
+            assert(rx(self.journal.log@@) =~= rx(prev.log@@));
+            assert(tx(self.journal.log@@) =~= tx(prev.log@@).push(Msg::End(status)));
+        }
     }
 }
 } // verus!
