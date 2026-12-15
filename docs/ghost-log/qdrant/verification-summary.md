@@ -17,22 +17,22 @@ Everything here is read from the code at `241f1408` (2026-12-15): the trusted it
 | | Lines |
 |---|---:|
 | Specification | 794 |
-| Verified implementation | 3,476 |
-| Proof | 12,121 |
+| Verified implementation | 3,537 |
+| Proof | 12,566 |
 | Trusted code (§2, "Size in lines") | 430 |
-| To audit for I/O (message readings and wrapper clauses) | 156 |
+| To audit for I/O (message readings and wrapper clauses) | 171 |
 
 Non-blank, non-comment lines, counted by `python3 scripts/locality/paper_table.py`. *Specification*: the
 non-proof lines of the cluster-metadata model and of the apply layer's distributed specification (`dist.rs`);
 the model's safety proof (744 lines, `safety.rs` and `p2.rs`) is in no row. *Verified implementation*: the
 executable lines inside `verus!`, outside the unverified functions. *Proof*: the protocol-side log instance
-(461: `dist_log.rs` and `dist_compose.rs`, which also holds the apply layer's safety theorem) and the
-implementation side (11,660): every verification line in the ported code and the port's proof modules. The
+(493: `dist_log.rs` and `dist_compose.rs`, which also holds the apply layer's safety theorem) and the
+implementation side (12,073): every verification line in the ported code and the port's proof modules. The
 script's own "trusted" and "ported, unverified" columns (1,401 and 175) are counted by file and are not the
 "Trusted code" row, which is counted by item (§2).
 
 *To audit for I/O*: what a reader checks by hand to know that the records are the real messages. It is the
-message readings of §2 (T3, 147 lines) and, for each of the 2 registered I/O wrappers (`notify_operation`,
+message readings of §2 (T3, 162 lines) and, for each of the 2 registered I/O wrappers (`notify_operation`,
 `apply_normal_entry`), its signature and the clauses that say what a send or receive record gains (9 lines).
 Not in this figure: the top theorem, the instance's interface, and whether an entrance or exit exists that no
 wrapper covers (one is known: the configuration change's own answer, §4).
@@ -102,7 +102,7 @@ the port; that the port behaves as upstream is separate evidence (`port-audit.md
 |---|---|---|---|
 | T1 | The tools: Verus, Z3, rustc, and the axioms of Verus's standard library | not ours | not by us |
 | T2 | The common library's visible definitions | 102 / 483 (the count of the raft-rs index) | read once, shared by the cases |
-| T3 | The message readings: a committed entry as the apply layer's `Entry`, an answer as its `Reply` | 33 definitions / 147 lines | read per case; the bridge from real I/O to the model |
+| T3 | The message readings: a committed entry as the apply layer's `Entry`, an answer as its `Reply` | 37 definitions / 162 lines | read per case; the bridge from real I/O to the model |
 | T4 | Platform contracts: table well-formedness, std operations Verus has no contract for, the external APIs particular to this case | 7 shared axioms; 45 items | by group below |
 | T5 | Functions of the port whose body is not verified and holds logic | 26 items (23 functions) | read; by group below |
 
@@ -262,21 +262,18 @@ All from the tree at `241f1408`.
   placed apart as `value builders`) and `python3 scripts/locality/trust_loc.py qdrant --groups` (the lines of
   each group).
 - The I/O wrappers: `python3 scripts/locality/trust_loc.py qdrant --io` (2 wrappers, 9 lines).
-- T3 (33 / 147): `python3 scripts/locality/message_views.py funcs.json qdrant`, over the VIR dump; roots
+- T3 (37 / 162): `python3 scripts/locality/message_views.py funcs.json qdrant`, over the VIR dump; roots
   `p_run`, `rx_reading`, `replies_sent` and the others listed there, inside `host/dist_bridge.rs`,
-  `host/agreement.rs`, `host/entry.rs`, `host/mod.rs` and `src/protocol/Qdrant/dist_log.rs`. 147 + 9 = 156.
+  `host/agreement.rs`, `host/entry.rs`, `host/mod.rs` and `src/protocol/Qdrant/dist_log.rs`. 162 + 9 = 171.
 - 325 / 90: the port's executable functions in the VIR dump, and those with an `external_body`.
 - T2: the raft-rs index's count of the library. The table axioms: `docs/dev/verus-2026-12.md`.
 
-From reading, not from a tool: the statements of §1, the nine duties, the group descriptions, the scope. §1,
-the T3 paragraph, D3, D4 and the restart and P1 items of §4 were rewritten for QD18 at the tree that holds it; the
-sizes and the counts of §2 are as measured at `2e7ee9f9` and were not measured again (QD18 adds proof lines, one
-definition to the send reading, and no trusted item).
+From reading, not from a tool: the statements of §1, the nine duties, the group descriptions, the scope.
 
 Not done:
 
-- The negative controls were not rerun for this document. (The whole crate was verified at `241f1408`, Verus
-  0.2026.12.11: 13,332 verified, 0 errors.)
+- The negative controls were not rerun after the iterator chains were verified. (The whole crate, with QD18's
+  theorem and the verified chains together, on Verus 0.2026.12.11: 13,351 verified, 0 errors.)
 - The unverified bodies were not compared with their contracts one by one.
 - Whether Qdrant's host as it is can meet D1 and D2 was not examined.
 - The witnesses of `findings.md` are at the CSM level; none was run on a cluster.

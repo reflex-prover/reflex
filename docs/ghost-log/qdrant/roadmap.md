@@ -916,6 +916,7 @@ completed, and P4 does not cover that answer.
 | QD18-2 | P2 at the reading (`m_pre`, `m_scoped`, `lemma_p2_direct`, `lemma_p2_first`); `p2_one` and "a rejection leaves the cache unmarked" as postconditions of `apply_with_state_machine` | done 2026-12-14 |
 | QD18-3 | the step contract `applied_entries` ensured by `apply_entries`; `p_init`, `restarted`, `hosted`, `p_step`, `p_driven`; `lemma_p_driven` | done 2026-12-14 |
 | QD18-4 | the theorem: the old conclusions for settled peers, P3 and P1 along the run, P2 along the run, P4 (three conclusions) | done 2026-12-14 |
+| QD18-5 | the twenty iterator chains verified as loops against their contracts (`iter_chains.rs`, `plan.rs`; `port-audit.md` QT23), none found false; `apply_entries_impl` at the default resource limit; `plan_set_shard_replica_state` from `rlimit(80)` to `rlimit(40)`, still above the default; one trusted axiom added (`axiom_string_ord`) | done 2026-12-15, the last function open |
 
 **What is not joined, and why.**
 
