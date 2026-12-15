@@ -197,7 +197,6 @@ impl<C: CollectionContainer> ConsensusManager<C> {
     }
 
     #[verifier::deprecated_postcondition_mut_ref_style(false)]
-    #[verifier::rlimit(60)] // [QD12-5] the loop unfolds the view, which now splits the registered transfers; the default is not enough
     fn apply_entries_impl<T: Storage>(
         &mut self, // [port, QT-H1] `&self`
         raw_node: &mut RawNode<T>,

@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::num::NonZeroU32;
 use vstd::prelude::*;
+use vstd::std_specs::iter::IteratorSpec; // [QD18] `remaining` of the std iterators the loops run over
 
 use crate::ports::qdrant::deps::*;
 use crate::ports::qdrant::ops::*;
@@ -2257,9 +2258,8 @@ impl ClusterState {
         Ok(actions)
     }
 
-    // [QD12-3, QT8] the loops over the two hash maps stay trusted; the contract says what they list: one activation
+    // [QD12-3, QD18] the two loops over the hash maps, verified; the contract says what they list: one activation
     // for every replica to give back, and nothing else (`restore_listing`)
-    #[verifier::external_body]
     fn plan_restore_resharding_replicas(
         &self,
         collection: &str,
@@ -2269,10 +2269,26 @@ impl ClusterState {
         requires self.collections@.contains_key(str_key(collection@)),
         ensures restore_listing(self.collections@[str_key(collection@)], collection@, *key, scope.skip_replica, r@),
     {
-        let state = self.collection(collection).expect("collection exists");
+    let state = self.collection(collection).expect("collection exists");
 
+        let ghost st = *state;
+        let ghost c = collection@;
+        let ghost skip = scope.skip_replica;
         let mut actions = Actions::new();
-        for (&shard_id, shard) in &state.shards {
+        let iter = state.shards.iter();
+        let ghost all = iter.remaining();
+        let ghost mut n = 0int;
+        proof { lemma_map_items(all, state.shards@); }
+        for (shard_id, shard) in it: iter
+            invariant
+                it.seq() == all, n == it.index(), map_items(all, state.shards@),
+                st == *state, c == collection@, skip == scope.skip_replica,
+                forall|i: int| 0 <= i < actions@.len() ==> gives_back(st, c, *key, skip, #[trigger] actions@[i]),
+                forall|j: int, p: PeerId| 0 <= j < n && #[trigger] restorable(st, *key, skip, *all[j].0, p)
+                    ==> activation_listed(actions@, c, *all[j].0, p),
+        {
+            let shard_id = *shard_id;
+            proof { n = n + 1; }
             if !shard_belongs_to_key(state, shard_id, key.shard_key.as_ref()) {
                 continue;
             }
@@ -2281,7 +2297,25 @@ impl ClusterState {
                 continue;
             }
 
-            for (&peer_id, &replica_state) in &shard.replicas {
+            let iter2 = shard.replicas.iter();
+            let ghost reps = iter2.remaining();
+            let ghost mut m = 0int;
+            proof { lemma_map_items(reps, shard.replicas@); }
+            for (peer_id, replica_state) in it2: iter2
+                invariant
+                    it2.seq() == reps, m == it2.index(), map_items(reps, shard.replicas@),
+                    st == *state, c == collection@, skip == scope.skip_replica,
+                    0 < n <= all.len(), shard_id == *all[n - 1].0, *shard == *all[n - 1].1, map_items(all, state.shards@),
+                    code_belongs(st, shard_id, key.shard_key), shard_id != key.shard_id,
+                    forall|i: int| 0 <= i < actions@.len() ==> gives_back(st, c, *key, skip, #[trigger] actions@[i]),
+                    forall|j: int, p: PeerId| 0 <= j < n - 1 && #[trigger] restorable(st, *key, skip, *all[j].0, p)
+                        ==> activation_listed(actions@, c, *all[j].0, p),
+                    forall|q: int| 0 <= q < m && #[trigger] restorable(st, *key, skip, shard_id, *reps[q].0)
+                        ==> activation_listed(actions@, c, shard_id, *reps[q].0),
+            {
+                let peer_id = *peer_id;
+                let replica_state = *replica_state;
+                proof { m = m + 1; }
                 if !replica_state.is_resharding() {
                     continue;
                 }
@@ -2290,15 +2324,35 @@ impl ClusterState {
                     continue;
                 }
 
+                let ghost a0 = actions@;
                 actions.push(Action::SetReplicaState {
-                    collection: collection.into(),
+                    collection: collection.to_string(), // [port, QT16] `collection.into()`
                     shard_id,
                     peer_id,
                     state: ReplicaState::Active,
                 });
+                proof {
+                    lemma_restore_step(c, a0, actions@);
+                    assert(activates(actions@[a0.len() as int], c, shard_id, peer_id));
+                    assert(restorable(st, *key, skip, shard_id, peer_id));
+                    assert forall|i: int| 0 <= i < actions@.len() implies gives_back(st, c, *key, skip, #[trigger] actions@[i]) by {
+                        if i < a0.len() { assert(actions@[i] == a0[i]); }
+                    }
+                }
+            }
+            proof {
+                assert forall|p: PeerId| #[trigger] restorable(st, *key, skip, shard_id, p)
+                    implies activation_listed(actions@, c, shard_id, p) by {
+                    let q = choose|q: int| 0 <= q < reps.len() && *(#[trigger] reps[q]).0 == p;
+                }
             }
         }
-
+        proof {
+            assert forall|sh: ShardId, p: PeerId| #[trigger] restorable(st, *key, skip, sh, p)
+                implies activation_listed(actions@, c, sh, p) by {
+                let j = choose|j: int| 0 <= j < all.len() && *(#[trigger] all[j]).0 == sh;
+            }
+        }
         actions
     }
 
@@ -3578,7 +3632,9 @@ impl ClusterState {
         actions
     }
 
-    #[verifier::rlimit(80)] // [QD12-5d] three cases share the loop's invariant: the default is not enough; [QD17-4] a fourth
+    // [QD12-5d] three cases share the loop's invariant: the default is not enough; [QD17-4] a fourth. [QD18] two
+    // listings moved into lemmas (`lemma_involving_listed`, `lemma_touch_listed`): 80 before
+    #[verifier::rlimit(40)]
     pub fn plan_set_shard_replica_state(
         &self,
         context: &NodeContext,
@@ -3879,30 +3935,6 @@ impl ClusterState {
                     lemma_on_coll_same(g0, cs@);
                     crate::protocol::Qdrant::p2::lemma_inv_colls(g0);
                     reveal(touch_free);
-                    let st0 = self.collections@[cs];
-                    // every listed name is a move's or the ordinary transfer's
-                    assert forall|j: int| 0 <= j < unsorted.len() implies listed_ok(coll0, shard_id, peer_id, #[trigger] unsorted[j]) by {
-                        let t = choose|t: ShardTransfer| #[trigger] st0.transfers@.contains(t)
-                            && spec_key(t) == unsorted[j] && replica_filter(t, peer_id, shard_id, fixed_cancellation);
-                        lemma_touch_key(st0, shard_id, peer_id, t);
-                    }
-                    // and each of the replica's moves is listed
-                    assert forall|mv: qt::Move| #![trigger coll0.moves.contains(mv)] coll0.moves.contains(mv) && qm::touches(mv, shard_id, peer_id)
-                        implies unsorted.contains(mkey_of(st0.transfers@, mv)) by {
-                        lemma_move_pre(st0.transfers@, mv);
-                        let t = move_pre(st0.transfers@, mv);
-                        lemma_move_in_view(st0, t);
-                        assert(replica_filter(t, peer_id, shard_id, fixed_cancellation));
-                        assert(unsorted.contains(spec_key(t)));
-                    }
-                    // and so is its ordinary transfer
-                    if qm::involved(coll0, shard_id, peer_id) {
-                        let x = qm::involving(coll0, shard_id, peer_id);
-                        lemma_view_pre(st0.transfers@, x);
-                        let e = view_pre(st0.transfers@, x);
-                        lemma_filters(e, peer_id, shard_id, fixed_cancellation);
-                        assert(unsorted.contains(spec_key(e)));
-                    }
                 }
             }
             // [QD12-4b] the deactivation without an abort of a resharding before it
@@ -3928,21 +3960,7 @@ impl ClusterState {
             sort_transfer_keys(&mut transfers); // [port, QT8] `transfers.sort_by_key(|&key| transfer_sort_key(key))`
             proof { // [QD3-3] the list names exactly the transfers the replica takes part in
                 if sr || rs {
-                    lemma_at(bst, shard_id, peer_id); // [QD12-5d]
-                    let st = bst;
-                    assert forall|j: int| 0 <= j < transfers@.len()
-                        implies #[trigger] involving_key(st, transfers@[j], shard_id, peer_id) by {
-                        assert(transfers@.contains(transfers@[j]));
-                        let idx = choose|idx: int| 0 <= idx < unsorted.len() && unsorted[idx] == transfers@[j];
-                        let t = choose|t: ShardTransfer| #[trigger] st.transfers@.contains(t) && spec_key(t) == unsorted[idx]
-                            && replica_filter(t, peer_id, shard_id, fixed_cancellation);
-                        lemma_filters(t, peer_id, shard_id, fixed_cancellation);
-                    }
-                    assert forall|t: ShardTransfer| #[trigger] st.transfers@.contains(t) && transfer_view(t).involves(shard_id, peer_id)
-                        implies transfers@.contains(spec_key(t)) by {
-                        lemma_filters(t, peer_id, shard_id, fixed_cancellation);
-                        assert(unsorted.contains(spec_key(t)));
-                    }
+                    lemma_involving_listed(bst, shard_id, peer_id, fixed_cancellation, unsorted, transfers@); // [QD18]
                 }
             }
 
@@ -3954,34 +3972,9 @@ impl ClusterState {
                     assert(transfers@[0] == unsorted[0]);
                 }
             }
-            proof { // [QD12-5e] sorting keeps the names
+            proof { // [QD12-5e] sorting keeps the names: the list names the replica's moves and its ordinary transfer
                 if tm {
-                    let st0 = self.collections@[cs];
-                    assert forall|j: int| 0 <= j < transfers@.len() implies listed_ok(coll0, shard_id, peer_id, #[trigger] transfers@[j]) by {
-                        assert(transfers@.contains(transfers@[j]));
-                        let idx = choose|idx: int| 0 <= idx < unsorted.len() && unsorted[idx] == transfers@[j];
-                        assert(listed_ok(coll0, shard_id, peer_id, unsorted[idx]));
-                    }
-                    assert forall|mv: qt::Move| #![trigger coll0.moves.contains(mv)] coll0.moves.contains(mv) && qm::touches(mv, shard_id, peer_id)
-                        implies named(transfers@, transfers@.len() as int, mv) by {
-                        let k = mkey_of(st0.transfers@, mv);
-                        assert(unsorted.contains(k));
-                        assert(transfers@.contains(k));
-                        let j = choose|j: int| 0 <= j < transfers@.len() && transfers@[j] == k;
-                        lemma_move_pre(st0.transfers@, mv);
-                        lemma_move_in_view(st0, move_pre(st0.transfers@, mv));
-                        assert(transfers@[j].to_shard_id is Some && mkey_view(transfers@[j]) == mv);
-                    }
-                    if qm::involved(coll0, shard_id, peer_id) {
-                        let x = qm::involving(coll0, shard_id, peer_id);
-                        lemma_view_pre(st0.transfers@, x);
-                        let e = view_pre(st0.transfers@, x);
-                        assert(unsorted.contains(spec_key(e)));
-                        assert(transfers@.contains(spec_key(e)));
-                        let j = choose|j: int| 0 <= j < transfers@.len() && transfers@[j] == spec_key(e);
-                        assert(transfers@[j].to_shard_id is None);
-                    }
-                    lemma_listing(coll0, shard_id, peer_id, transfers@);
+                    lemma_touch_listed(self.collections@[cs], shard_id, peer_id, unsorted, transfers@); // [QD18]
                 }
             }
             // [port, QT16] `for key in transfers`: by index
@@ -4421,6 +4414,128 @@ impl ClusterState {
     }
 }
 
+/// [QD18] Some listed action activates the replica.
+pub open spec fn activation_listed(list: Seq<Action>, c: Seq<char>, sh: ShardId, p: PeerId) -> bool {
+    exists|i: int| 0 <= i < list.len() && #[trigger] activates(list[i], c, sh, p)
+}
+
+/// One more action listed: the activations listed before stay listed.
+proof fn lemma_restore_step(c: Seq<char>, a0: Seq<Action>, a1: Seq<Action>)
+    requires a1.len() == a0.len() + 1, forall|i: int| 0 <= i < a0.len() ==> a1[i] == a0[i],
+    ensures
+        forall|sh: ShardId, p: PeerId| #[trigger] activation_listed(a0, c, sh, p) ==> activation_listed(a1, c, sh, p),
+{
+    assert forall|sh: ShardId, p: PeerId| #[trigger] activation_listed(a0, c, sh, p) implies activation_listed(a1, c, sh, p) by {
+        let i = choose|i: int| 0 <= i < a0.len() && #[trigger] activates(a0[i], c, sh, p);
+        assert(activates(a1[i], c, sh, p));
+    }
+}
+
+/// [QD18] `plan_set_shard_replica_state`, a replica in transfers of the narrow scope: the sorted names are those of
+/// the transfers the replica takes part in. (A proof block of the plan, as a lemma: the plan's body verifies at the
+/// default resource limit.)
+proof fn lemma_involving_listed(st: State, shard_id: ShardId, peer_id: PeerId, fixed_cancellation: bool,
+    unsorted: Seq<ShardTransferKey>, sorted: Seq<ShardTransferKey>)
+    requires
+        coll_gate_at(st, shard_id, peer_id),
+        // `transfers_of_replica`
+        forall|i: int| #![trigger unsorted[i]] 0 <= i < unsorted.len()
+            ==> replica_key(st.transfers@, unsorted[i], peer_id, shard_id, fixed_cancellation),
+        forall|t: ShardTransfer| #[trigger] st.transfers@.contains(t) && replica_filter(t, peer_id, shard_id, fixed_cancellation)
+            ==> unsorted.contains(spec_key(t)),
+        // `sort_transfer_keys`
+        forall|k: ShardTransferKey| #![trigger sorted.contains(k)] #![trigger unsorted.contains(k)]
+            sorted.contains(k) <==> unsorted.contains(k),
+    ensures
+        forall|j: int| 0 <= j < sorted.len() ==> #[trigger] involving_key(st, sorted[j], shard_id, peer_id),
+        forall|t: ShardTransfer| #[trigger] st.transfers@.contains(t) && transfer_view(t).involves(shard_id, peer_id)
+            ==> sorted.contains(spec_key(t)),
+{
+    lemma_at(st, shard_id, peer_id); // [QD12-5d]
+    assert forall|j: int| 0 <= j < sorted.len()
+        implies #[trigger] involving_key(st, sorted[j], shard_id, peer_id) by {
+        assert(sorted.contains(sorted[j]));
+        let idx = choose|idx: int| 0 <= idx < unsorted.len() && unsorted[idx] == sorted[j];
+        let t = choose|t: ShardTransfer| #[trigger] st.transfers@.contains(t) && spec_key(t) == unsorted[idx]
+            && replica_filter(t, peer_id, shard_id, fixed_cancellation);
+        lemma_filters(t, peer_id, shard_id, fixed_cancellation);
+    }
+    assert forall|t: ShardTransfer| #[trigger] st.transfers@.contains(t) && transfer_view(t).involves(shard_id, peer_id)
+        implies sorted.contains(spec_key(t)) by {
+        lemma_filters(t, peer_id, shard_id, fixed_cancellation);
+        assert(unsorted.contains(spec_key(t)));
+    }
+}
+
+/// [QD18] `plan_set_shard_replica_state`, a replica in moves, with the cancellation fix: the sorted names are the
+/// replica's moves and its ordinary transfer (`touch_listing`). (Two proof blocks of the plan, as a lemma.)
+proof fn lemma_touch_listed(st0: State, shard_id: ShardId, peer_id: PeerId,
+    unsorted: Seq<ShardTransferKey>, sorted: Seq<ShardTransferKey>)
+    requires
+        coll_gate_w(st0), qs::coll_transfers_ok(coll_view(st0)),
+        // `transfers_of_replica`, with the cancellation fix
+        forall|i: int| #![trigger unsorted[i]] 0 <= i < unsorted.len()
+            ==> replica_key(st0.transfers@, unsorted[i], peer_id, shard_id, true),
+        forall|t: ShardTransfer| #[trigger] st0.transfers@.contains(t) && replica_filter(t, peer_id, shard_id, true)
+            ==> unsorted.contains(spec_key(t)),
+        // `sort_transfer_keys`
+        forall|k: ShardTransferKey| #![trigger sorted.contains(k)] #![trigger unsorted.contains(k)]
+            sorted.contains(k) <==> unsorted.contains(k),
+    ensures touch_listing(coll_view(st0), shard_id, peer_id, sorted),
+{
+    let coll0 = coll_view(st0);
+    let fixed_cancellation = true;
+    // every listed name is a move's or the ordinary transfer's
+    assert forall|j: int| 0 <= j < unsorted.len() implies listed_ok(coll0, shard_id, peer_id, #[trigger] unsorted[j]) by {
+        let t = choose|t: ShardTransfer| #[trigger] st0.transfers@.contains(t)
+            && spec_key(t) == unsorted[j] && replica_filter(t, peer_id, shard_id, fixed_cancellation);
+        lemma_touch_key(st0, shard_id, peer_id, t);
+    }
+    // and each of the replica's moves is listed
+    assert forall|mv: qt::Move| #![trigger coll0.moves.contains(mv)] coll0.moves.contains(mv) && qm::touches(mv, shard_id, peer_id)
+        implies unsorted.contains(mkey_of(st0.transfers@, mv)) by {
+        lemma_move_pre(st0.transfers@, mv);
+        let t = move_pre(st0.transfers@, mv);
+        lemma_move_in_view(st0, t);
+        assert(replica_filter(t, peer_id, shard_id, fixed_cancellation));
+        assert(unsorted.contains(spec_key(t)));
+    }
+    // and so is its ordinary transfer
+    if qm::involved(coll0, shard_id, peer_id) {
+        let x = qm::involving(coll0, shard_id, peer_id);
+        lemma_view_pre(st0.transfers@, x);
+        let e = view_pre(st0.transfers@, x);
+        lemma_filters(e, peer_id, shard_id, fixed_cancellation);
+        assert(unsorted.contains(spec_key(e)));
+    }
+    // sorting keeps the names
+    assert forall|j: int| 0 <= j < sorted.len() implies listed_ok(coll0, shard_id, peer_id, #[trigger] sorted[j]) by {
+        assert(sorted.contains(sorted[j]));
+        let idx = choose|idx: int| 0 <= idx < unsorted.len() && unsorted[idx] == sorted[j];
+        assert(listed_ok(coll0, shard_id, peer_id, unsorted[idx]));
+    }
+    assert forall|mv: qt::Move| #![trigger coll0.moves.contains(mv)] coll0.moves.contains(mv) && qm::touches(mv, shard_id, peer_id)
+        implies named(sorted, sorted.len() as int, mv) by {
+        let k = mkey_of(st0.transfers@, mv);
+        assert(unsorted.contains(k));
+        assert(sorted.contains(k));
+        let j = choose|j: int| 0 <= j < sorted.len() && sorted[j] == k;
+        lemma_move_pre(st0.transfers@, mv);
+        lemma_move_in_view(st0, move_pre(st0.transfers@, mv));
+        assert(sorted[j].to_shard_id is Some && mkey_view(sorted[j]) == mv);
+    }
+    if qm::involved(coll0, shard_id, peer_id) {
+        let x = qm::involving(coll0, shard_id, peer_id);
+        lemma_view_pre(st0.transfers@, x);
+        let e = view_pre(st0.transfers@, x);
+        assert(unsorted.contains(spec_key(e)));
+        assert(sorted.contains(spec_key(e)));
+        let j = choose|j: int| 0 <= j < sorted.len() && sorted[j] == spec_key(e);
+        assert(sorted[j].to_shard_id is None);
+    }
+    lemma_listing(coll0, shard_id, peer_id, sorted);
+}
+
 fn check_resharding_state(
     state: &ReshardState,
     key: &ReshardKey,
@@ -4439,19 +4554,21 @@ fn check_resharding_state(
     Ok(())
 }
 
-/// [QD12-3, QT8] `plan_commit_read_resharding`: `.into_iter().filter(|&shard_id| shard_id != key.shard_id).collect()`.
-#[verifier::external_body]
+/// [QD12-3, QD18] `plan_commit_read_resharding`: `.into_iter().filter(|&shard_id| shard_id != key.shard_id).collect()`,
+/// as a loop.
 fn other_shard_ids(shard_ids: Vec<ShardId>, shard_id: ShardId) -> Vec<ShardId> {
-    shard_ids
-        .into_iter()
-        .filter(|&id| id != shard_id)
-        .collect()
+    let mut r: Vec<ShardId> = Vec::new();
+    for id in shard_ids {
+        if id != shard_id {
+            r.push(id);
+        }
+    }
+    r
 }
 
 /// [QD12-3, QT8] `plan_abort_resharding`: the registered transfers related to the resharding, but the skipped one,
-/// sorted (`.iter().filter(..).collect()`, then `sort_by_key(|transfer| transfer_sort_key(transfer.key()))`). The
-/// contract keeps what the proof needs: each is registered and has the resharding method.
-#[verifier::external_body]
+/// sorted (`.iter().filter(..).collect()`, then `sort_by_key(|transfer| transfer_sort_key(transfer.key()))`). [QD18]
+/// Verified: the filter and collect as a loop, the sort by vstd's specification of `sort_by_key`.
 fn related_transfers<'a>(
     transfers: &'a HashSet<ShardTransfer>,
     key: &ReshardKey,
@@ -4463,65 +4580,211 @@ fn related_transfers<'a>(
         // [QD12-5] exactly the related transfers, but the skipped one
         related_listing(transfers@, *key, skip_transfer, r@.map_values(|t: &ShardTransfer| *t)),
 {
-    let mut transfers: Vec<_> = transfers
-        .iter()
-        .filter(|transfer| {
-            let is_related = transfer.is_related_to_resharding(key);
-            let should_skip = skip_transfer == Some(transfer.key());
-            is_related && !should_skip
-        })
-        .collect();
-
-    transfers.sort_by_key(|transfer| transfer_sort_key(transfer.key()));
-    transfers
+    let mut list: Vec<&'a ShardTransfer> = Vec::new();
+    let iter = transfers.iter();
+    let ghost all = iter.remaining();
+    let ghost mut n = 0int;
+    proof { lemma_qdrant_keys(); lemma_set_items(all, transfers@); }
+    for transfer in it: iter
+        invariant
+            it.seq() == all, n == it.index(), set_items(all, transfers@),
+            forall|i: int| 0 <= i < list@.len() ==> transfers@.contains(*#[trigger] list@[i]) && code_related(*list@[i], *key)
+                && Some(spec_key(*list@[i])) != skip_transfer,
+            forall|j: int| 0 <= j < n && code_related(*#[trigger] all[j], *key) && Some(spec_key(*all[j])) != skip_transfer
+                ==> list@.contains(all[j]),
+    {
+        let ghost l0 = list@;
+        let is_related = transfer.is_related_to_resharding(key);
+        let should_skip = skip_transfer == Some(transfer.key());
+        if is_related && !should_skip {
+            list.push(transfer);
+            proof {
+                assert forall|j: int| 0 <= j < n + 1 && code_related(*#[trigger] all[j], *key) && Some(spec_key(*all[j])) != skip_transfer
+                    implies list@.contains(all[j]) by {
+                    if j < n {
+                        let i = choose|i: int| 0 <= i < l0.len() && l0[i] == all[j];
+                        assert(list@[i] == l0[i]);
+                    } else {
+                        assert(list@[l0.len() as int] == all[j]);
+                    }
+                }
+            }
+        }
+        proof { n = n + 1; }
+    }
+    let ghost unsorted = list@;
+    proof { broadcast use vstd::laws_cmp::group_laws_cmp; }
+    list.sort_by_key(|transfer: &&'a ShardTransfer| -> (k: (ShardId, Option<ShardId>, PeerId, PeerId))
+        ensures k == (transfer.shard_id, transfer.to_shard_id, transfer.from, transfer.to)
+        { transfer_sort_key(transfer.key()) });
+    proof {
+        broadcast use vstd::seq_lib::group_to_multiset_ensures;
+        assert forall|t: &ShardTransfer| #![trigger list@.contains(t)] #![trigger unsorted.contains(t)]
+            list@.contains(t) <==> unsorted.contains(t) by {
+            assert(list@.to_multiset().count(t) == unsorted.to_multiset().count(t));
+        }
+        let lv = list@.map_values(|t: &ShardTransfer| *t);
+        assert forall|i: int| 0 <= i < list@.len() implies transfers@.contains(*#[trigger] list@[i])
+            && code_related(*list@[i], *key) && Some(spec_key(*list@[i])) != skip_transfer by {
+            assert(list@.contains(list@[i]));
+            let k = choose|k: int| 0 <= k < unsorted.len() && unsorted[k] == list@[i];
+        }
+        assert forall|t: ShardTransfer| #[trigger] transfers@.contains(t) && code_related(t, *key) && Some(spec_key(t)) != skip_transfer
+            implies exists|i: int| 0 <= i < lv.len() && spec_key(#[trigger] lv[i]) == spec_key(t) by {
+            let j = choose|j: int| 0 <= j < all.len() && *#[trigger] all[j] == t;
+            assert(unsorted.contains(all[j]));
+            assert(list@.contains(all[j]));
+            let i = choose|i: int| 0 <= i < list@.len() && list@[i] == all[j];
+            assert(lv[i] == t);
+        }
+        assert forall|i: int| 0 <= i < lv.len() implies transfers@.contains(#[trigger] lv[i]) && code_related(lv[i], *key)
+            && Some(spec_key(lv[i])) != skip_transfer by {
+            assert(lv[i] == *list@[i]);
+        }
+    }
+    list
 }
 
-// [QD12-6, QT8] the iterator chains stay trusted; the contract keeps the count: the ids are those of the ring's shards,
-// each once
-#[verifier::external_body]
+// [QD12-6, QD18] the iterator chains as loops, verified; the contract keeps the count: the ids are those of the
+// ring's shards, each once
 fn shard_ids_for_key(
     state: &State,
     shard_key: Option<&ShardKey>,
 ) -> (r: Vec<ShardId>)
     ensures r@.len() == code_ring(*state, match shard_key { Some(k) => Some(*k), None => None }).len(),
 {
-    let mut shard_ids: Vec<_> = match shard_key {
-        Some(shard_key) => state
-            .shards_key_mapping
-            .get(shard_key)
-            .into_iter()
-            .flatten()
-            .copied()
-            .collect(),
+    proof { lemma_qdrant_keys(); }
+    let mut shard_ids: Vec<ShardId> = match shard_key {
+        Some(shard_key) => {
+            let mut ids: Vec<ShardId> = Vec::new();
+            match state.shards_key_mapping.shard_key_to_shard_ids.get(shard_key) {
+                Some(listed) => {
+                    let iter = listed.iter();
+                    let ghost all = iter.remaining();
+                    let ghost mut n = 0int;
+                    for shard_id in it: iter
+                        invariant it.seq() == all, n == it.index(), ids@.len() == n,
+                    {
+                        ids.push(*shard_id);
+                        proof { n = n + 1; }
+                    }
+                },
+                None => {},
+            }
+            ids
+        },
 
-        None => state
-            .shards
-            .keys()
-            .copied()
-            .filter(|&shard_id| shard_belongs_to_key(state, shard_id, None))
-            .collect(),
+        None => {
+            let mut ids: Vec<ShardId> = Vec::new();
+            let iter = state.shards.keys();
+            let ghost all = iter.remaining();
+            let ghost mut n = 0int;
+            proof { lemma_set_items(all, state.shards@.dom()); }
+            for shard_id in it: iter
+                invariant
+                    it.seq() == all, n == it.index(), set_items(all, state.shards@.dom()),
+                    ids@.no_duplicates(),
+                    forall|x: ShardId| #[trigger] ids@.contains(x) <==> (exists|j: int| 0 <= j < n && *#[trigger] all[j] == x
+                        && code_belongs(*state, x, None)),
+            {
+                let ghost i0 = ids@;
+                let shard_id = *shard_id;
+                if shard_belongs_to_key(state, shard_id, None) {
+                    ids.push(shard_id);
+                    proof {
+                        if i0.contains(shard_id) {
+                            let j = choose|j: int| 0 <= j < n && *#[trigger] all[j] == shard_id;
+                        }
+                        assert(ids@ == i0.push(shard_id));
+                        assert forall|x: ShardId| #[trigger] ids@.contains(x) <==> (exists|j: int| 0 <= j < n + 1 && *#[trigger] all[j] == x
+                            && code_belongs(*state, x, None)) by {
+                            if ids@.contains(x) {
+                                if i0.contains(x) {
+                                    let j = choose|j: int| 0 <= j < n && *#[trigger] all[j] == x && code_belongs(*state, x, None);
+                                } else {
+                                    assert(*all[n] == x);
+                                }
+                            }
+                            if exists|j: int| 0 <= j < n + 1 && *#[trigger] all[j] == x && code_belongs(*state, x, None) {
+                                let j = choose|j: int| 0 <= j < n + 1 && *#[trigger] all[j] == x && code_belongs(*state, x, None);
+                                if j < n { assert(i0.contains(x)); let i = choose|i: int| 0 <= i < i0.len() && i0[i] == x; assert(ids@[i] == x); }
+                                else { assert(ids@[i0.len() as int] == x); }
+                            }
+                        }
+                    }
+                }
+                proof { n = n + 1; }
+            }
+            proof {
+                let ring = state.shards@.dom().filter(|sh: ShardId| code_belongs(*state, sh, None));
+                assert forall|x: ShardId| #![trigger ids@.to_set().contains(x)] #![trigger ring.contains(x)]
+                    ids@.to_set().contains(x) <==> ring.contains(x) by {
+                    if ring.contains(x) {
+                        let j = choose|j: int| 0 <= j < all.len() && *#[trigger] all[j] == x;
+                    }
+                    if ids@.contains(x) {
+                        let j = choose|j: int| 0 <= j < n && *#[trigger] all[j] == x && code_belongs(*state, x, None);
+                    }
+                }
+                assert(ids@.to_set() =~= ring);
+                ids@.unique_seq_to_set();
+            }
+            ids
+        },
     };
 
+    proof { broadcast use vstd::laws_cmp::group_laws_cmp; }
     shard_ids.sort_unstable();
     shard_ids
 }
 
-#[verifier::external_body] // [QD2-c] not yet verified
 fn shard_belongs_to_key(
     state: &State,
     shard_id: ShardId,
     shard_key: Option<&ShardKey>,
-) -> bool {
+) -> (r: bool)
+    ensures r == code_belongs(*state, shard_id, match shard_key { Some(k) => Some(*k), None => None }), // [QD18]
+{
+    proof { lemma_qdrant_keys(); }
     match shard_key {
-        Some(shard_key) => state
-            .shards_key_mapping
-            .get(shard_key)
-            .is_some_and(|shard_ids| shard_ids.contains(&shard_id)),
+        Some(shard_key) => match state.shards_key_mapping.shard_key_to_shard_ids.get(shard_key) {
+            Some(shard_ids) => shard_ids.contains(&shard_id),
+            None => false,
+        },
 
-        None => state
-            .shards_key_mapping
-            .values()
-            .all(|shard_ids| !shard_ids.contains(&shard_id)),
+        None => {
+            let iter = state.shards_key_mapping.shard_key_to_shard_ids.values();
+            let ghost all = iter.remaining();
+            let ghost mut n = 0int;
+            let ghost km = state.shards_key_mapping.shard_key_to_shard_ids@;
+            for shard_ids in it: iter
+                invariant
+                    it.seq() == all, n == it.index(), shard_key is None,
+                    km == state.shards_key_mapping.shard_key_to_shard_ids@,
+                    all.unref().to_set() == km.values(),
+                    forall|j: int| 0 <= j < n ==> !(*#[trigger] all[j])@.contains(shard_id),
+            {
+                if shard_ids.contains(&shard_id) {
+                    proof {
+                        assert(all.unref()[n] == *all[n]);
+                        assert(all.unref().contains(*all[n]));
+                        assert(km.values().contains(*all[n]));
+                        lemma_values(km, *all[n]);
+                    }
+                    return false;
+                }
+                proof { n = n + 1; }
+            }
+            proof {
+                assert forall|k: ShardKey| #![trigger km[k]] km.contains_key(k) implies !km[k]@.contains(shard_id) by {
+                    assert(km.values().contains(km[k]));
+                    assert(all.unref().contains(km[k]));
+                    let j = choose|j: int| 0 <= j < all.unref().len() && all.unref()[j] == km[k];
+                    assert(*all[j] == km[k]);
+                }
+            }
+            true
+        },
     }
 }
 
@@ -4536,7 +4799,9 @@ fn transfer_by_key(
     transfer_set_find(&state.transfers, key) // [port, QT8] `.iter().find(|transfer| transfer.key() == key)`
 }
 
-fn transfer_sort_key(key: ShardTransferKey) -> (ShardId, Option<ShardId>, PeerId, PeerId) {
+fn transfer_sort_key(key: ShardTransferKey) -> (r: (ShardId, Option<ShardId>, PeerId, PeerId))
+    ensures r == (key.shard_id, key.to_shard_id, key.from, key.to), // [QD18]
+{
     (key.shard_id, key.to_shard_id, key.from, key.to)
 }
 

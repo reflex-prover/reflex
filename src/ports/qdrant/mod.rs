@@ -1,6 +1,7 @@
 //! [QD1-4] The Qdrant `ConsensusStateMachine` port (docs/ghost-log/qdrant/roadmap.md, port-audit.md).
 pub mod deps; // the types the core reads from other crates (copied or opaque)
 pub mod support_specs; // trusted support: std behaviour, library helpers, key model
+pub mod iter_chains; // [QD18] Qdrant's iterator chains as verified loops
 pub mod ops; // the operations the CSM plans (collection_meta_ops.rs, ConsensusOperations)
 pub mod csm; // lib/storage/src/content_manager/consensus_state_machine
 pub mod couple; // [QD3] the view to the cluster-metadata model, the slice's gate, shared lemmas

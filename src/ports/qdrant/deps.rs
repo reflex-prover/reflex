@@ -288,7 +288,9 @@ pub struct ShardTransferKey {
 }
 
 impl ShardTransferKey {
-    pub fn check(self, transfer: &ShardTransfer) -> bool {
+    pub fn check(self, transfer: &ShardTransfer) -> (r: bool)
+        ensures r == (self == spec_key(*transfer)), // [QD18]
+    {
         self == transfer.key()
     }
 }
@@ -533,12 +535,23 @@ impl AliasMapping {
     }
 
     /// Point `alias` at `collection_name`, replacing collection it pointed at before.
-    pub fn insert(&mut self, alias: Alias, collection_name: CollectionId) {
+    #[verifier::deprecated_postcondition_mut_ref_style(false)]
+    pub fn insert(&mut self, alias: Alias, collection_name: CollectionId)
+        ensures final(self).0@ == old(self).0@.insert(alias, collection_name), // [QD18]
+    {
+        broadcast use vstd::std_specs::hash::group_hash_axioms, crate::ports::qdrant::support_specs::axiom_qdrant_keys;
+        proof { crate::ports::qdrant::support_specs::lemma_qdrant_keys(); }
         self.0.insert(alias, collection_name);
     }
 
     /// Drop `alias`, if it exists.
-    pub fn remove(&mut self, alias: &str) {
+    #[verifier::deprecated_postcondition_mut_ref_style(false)]
+    pub fn remove(&mut self, alias: &str)
+        ensures final(self).0@ == old(self).0@.remove(crate::ports::qdrant::support_specs::str_key(alias@)), // [QD18]
+    {
+        broadcast use vstd::std_specs::hash::group_hash_axioms, crate::ports::qdrant::support_specs::axiom_qdrant_keys,
+            crate::ports::qdrant::support_specs::group_string_keys;
+        proof { crate::ports::qdrant::support_specs::lemma_qdrant_keys(); }
         self.0.remove(alias);
     }
 }
@@ -652,19 +665,30 @@ impl PeerMetadata {
 }
 
 
+verus! {
+
+// [QD18] verified: the bodies verbatim, with what they compute stated
 impl ShardTransfer {
-    pub fn is_source_or_target(&self, peer_id: PeerId, shard_id: ShardId) -> bool {
+    pub fn is_source_or_target(&self, peer_id: PeerId, shard_id: ShardId) -> (r: bool)
+        ensures r == crate::ports::qdrant::support_specs::spec_source_or_target(*self, peer_id, shard_id),
+    {
         self.is_source(peer_id, shard_id) || self.is_target(peer_id, shard_id)
     }
 
-    pub fn is_source(&self, peer_id: PeerId, shard_id: ShardId) -> bool {
+    pub fn is_source(&self, peer_id: PeerId, shard_id: ShardId) -> (r: bool)
+        ensures r == (self.from == peer_id && self.shard_id == shard_id),
+    {
         self.from == peer_id && self.shard_id == shard_id
     }
 
-    pub fn is_target(&self, peer_id: PeerId, shard_id: ShardId) -> bool {
+    pub fn is_target(&self, peer_id: PeerId, shard_id: ShardId) -> (r: bool)
+        ensures r == (self.to == peer_id && (match self.to_shard_id { Some(s) => s, None => self.shard_id }) == shard_id),
+    {
         self.to == peer_id && self.to_shard_id.unwrap_or(self.shard_id) == shard_id
     }
 }
+
+} // verus!
 
 impl AliasMapping {
     pub fn collection_aliases<'a>(&'a self, collection_name: &'a str) -> impl Iterator<Item = Alias> + 'a {
@@ -811,22 +835,34 @@ impl AliasMapping {
     }
 }
 
+verus! {
+
 impl ShardTransfer {
     /// Check if this transfer is related to a specific resharding operation
-    pub fn is_related_to_resharding(&self, key: &ReshardKey) -> bool {
+    pub fn is_related_to_resharding(&self, key: &ReshardKey) -> (r: bool)
+        ensures r == crate::ports::qdrant::reshard::code_related(*self, *key), // [QD18]
+    {
         // Must be a resharding transfer
-        if !self.method.is_some_and(|method| method.is_resharding()) {
+        // [port, QT16] `self.method.is_some_and(|method| method.is_resharding())`: a match
+        if !(match self.method {
+            Some(method) => method.is_resharding(),
+            None => false,
+        }) {
             return false;
         }
 
         match key.direction {
             // Resharding up: all related transfers target the resharding shard ID
-            ReshardingDirection::Up => self
-                .to_shard_id
-                .is_some_and(|to_shard_id| key.shard_id == to_shard_id),
+            // [port, QT16] `self.to_shard_id.is_some_and(|to_shard_id| key.shard_id == to_shard_id)`: a match
+            ReshardingDirection::Up => match self.to_shard_id {
+                Some(to_shard_id) => key.shard_id == to_shard_id,
+                None => false,
+            },
             // Resharding down: all related transfers are sourced from the resharding shard ID
             ReshardingDirection::Down => self.shard_id == key.shard_id,
         }
     }
 }
+
+} // verus!
 

@@ -9,6 +9,7 @@ use vstd::std_specs::cmp::PartialEqSpec; // `eq_spec` in the borrowed-key specif
 
 use crate::ports::qdrant::deps::*;
 use crate::ports::qdrant::csm::action::CollectionConfigDiff;
+pub use crate::ports::qdrant::iter_chains::*; // [QD18] the iterator chains, verified: callers keep their paths
 
 verus! {
 
@@ -23,49 +24,19 @@ pub fn debug_check(cond: bool, msg: &str) {}
 #[verifier::external_body]
 pub fn log_error(msg: &str) {}
 
-// ---- [QT8] iterator chains and closures, verbatim
+// ---- [QD18] std: `String`'s order
 
-/// `peers.iter().map(|&peer_id| (peer_id, init_state)).collect()` (apply.rs, `CreateAndRegisterShards`).
-#[verifier::external_body]
-pub fn replicas_with_state(peers: &Vec<PeerId>, init_state: ReplicaState) -> (r: HashMap<PeerId, ReplicaState>)
-    ensures // [QD12-2] every listed peer, in the given state
-        r@.dom() == peers@.to_set(),
-        forall|p: PeerId| #[trigger] r@.contains_key(p) ==> r@[p] == init_state,
+/// [trusted, QD18] `String`'s `Ord` obeys the comparison laws (std's lexicographic order on the bytes; `Equal` exactly
+/// on equal strings). vstd states the laws for the integer types, tuples and `Option`, not for `String`; the two
+/// alias helpers (`iter_chains.rs`) iterate and build a `BTreeSet<String>` / `BTreeMap<String, _>` (category 1a).
+pub broadcast proof fn axiom_string_ord()
+    ensures #[trigger] vstd::std_specs::btree::key_obeys_cmp_spec::<String>(),
 {
-    peers.iter().map(|&peer_id| (peer_id, init_state)).collect()
+    admit();
 }
 
-/// `state.shards_key_mapping.entry(shard_key.clone()).or_default().extend(shards.iter().map(|&(shard_id, _, _)| shard_id))`.
-#[verifier::external_body]
-#[verifier::deprecated_postcondition_mut_ref_style(false)]
-pub fn extend_key_mapping(mapping: &mut ShardKeyMapping, shard_key: &ShardKey, shards: &Vec<(ShardId, Vec<PeerId>, ReplicaState)>)
-    ensures // [QD12-2] the key's list gains the shards' ids; the other keys keep theirs
-        final(mapping).shard_key_to_shard_ids@.dom() == old(mapping).shard_key_to_shard_ids@.dom().insert(*shard_key),
-        final(mapping).shard_key_to_shard_ids@[*shard_key]@ == listed_under(old(mapping).shard_key_to_shard_ids@, *shard_key)
-            .union(shards@.map_values(|x: (ShardId, Vec<PeerId>, ReplicaState)| x.0).to_set()),
-        forall|k: ShardKey| k != *shard_key && #[trigger] old(mapping).shard_key_to_shard_ids@.contains_key(k)
-            ==> final(mapping).shard_key_to_shard_ids@[k] == old(mapping).shard_key_to_shard_ids@[k],
-{
-    mapping
-        .shard_key_to_shard_ids
-        .entry(shard_key.clone())
-        .or_default()
-        .extend(shards.iter().map(|&(shard_id, _, _)| shard_id));
-}
-
-/// `for shard_id in shard_ids { state.shards.remove(&shard_id); }` (apply.rs, `RemoveShardKey`).
-#[verifier::external_body]
-pub fn remove_shards(shards: &mut AHashMap<ShardId, ShardInfo>, shard_ids: &HashSet<ShardId>) {
-    for shard_id in shard_ids {
-        shards.remove(shard_id);
-    }
-}
-
-/// `state.transfers.iter().find(|transfer| key.check(transfer)).cloned()` (apply.rs, `SetTransferMethod`).
-#[verifier::external_body]
-pub fn find_transfer(transfers: &HashSet<ShardTransfer>, key: ShardTransferKey) -> Option<ShardTransfer> {
-    transfers.iter().find(|transfer| key.check(transfer)).cloned()
-}
+// ---- [QT8, QD18] Qdrant's iterator chains are verified loops in `iter_chains.rs`; the vocabulary of their contracts
+// is here and below
 
 /// [QD5a] What `update_aliases` leaves; [QD5c-3] stated: the aliases removed, then the new ones set.
 pub open spec fn spec_update_aliases(aliases: Map<String, CollectionId>, remove: BTreeSet<String>,
@@ -76,54 +47,6 @@ pub open spec fn spec_update_aliases(aliases: Map<String, CollectionId>, remove:
 /// [QD5c-3] The aliases of a collection (`AliasMapping::collection_aliases`).
 pub open spec fn spec_aliases_of(aliases: Map<String, CollectionId>, collection: Seq<char>) -> Set<String> {
     aliases.dom().filter(|a: String| aliases[a]@ == collection)
-}
-
-/// `state.transfers.retain(|transfer| !key.check(transfer))` (apply.rs, `UnregisterTransfer`).
-#[verifier::external_body]
-#[verifier::deprecated_postcondition_mut_ref_style(false)]
-pub fn retain_other_transfers(transfers: &mut HashSet<ShardTransfer>, key: ShardTransferKey)
-    ensures final(transfers)@ == old(transfers)@.filter(|t: ShardTransfer| spec_key(t) != key), // std `retain`
-{
-    transfers.retain(|transfer| !key.check(transfer));
-}
-
-/// `for alias in remove { self.aliases.remove(alias); } for (alias, collection) in set { self.aliases.insert(..) }`.
-#[verifier::external_body]
-#[verifier::deprecated_postcondition_mut_ref_style(false)]
-pub fn update_aliases(aliases: &mut AliasMapping, remove: &BTreeSet<String>, set: &BTreeMap<String, CollectionId>)
-    ensures final(aliases).0@ == spec_update_aliases(old(aliases).0@, *remove, *set), // [QD5a] a function of its inputs
-{
-    for alias in remove {
-        aliases.remove(alias);
-    }
-    for (alias, collection) in set {
-        aliases.insert(alias.clone(), collection.clone());
-    }
-}
-
-/// `state.transfers.iter().find(|transfer| transfer.key() == key)` (plan.rs, `transfer_by_key`).
-#[verifier::external_body]
-pub fn transfer_set_find(transfers: &HashSet<ShardTransfer>, key: ShardTransferKey) -> (r: Option<&ShardTransfer>)
-    ensures // [QD3-3] std `find`
-        r is Some ==> transfers@.contains(*r.unwrap()) && spec_key(*r.unwrap()) == key,
-        r is None ==> forall|t: ShardTransfer| #[trigger] transfers@.contains(t) ==> spec_key(t) != key,
-{
-    transfers.iter().find(|transfer| transfer.key() == key)
-}
-
-/// `replicas.iter().filter_map(|(&peer_id, &state)| state.is_active().then_some(peer_id)).collect()` (plan.rs,
-/// `is_last_source_of_truth`).
-#[verifier::external_body]
-pub fn active_replica_peers(replicas: &HashMap<PeerId, ReplicaState>) -> (r: Vec<PeerId>)
-    ensures // [QD4-2] std `iter`, `filter_map`, `collect`: each active replica's peer, once
-        r@.no_duplicates(),
-        forall|p: PeerId| #[trigger] r@.contains(p) <==> replicas@.contains_key(p)
-            && (replicas@[p] is Active || replicas@[p] is ReshardingScaleDown),
-{
-    replicas
-        .iter()
-        .filter_map(|(&peer_id, &state)| state.is_active().then_some(peer_id))
-        .collect()
 }
 
 // ---- [QT6] library code the core calls, trusted (its inputs are opaque in deps.rs)
@@ -470,68 +393,8 @@ pub fn create_custom_shards_in_initializing_state() -> Version {
     Version::parse("1.14.2-dev").unwrap()
 }
 
-// ---- [QT8] plan.rs, `plan_set_shard_replica_state`: the transfers a deactivated replica takes part in, verbatim
-
-#[verifier::external_body]
-pub fn transfers_of_replica(
-    transfers: &HashSet<ShardTransfer>,
-    peer_id: PeerId,
-    shard_id: ShardId,
-    fixed_cancellation: bool,
-) -> (r: Vec<ShardTransferKey>)
-    ensures // [QD3-3] std `filter`, `map`, `collect`: the keys of exactly the matching transfers
-        forall|i: int| #![trigger r@[i]] 0 <= i < r.len() ==> replica_key(transfers@, r@[i], peer_id, shard_id, fixed_cancellation),
-        forall|t: ShardTransfer| #[trigger] transfers@.contains(t) && replica_filter(t, peer_id, shard_id, fixed_cancellation)
-            ==> r@.contains(spec_key(t)),
-        // [QD4-2] each matching transfer once: when no two matching registered transfers share a name, no key repeats
-        // ([QD12-5d] stated of the matching ones: moves may share a name)
-        (forall|t1: ShardTransfer, t2: ShardTransfer| #![trigger transfers@.contains(t1), transfers@.contains(t2)]
-            transfers@.contains(t1) && transfers@.contains(t2)
-                && replica_filter(t1, peer_id, shard_id, fixed_cancellation) && replica_filter(t2, peer_id, shard_id, fixed_cancellation)
-                && spec_key(t1) == spec_key(t2) ==> t1 == t2)
-            ==> r@.no_duplicates(),
-{
-    transfers
-        .iter()
-        .filter(|transfer| {
-            if fixed_cancellation {
-                transfer.is_source_or_target(peer_id, shard_id)
-            } else {
-                transfer.shard_id == shard_id
-                    && (transfer.from == peer_id || transfer.to == peer_id)
-            }
-        })
-        .map(ShardTransfer::key)
-        .collect()
-}
-
-/// plan.rs, `plan_replica_changes`: the transfers a removed replica takes part in, verbatim. (Unlike
-/// `transfers_of_replica`, the pre-fix branch matches the peer in any shard.)
-#[verifier::external_body]
-pub fn transfers_of_removed_replica(
-    transfers: &HashSet<ShardTransfer>,
-    peer_id: PeerId,
-    shard_id: ShardId,
-    fixed_cancellation: bool,
-) -> (r: Vec<ShardTransferKey>)
-    ensures // [QD3-3] std `filter`, `map`, `collect`: the keys of exactly the matching transfers
-        forall|i: int| #![trigger r@[i]] 0 <= i < r.len()
-            ==> removed_replica_key(transfers@, r@[i], peer_id, shard_id, fixed_cancellation),
-        forall|t: ShardTransfer| #[trigger] transfers@.contains(t)
-            && removed_replica_filter(t, peer_id, shard_id, fixed_cancellation) ==> r@.contains(spec_key(t)),
-{
-    transfers
-        .iter()
-        .filter(|transfer| {
-            if fixed_cancellation {
-                transfer.is_source_or_target(peer_id, shard_id)
-            } else {
-                transfer.from == peer_id || transfer.to == peer_id
-            }
-        })
-        .map(ShardTransfer::key)
-        .collect()
-}
+// ---- [QT8] plan.rs, `plan_set_shard_replica_state`: the transfers a deactivated replica takes part in (the
+// contracts' vocabulary; the functions are in `iter_chains.rs`)
 
 /// [QD3-3] A shard distribution as a map from shard to peers; a later entry for a shard replaces an earlier one, as
 /// `collect` into a map does.
@@ -539,36 +402,6 @@ pub open spec fn dist_view(d: Seq<(ShardId, Vec<PeerId>)>) -> Map<ShardId, Set<P
     decreases d.len(),
 {
     if d.len() == 0 { Map::empty() } else { dist_view(d.drop_last()).insert(d.last().0, d.last().1@.to_set()) }
-}
-
-/// plan.rs, `plan_create_collection`: every listed replica `Initializing`, verbatim.
-#[verifier::external_body]
-pub fn initializing_shards(distribution: Vec<(ShardId, Vec<PeerId>)>) -> (r: AHashMap<ShardId, ShardInfo>)
-    ensures // [QD3-3] std `map`, `collect` into maps
-        r@.dom() == dist_view(distribution@).dom(),
-        forall|sh: ShardId| #[trigger] r@.contains_key(sh) ==> r@[sh].replicas@.dom() == dist_view(distribution@)[sh],
-        forall|sh: ShardId, p: PeerId| #![trigger r@[sh].replicas@[p]]
-            r@.contains_key(sh) && r@[sh].replicas@.contains_key(p) ==> r@[sh].replicas@[p] == ReplicaState::Initializing,
-{
-    distribution
-        .into_iter()
-        .map(|(shard_id, peers)| {
-            let replicas = peers
-                .into_iter()
-                .map(|peer_id| (peer_id, ReplicaState::Initializing))
-                .collect();
-
-            (shard_id, ShardInfo { replicas })
-        })
-        .collect()
-}
-
-/// plan.rs, `plan_delete_collection`: `self.aliases.collection_aliases(collection).collect()`.
-#[verifier::external_body]
-pub fn aliases_of(aliases: &AliasMapping, collection: &str) -> (r: BTreeSet<String>)
-    ensures r@ == spec_aliases_of(aliases.0@, collection@), // [QD5c-3]
-{
-    aliases.collection_aliases(collection).collect()
 }
 
 /// [QD3-3] `ShardTransfer::is_source_or_target` (deps.rs) as a spec function.
@@ -609,41 +442,6 @@ pub open spec fn conflicts(existing: ShardTransfer, transfer: ShardTransfer) -> 
             || existing.to == transfer.to)
 }
 
-/// plan.rs, `validate_transfer`: another transfer of the shard sharing a peer, verbatim.
-#[verifier::external_body]
-pub fn conflicting_transfer<'a>(transfers: &'a HashSet<ShardTransfer>, transfer: &ShardTransfer) -> (r: Option<&'a ShardTransfer>)
-    ensures // [QD3-3] std `filter`, `find`
-        r is None ==> forall|e: ShardTransfer| #[trigger] transfers@.contains(e) ==> !conflicts(e, *transfer),
-        r is Some ==> transfers@.contains(*r.unwrap()) && conflicts(*r.unwrap(), *transfer), // [QD4-2]
-{
-    transfers
-        .iter()
-        .filter(|existing| {
-            existing.key() != transfer.key() && existing.shard_id == transfer.shard_id
-        })
-        .find(|existing| {
-            existing.from == transfer.from
-                || existing.to == transfer.from
-                || existing.from == transfer.to
-                || existing.to == transfer.to
-        })
-}
-
-/// plan.rs, `validate_transfer`: the shard key a shard belongs to, verbatim.
-#[verifier::external_body]
-pub fn shard_key_of(mapping: &ShardKeyMapping, shard_id: ShardId) -> (r: Option<&ShardKey>)
-    ensures // [QD13-1] std `find`: a key whose list holds the shard, or none when no list does
-        r is Some ==> mapping.shard_key_to_shard_ids@.contains_key(*r.unwrap())
-            && mapping.shard_key_to_shard_ids@[*r.unwrap()]@.contains(shard_id),
-        r is None ==> forall|k: ShardKey| #![trigger mapping.shard_key_to_shard_ids@[k]]
-            mapping.shard_key_to_shard_ids@.contains_key(k) ==> !mapping.shard_key_to_shard_ids@[k]@.contains(shard_id),
-{
-    mapping
-        .iter()
-        .find(|(_, shard_ids)| shard_ids.contains(&shard_id))
-        .map(|(key, _)| key)
-}
-
 /// plan.rs, `validate_transfer`: `source_key != target_key` on `Option<&ShardKey>` (the derived `PartialEq` of
 /// `ShardKey` is structural equality), verbatim.
 #[verifier::external_body]
@@ -652,18 +450,6 @@ pub fn opt_key_ne(a: Option<&ShardKey>, b: Option<&ShardKey>) -> (r: bool)
         r == !((a is None && b is None) || (a is Some && b is Some && *a.unwrap() == *b.unwrap())),
 {
     a != b
-}
-
-/// `transfers.sort_by_key(|&key| transfer_sort_key(key))`.
-#[verifier::external_body]
-#[verifier::deprecated_postcondition_mut_ref_style(false)]
-pub fn sort_transfer_keys(transfers: &mut Vec<ShardTransferKey>)
-    ensures // [QD3-3] std `sort_by_key` permutes: the same keys
-        final(transfers)@.len() == old(transfers)@.len(),
-        forall|k: ShardTransferKey| #![trigger final(transfers)@.contains(k)] #![trigger old(transfers)@.contains(k)]
-            final(transfers)@.contains(k) <==> old(transfers)@.contains(k),
-{
-    transfers.sort_by_key(|&key| (key.shard_id, key.to_shard_id, key.from, key.to));
 }
 
 // ---- [QT17] error messages built with `format!`, verbatim; the variant is the contract
