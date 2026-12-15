@@ -165,12 +165,36 @@ pub fn extend_key_mapping(mapping: &mut ShardKeyMapping, shard_key: &ShardKey, s
 }
 
 /// `for shard_id in shard_ids { state.shards.remove(&shard_id); }` (apply.rs, `RemoveShardKey`).
-pub fn remove_shards(shards: &mut AHashMap<ShardId, ShardInfo>, shard_ids: &HashSet<ShardId>) {
+#[verifier::deprecated_postcondition_mut_ref_style(false)]
+pub fn remove_shards(shards: &mut AHashMap<ShardId, ShardInfo>, shard_ids: &HashSet<ShardId>)
+    ensures final(shards)@ == old(shards)@.remove_keys(shard_ids@), // [QD19] the listed shards gone
+{
     broadcast use {vstd::std_specs::hash::group_hash_axioms, axiom_qdrant_keys, crate::ports::hash_wf::group_tables_wf};
-    for shard_id in shard_ids.iter() {
+    let ghost s0 = shards@;
+    let iter = shard_ids.iter();
+    let ghost all = iter.remaining();
+    let ghost u = all.unref();
+    let ghost mut n = 0int;
+    proof {
+        assert(u.take(0).to_set() =~= Set::<ShardId>::empty());
+        assert(shards@ =~= s0.remove_keys(u.take(0).to_set()));
+    }
+    for shard_id in it: iter
+        invariant
+            it.seq() == all, n == it.index(), u == all.unref(), u.to_set() == shard_ids@,
+            shards@ == s0.remove_keys(u.take(n).to_set()),
+    {
         broadcast use {vstd::std_specs::hash::group_hash_axioms, axiom_qdrant_keys, crate::ports::hash_wf::group_tables_wf};
         shards.remove(shard_id);
+        proof {
+            assert(u[n] == *all[n]);
+            assert(u.take(n + 1) =~= u.take(n).push(u[n]));
+            u.take(n).lemma_push_to_set_commute(u[n]);
+            assert(shards@ =~= s0.remove_keys(u.take(n + 1).to_set()));
+            n = n + 1;
+        }
     }
+    proof { assert(u.take(u.len() as int) =~= u); }
 }
 
 /// `state.transfers.iter().find(|transfer| key.check(transfer)).cloned()` (apply.rs, `SetTransferMethod`).
@@ -789,6 +813,159 @@ pub fn sort_transfer_keys(transfers: &mut Vec<ShardTransferKey>)
             assert(transfers@.to_multiset().count(k) == s0.to_multiset().count(k));
         }
     }
+}
+
+// ---- [QD19] the chains of the shard-key and peer plans (plan.rs)
+
+/// [QD19] Some shard key lists the shard.
+pub open spec fn listed_id(km: Map<ShardKey, HashSet<ShardId>>, sh: ShardId) -> bool {
+    exists|k: ShardKey| #![trigger km[k]] km.contains_key(k) && km[k]@.contains(sh)
+}
+
+/// [QD19] `m` is the largest listed shard id.
+pub open spec fn is_max_id(km: Map<ShardKey, HashSet<ShardId>>, m: ShardId) -> bool {
+    listed_id(km, m) && forall|sh: ShardId| listed_id(km, sh) ==> sh <= m
+}
+
+/// [QD19] `ShardKeyMapping::iter_shard_ids().max()`: the largest listed shard id, if any.
+pub open spec fn spec_max_id(km: Map<ShardKey, HashSet<ShardId>>) -> Option<ShardId> {
+    if exists|m: ShardId| is_max_id(km, m) { Some(choose|m: ShardId| is_max_id(km, m)) } else { None }
+}
+
+/// `placement.iter().flatten().filter(|peer_id| !self.peer_address_by_id.contains_key(peer_id)).collect()` (plan.rs,
+/// `plan_create_shard_key`).
+pub fn unknown_peers<'a>(placement: &'a Vec<Vec<PeerId>>, peers: &HashMap<PeerId, Uri>) -> (r: Vec<&'a PeerId>)
+    ensures // [QD19] none exactly when every placed peer is known
+        r@.len() == 0 <==> forall|i: int, j: int| #![trigger placement@[i]@[j]]
+            0 <= i < placement@.len() && 0 <= j < placement@[i]@.len() ==> peers@.contains_key(placement@[i]@[j]),
+{
+    broadcast use {vstd::std_specs::hash::group_hash_axioms, crate::ports::hash_wf::group_tables_wf};
+    let mut r: Vec<&'a PeerId> = Vec::new();
+    let mut i: usize = 0;
+    while i < placement.len()
+        invariant
+            0 <= i <= placement.len(),
+            r@.len() == 0 <==> forall|a: int, b: int| #![trigger placement@[a]@[b]]
+                0 <= a < i && 0 <= b < placement@[a]@.len() ==> peers@.contains_key(placement@[a]@[b]),
+        decreases placement.len() - i,
+    {
+        let list = &placement[i];
+        let mut j: usize = 0;
+        while j < list.len()
+            invariant
+                0 <= i < placement.len(), 0 <= j <= list.len(), *list == placement@[i as int],
+                r@.len() == 0 <==> forall|a: int, b: int| #![trigger placement@[a]@[b]]
+                    0 <= a <= i && 0 <= b < placement@[a]@.len() && (a == i ==> b < j) ==> peers@.contains_key(placement@[a]@[b]),
+            decreases list.len() - j,
+        {
+            let peer_id = &list[j];
+            if !peers.contains_key(peer_id) {
+                r.push(peer_id);
+                proof { assert(!peers@.contains_key(placement@[i as int]@[j as int])); }
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    r
+}
+
+/// `collection_state.shards_key_mapping.iter_shard_ids().max()` (plan.rs, `plan_create_shard_key`).
+pub fn max_shard_id(mapping: &ShardKeyMapping) -> (r: Option<ShardId>)
+    ensures r == spec_max_id(mapping.shard_key_to_shard_ids@), // [QD19] std `max`
+{
+    broadcast use {vstd::std_specs::hash::group_hash_axioms, axiom_qdrant_keys, crate::ports::hash_wf::group_tables_wf};
+    let ghost km = mapping.shard_key_to_shard_ids@;
+    let mut r: Option<ShardId> = None;
+    let iter = mapping.shard_key_to_shard_ids.iter();
+    let ghost all = iter.remaining();
+    let ghost mut n = 0int;
+    proof { lemma_qdrant_keys(); lemma_map_items(all, km); }
+    for (key, shard_ids) in it: iter
+        invariant
+            it.seq() == all, n == it.index(), map_items(all, km), km == mapping.shard_key_to_shard_ids@,
+            r is Some ==> listed_id(km, r.unwrap()),
+            forall|j: int, sh: ShardId| #![trigger (*all[j].1)@.contains(sh)] 0 <= j < n && (*all[j].1)@.contains(sh)
+                ==> r is Some && sh <= r.unwrap(),
+    {
+        broadcast use {vstd::std_specs::hash::group_hash_axioms, crate::ports::hash_wf::group_tables_wf};
+        let iter2 = shard_ids.iter();
+        let ghost all2 = iter2.remaining();
+        let ghost mut n2 = 0int;
+        proof { lemma_set_items(all2, shard_ids@); }
+        for shard_id in it2: iter2
+            invariant
+                it2.seq() == all2, n2 == it2.index(), set_items(all2, shard_ids@),
+                0 <= n < all.len(), *all[n].1 == *shard_ids, map_items(all, km),
+                r is Some ==> listed_id(km, r.unwrap()),
+                forall|j: int, sh: ShardId| #![trigger (*all[j].1)@.contains(sh)] 0 <= j < n && (*all[j].1)@.contains(sh)
+                    ==> r is Some && sh <= r.unwrap(),
+                forall|j: int| 0 <= j < n2 ==> r is Some && *#[trigger] all2[j] <= r.unwrap(),
+        {
+            let shard_id = *shard_id;
+            proof {
+                assert(shard_ids@.contains(*all2[n2]));
+                assert(km.contains_key(*all[n].0) && km[*all[n].0] == *all[n].1);
+                assert(listed_id(km, shard_id));
+            }
+            r = match r {
+                None => Some(shard_id),
+                Some(m) => if shard_id >= m { Some(shard_id) } else { Some(m) },
+            };
+            proof { n2 = n2 + 1; }
+        }
+        proof {
+            assert forall|sh: ShardId| (*all[n].1)@.contains(sh) implies r is Some && sh <= r.unwrap() by {
+                let j = choose|j: int| 0 <= j < all2.len() && *#[trigger] all2[j] == sh;
+            }
+            n = n + 1;
+        }
+    }
+    proof {
+        assert forall|sh: ShardId| listed_id(km, sh) implies r is Some && sh <= r.unwrap() by {
+            let k = choose|k: ShardKey| #![trigger km[k]] km.contains_key(k) && km[k]@.contains(sh);
+            let j = choose|j: int| 0 <= j < all.len() && *(#[trigger] all[j]).0 == k;
+            assert((*all[j].1)@.contains(sh));
+        }
+        match r {
+            Some(m) => {
+                assert(is_max_id(km, m));
+                let c = choose|x: ShardId| is_max_id(km, x);
+                assert(c <= m && m <= c);
+            },
+            None => {
+                assert forall|x: ShardId| !is_max_id(km, x) by {}
+            },
+        }
+    }
+    r
+}
+
+/// `placement.iter().enumerate().map(|(idx, replicas)| (base_id + idx as ShardId, replicas.clone(), init_state)).collect()`
+/// (plan.rs, `plan_create_shard_key`).
+pub fn new_key_shards(placement: &Vec<Vec<PeerId>>, base_id: ShardId, init_state: ReplicaState)
+    -> (r: Vec<(ShardId, Vec<PeerId>, ReplicaState)>)
+    ensures // [QD19] one shard per placement entry, in order; its id where the sum fits
+        r@.len() == placement@.len(),
+        forall|i: int| 0 <= i < r@.len() ==> (#[trigger] r@[i]).1@ == placement@[i]@ && r@[i].2 == init_state
+            && (base_id + i <= u32::MAX ==> r@[i].0 == base_id + i),
+{
+    let mut r: Vec<(ShardId, Vec<PeerId>, ReplicaState)> = Vec::new();
+    let mut idx: usize = 0;
+    while idx < placement.len()
+        invariant
+            0 <= idx <= placement.len(), r@.len() == idx,
+            forall|i: int| 0 <= i < r@.len() ==> (#[trigger] r@[i]).1@ == placement@[i]@ && r@[i].2 == init_state
+                && (base_id + i <= u32::MAX ==> r@[i].0 == base_id + i),
+        decreases placement.len() - idx,
+    {
+        let replicas = &placement[idx];
+        let cloned = replicas.clone();
+        proof { assert(cloned@ =~= replicas@); }
+        r.push((shard_id_add(base_id, idx as ShardId), cloned, init_state));
+        idx += 1;
+    }
+    r
 }
 
 } // verus!

@@ -166,6 +166,9 @@ impl ConsensusStateMachine {
             },
             // [QD5a-3] the operations the model does not see plan only local actions
             local_op(*operation) && r is Ok ==> all_local(r.unwrap().actions@),
+            // [QD19] a peer joins: the model's `AddPeer`
+            r is Ok && *operation is AddPeer ==> refines_p(self.spec_state(),
+                crate::protocol::Qdrant::model::Op::AddPeer { peer: operation->AddPeer_peer_id }, r.unwrap().actions@),
             // [QD5c-3] P3's determinism: a completed plan's effect on the compared part
             gate_w(self.spec_state()) && agree::p3_scope(self.spec_state(), self.spec_context(), *operation) ==> {
                 &&& r is Ok ==> in_slice_w(r.unwrap().actions@) && hsteps(hview(self.spec_state()), r.unwrap().actions@)

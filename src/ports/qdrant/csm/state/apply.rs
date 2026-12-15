@@ -37,6 +37,9 @@ impl ClusterState {
             gate_w(*old(self)) && act_view_w(*action) is Some ==>
                 view(*final(self)) == qa::apply(view(*old(self)), act_view_w(*action).unwrap()),
             gate_w(*old(self)) && act_view_w(*action) is Some ==> gate_w(*final(self)),
+            // [QD19] and for the peers' two actions
+            gate_w(*old(self)) && act_view_p(*action) is Some ==> gate_w(*final(self))
+                && view(*final(self)) == qa::apply(view(*old(self)), act_view_p(*action).unwrap()),
             // [QD4-2] the frame replays rely on: only the alias action changes the aliases, only peer actions the peers
             !(*action is UpdateAliases) ==> final(self).aliases == old(self).aliases,
             !(*action is AddPeer || *action is RemovePeer || *action is SetPeerMetadata) ==>
@@ -53,11 +56,13 @@ impl ClusterState {
         match action {
             Action::AddPeer { peer_id, uri } => {
                 self.peer_address_by_id.insert(*peer_id, uri.clone());
+                proof { assert(view(*self).peers =~= view(*old(self)).peers.insert(*peer_id)); } // [QD19]
             }
 
             Action::RemovePeer { peer_id } => {
                 self.peer_address_by_id.remove(peer_id);
                 self.peer_metadata_by_id.remove(peer_id);
+                proof { assert(view(*self).peers =~= view(*old(self)).peers.remove(*peer_id)); } // [QD19]
             }
 
             Action::CreateCollection { collection, state } => {
@@ -171,6 +176,9 @@ impl ClusterState {
                         i == 0 ==> *state == st0,
                         state.transfers == st0.transfers, state.resharding == st0.resharding,
                         state.shards_key_mapping == st0.shards_key_mapping,
+                        state.config == st0.config,
+                        // [QD19] any number of shards: put one after the other
+                        shards_view(state.shards@) == ins_all(shards_view(st0.shards@), shards_seq_view(shards@).take(i as int)),
                         shards@.len() == 1 && i == 1 ==> state.shards@.contains_key(shards@[0].0)
                             && state.shards@ == st0.shards@.insert(shards@[0].0, state.shards@[shards@[0].0])
                             && replicas_view(state.shards@[shards@[0].0].replicas@) == uniform(shards@[0].1@, shards@[0].2),
@@ -182,7 +190,15 @@ impl ClusterState {
                     // [port, QT8] `peers.iter().map(|&peer_id| (peer_id, init_state)).collect()`: a loop
                     let replicas = replicas_with_state(peers, init_state);
                     proof { assert(replicas_view(replicas@) =~= uniform(peers@, init_state)); } // [QD12-2]
+                    let ghost sh_before = state.shards@;
                     state.shards.insert(shard_id, ShardInfo { replicas });
+                    proof { // [QD19]
+                        let sv = shards_seq_view(shards@);
+                        lemma_shards_view_insert(sh_before, shard_id, state.shards@[shard_id]);
+                        assert(state.shards@ == sh_before.insert(shard_id, state.shards@[shard_id]));
+                        assert(sv.take(i as int + 1).drop_last() =~= sv.take(i as int));
+                        assert(sv.take(i as int + 1).last() == (shard_id, uniform(peers@, init_state)));
+                    }
                     i += 1;
                 }
 
@@ -216,6 +232,26 @@ impl ClusterState {
                         assert(coll_view(*state) == qm::put_shard(coll_view(st0), id, uniform(shards@[0].1@, shards@[0].2),
                             opt_key_view(*shard_key)));
                         lemma_collections_view_insert(old(self).collections@, k, *state);
+                    }                    if gate_w(*old(self)) && shards@.len() != 1 { // [QD19] the shards put, the key's list grown by their ids
+                        let k = str_key(collection@);
+                        let sv = shards_seq_view(shards@);
+                        let km0 = st0.shards_key_mapping.shard_key_to_shard_ids@;
+                        let km = state.shards_key_mapping.shard_key_to_shard_ids@;
+                        let key = opt_key_view(*shard_key);
+                        assert(sv.take(shards@.len() as int) =~= sv);
+                        lemma_put_shards(coll_view(st0), sv, key);
+                        let idseq = shards@.map_values(|x: (ShardId, Vec<PeerId>, ReplicaState)| x.0);
+                        assert(sv.map_values(|x: (ShardId, qt::Replicas)| x.0) =~= idseq);
+                        match *shard_key {
+                            Some(sk) => {
+                                lemma_keys_view_insert(km0, km, sk);
+                                lemma_keys_view(km0, sk);
+                                assert(key_listed(coll_view(st0), skey_id(sk)) == listed_under(km0, sk));
+                            },
+                            None => {},
+                        }
+                        assert(coll_view(*state) == qa::put_shards(coll_view(st0), sv, key));
+                        lemma_collections_view_insert(old(self).collections@, k, *state);
                     }
                 }
             }
@@ -227,11 +263,19 @@ impl ClusterState {
                 collection,
                 shard_key,
             } => {
+                proof { lemma_collections_view(old(self).collections@, str_key(collection@)); } // [QD19]
                 let Some(state) = self.collection_mut(collection) else {
                     return;
                 };
+                let ghost st0 = *state;
+                proof { lemma_keys_view(st0.shards_key_mapping.shard_key_to_shard_ids@, *shard_key); } // [QD19]
 
                 let Some(shard_ids) = state.shards_key_mapping.shard_key_to_shard_ids.remove(shard_key) else { // [port, QT3]
+                    proof { // [QD19] an unknown key: nothing to remove
+                        assert(state.shards_key_mapping.shard_key_to_shard_ids@ =~= st0.shards_key_mapping.shard_key_to_shard_ids@);
+                        lemma_collections_view_same(old(self).collections@, str_key(collection@), *state);
+                        lemma_on_coll_same(view(*old(self)), collection@);
+                    }
                     return;
                 };
 
@@ -242,6 +286,13 @@ impl ClusterState {
                 // Remove the shards from modeled state here to match the state after restart.
                 // Replaying the operation then has nothing left to do.
                 remove_shards(&mut state.shards, &shard_ids); // [port, QT8] `for shard_id in shard_ids { .. }`
+                proof { // [QD19] the view: the key and its shards gone
+                    let km0 = st0.shards_key_mapping.shard_key_to_shard_ids@;
+                    lemma_keys_view_remove(km0, *shard_key);
+                    assert(shards_view(state.shards@) =~= shards_view(st0.shards@).remove_keys(shard_ids@));
+                    assert(coll_view(*state) == qm::remove_key(coll_view(st0), skey_id(*shard_key)));
+                    lemma_collections_view_insert(old(self).collections@, str_key(collection@), *state);
+                }
             }
 
             Action::DropShard {

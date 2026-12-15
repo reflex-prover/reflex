@@ -983,6 +983,8 @@ pub open spec fn coll_apply(coll: m::Coll, a: qa::Act) -> m::Coll {
             } else { coll },
         qa::Act::RegisterMove { c: _, mv } => m::Coll { moves: coll.moves.insert(mv), ..coll },
         qa::Act::UnregisterMove { c: _, mv } => m::Coll { moves: coll.moves.remove(mv), ..coll },
+        qa::Act::PutShards { c: _, shards, key } => qa::put_shards(coll, shards, key), // [QD19]
+        qa::Act::RemoveKey { c: _, key } => qm::remove_key(coll, key), // [QD19]
         _ => coll,
     }
 }
@@ -994,7 +996,9 @@ pub open spec fn act_on(a: qa::Act, c: m::CId) -> bool {
         qa::Act::SetReplicaState { c: x, .. } | qa::Act::RemoveReplica { c: x, .. } | qa::Act::RegisterTransfer { c: x, .. }
         | qa::Act::UnregisterTransfer { c: x, .. } | qa::Act::PutShard { c: x, .. } | qa::Act::Unlist { c: x, .. }
         | qa::Act::DropShard { c: x, .. } | qa::Act::SetResharding { c: x, .. } | qa::Act::SetStage { c: x, .. }
-        | qa::Act::RegisterMove { c: x, .. } | qa::Act::UnregisterMove { c: x, .. } => x == c,
+        | qa::Act::RegisterMove { c: x, .. } | qa::Act::UnregisterMove { c: x, .. }
+        | qa::Act::PutShards { c: x, .. } | qa::Act::RemoveKey { c: x, .. } => x == c,
+        qa::Act::AddPeer { .. } | qa::Act::RemovePeer { .. } => false, // [QD19] they change the peers
         qa::Act::Local => true,
     }
 }

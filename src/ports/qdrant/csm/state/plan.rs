@@ -17,6 +17,7 @@ use crate::ports::qdrant::log;
 use crate::ports::qdrant::couple::*;
 use crate::ports::qdrant::reshard::*;
 use crate::ports::qdrant::replay::*;
+use crate::ports::qdrant::keys::*; // [QD19]
 use crate::protocol::Qdrant::actions as qa;
 use crate::protocol::Qdrant::model as qm;
 use crate::protocol::Qdrant::types as qt;
@@ -1184,12 +1185,17 @@ impl ClusterState {
         }])
     }
 
-    #[verifier::external_body] // [QD2-c] not yet verified
     pub fn plan_create_shard_key(
         &self,
         context: &NodeContext,
         op: &CreateShardKey,
-    ) -> StorageResult<Actions> {
+    ) -> (r: StorageResult<Actions>)
+        ensures
+            // [QD19] the model's `CreateShardKey`, under the premises (`keys.rs`)
+            r is Ok && create_key_pre(*self, context.is_distributed, *op)
+                ==> refines_w(*self, create_key_view(*self, context.is_distributed, *op), r.unwrap()@),
+            r is Ok ==> r.unwrap()@.len() == 1 && r.unwrap()@[0] is CreateAndRegisterShards,
+    {
         let CreateShardKey {
             collection_name,
             shard_key,
@@ -1200,74 +1206,75 @@ impl ClusterState {
         let collection = self.resolve_collection(collection_name)?;
         let collection_state = self.collection(&collection).expect("collection exists");
 
-        let sharding_method = collection_state
-            .config
-            .params
-            .sharding_method
-            .unwrap_or_default();
+        // [port, QT16] `.unwrap_or_default()`: the default is `Auto`
+        let sharding_method = match collection_state.config.params.sharding_method {
+            Some(sharding_method) => sharding_method,
+            None => ShardingMethod::Auto,
+        };
 
         if sharding_method != ShardingMethod::Custom {
-            return Err(StorageError::bad_request(format!(
-                "Shard Key {shard_key} cannot be created with Auto sharding method"
-            )));
+            return Err(err_key_on_auto(shard_key)); // [port, QT17]
         }
 
-        if collection_state.shards_key_mapping.contains_key(shard_key) {
-            return Err(StorageError::bad_request(format!(
-                "Shard key {shard_key} already exists"
-            )));
+        if collection_state.shards_key_mapping.shard_key_to_shard_ids.contains_key(shard_key) { // [port, QT3]
+            return Err(err_key_exists(shard_key)); // [port, QT17]
         }
 
         // TODO: Check that nested *replica* placement lists are not empty (e.g., `[[], [], []]`)
 
         if placement.is_empty() {
-            return Err(StorageError::bad_request(format!(
-                "Shard key {shard_key} placement cannot be empty"
-            )));
+            return Err(err_key_placement_empty(shard_key)); // [port, QT17]
         }
 
-        let unknown_peers: Vec<_> = placement
-            .iter()
-            .flatten()
-            .filter(|peer_id| !self.peer_address_by_id.contains_key(peer_id))
-            .collect();
+        // [port, QT23] `placement.iter().flatten().filter(|peer_id| !self.peer_address_by_id.contains_key(peer_id)).collect()`
+        let unknown_peers: Vec<_> = unknown_peers(placement, &self.peer_address_by_id);
 
         if !unknown_peers.is_empty() {
-            return Err(StorageError::bad_request(format!(
-                "Shard Key {shard_key} placement contains unknown peers: {unknown_peers:?}"
-            )));
+            return Err(err_key_unknown_peers(shard_key, &unknown_peers)); // [port, QT17]
         }
 
-        let max_id = collection_state
-            .shards_key_mapping
-            .iter_shard_ids()
-            .max()
+        // [port, QT23] `collection_state.shards_key_mapping.iter_shard_ids().max()`
+        let max_id = max_shard_id(&collection_state.shards_key_mapping)
             .unwrap_or(0);
 
-        let base_id = max_id + 1;
+        let base_id = shard_id_add(max_id, 1); // [port, QT21] `max_id + 1`
 
-        let init_state = initial_state.unwrap_or_else(|| {
-            let use_initializing = context.is_distributed
-                && self.all_peers_at_version(&create_custom_shards_in_initializing_state() /* [port, QT13] */);
+        // [port, QT16] `initial_state.unwrap_or_else(|| { .. })`
+        let init_state = match *initial_state {
+            Some(init_state) => init_state,
+            None => {
+                let use_initializing = context.is_distributed
+                    && self.all_peers_at_version(&create_custom_shards_in_initializing_state() /* [port, QT13] */);
 
-            if use_initializing {
-                ReplicaState::Initializing
-            } else {
-                ReplicaState::Active
+                if use_initializing {
+                    ReplicaState::Initializing
+                } else {
+                    ReplicaState::Active
+                }
             }
-        });
+        };
 
-        let shards: Vec<_> = placement
-            .iter()
-            .enumerate()
-            .map(|(idx, replicas)| (base_id + idx as ShardId, replicas.clone(), init_state))
-            .collect();
+        // [port, QT23] `placement.iter().enumerate().map(|(idx, replicas)| (base_id + idx as ShardId, replicas.clone(), init_state)).collect()`
+        let shards: Vec<_> = new_key_shards(placement, base_id, init_state);
+        let ghost sh = shards@;
 
-        Ok(vec![Action::CreateAndRegisterShards {
+        let r = vec![Action::CreateAndRegisterShards { // [port, QT16] the result bound to a name
             collection,
-            shard_key: Some(shard_key.clone()),
+            shard_key: Some(clone_shard_key(shard_key)), // [port, QT18] `shard_key.clone()`
             shards,
-        }])
+        }];
+        proof { // [QD19]
+            if create_key_pre(*self, context.is_distributed, *op) {
+                let base = key_base(self.collections@[collection]);
+                assert(base == base_id);
+                assert(r@ =~= seq![r@[0]]);
+                assert forall|i: int| 0 <= i < op.placement@.len() implies (#[trigger] sh[i]).0 == base + i by {
+                    assert(base_id + i <= u32::MAX);
+                }
+                lemma_create_key_refines(*self, context.is_distributed, *op, collection, r@[0]);
+            }
+        }
+        Ok(r)
     }
 
     #[verifier::external_body] // [QD2-c] not yet verified
@@ -4302,17 +4309,33 @@ impl ClusterState {
         vec![Action::SetQuotaConfig { config }]
     }
 
-    #[verifier::external_body] // [QD2-c] not yet verified
-    pub fn plan_add_peer(&self, peer_id: PeerId, uri: &str) -> StorageResult<Actions> {
-        let uri = uri.parse().map_err(|err| {
-            StorageError::service_error(format!("failed to parse peer URI: {err}"))
-        })?;
+    pub fn plan_add_peer(&self, peer_id: PeerId, uri: &str) -> (r: StorageResult<Actions>)
+        ensures
+            // [QD19] the model's `AddPeer`: nothing for a peer already known at this address, else the one action
+            r is Ok ==> refines_p(*self, qm::Op::AddPeer { peer: peer_id }, r.unwrap()@),
+            r is Ok ==> r.unwrap()@.len() == 0 || (r.unwrap()@.len() == 1 && r.unwrap()@[0] is AddPeer),
+            r is Err ==> r.unwrap_err() is ServiceError,
+    {
+        // [port, QT17] `uri.parse().map_err(|err| StorageError::service_error(format!(..)))?`
+        let uri = parse_peer_uri(uri)?;
 
         if self.peer_address_by_id.get(&peer_id) == Some(&uri) {
+            proof { // [QD19] a known peer: the model's step changes nothing
+                let e = Seq::<Action>::empty();
+                assert(acts_view_p(e) =~= Seq::<qa::Act>::empty());
+                assert(view(*self).peers.insert(peer_id) =~= view(*self).peers);
+            }
             return Ok(Actions::new());
         }
 
-        Ok(vec![Action::AddPeer { peer_id, uri }])
+        let r = vec![Action::AddPeer { peer_id, uri }]; // [port, QT16] the result bound to a name
+        proof { // [QD19]
+            let a = acts_view_p(r@);
+            assert(a.len() == 1 && a[0] == qa::Act::AddPeer { peer: peer_id });
+            assert(a.drop_last() =~= Seq::<qa::Act>::empty());
+            assert(qa::apply_all(view(*self), a) == qa::apply(qa::apply_all(view(*self), a.drop_last()), a.last()));
+        }
+        Ok(r)
     }
 
     #[verifier::external_body] // [QD2-c] not yet verified

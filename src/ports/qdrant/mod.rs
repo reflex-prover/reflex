@@ -9,6 +9,7 @@ pub mod reshard; // [QD12-3] resharding: the operations, the premises, the share
 pub mod replay; // [QD4-2] P1 at the code: Qdrant's replay property test, verified
 pub mod replay_rs; // [QD17] P1 for the resharding operations: the same test, by the plans' trajectories
 pub mod wide; // [QD17-5] P1 with moves registered, in one form for the host
+pub mod keys; // [QD19] shard keys and peers: the operations' readings, premises and lemmas
 pub mod agree; // [QD5c-3] P3: the plans' determinism on the compared part
 pub mod host; // [QD5a] the host's driver of the CSM (consensus_manager/state_machine.rs), C1
 

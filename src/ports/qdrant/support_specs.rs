@@ -386,10 +386,15 @@ pub fn abort_transfers_on_shard_drop_fix_from_version() -> (r: Version)
     Version::parse("1.16.3-dev").expect("valid version string")
 }
 
+/// [QD19] `CREATE_CUSTOM_SHARDS_IN_INITIALIZING_STATE`: a fixed version (its value stays opaque to the proofs).
+pub uninterp spec fn spec_custom_init_version() -> Version;
+
 /// `CREATE_CUSTOM_SHARDS_IN_INITIALIZING_STATE` (collection_meta_ops.rs), verbatim. [QD7] It was written as
 /// `Version::new(1, 15, 0)`; Qdrant's `create_shard_key_default_initial_state` fails on the fork with that value.
 #[verifier::external_body]
-pub fn create_custom_shards_in_initializing_state() -> Version {
+pub fn create_custom_shards_in_initializing_state() -> (r: Version)
+    ensures r == spec_custom_init_version(), // [QD19]
+{
     Version::parse("1.14.2-dev").unwrap()
 }
 
@@ -460,6 +465,63 @@ pub fn err_collection_missing(resolved: &String) -> (r: StorageError)
     ensures r is NotFound,
 {
     StorageError::not_found(format!("Collection `{resolved}` doesn't exist!"))
+}
+
+/// plan.rs, `plan_create_shard_key` [QD19].
+#[verifier::external_body]
+pub fn err_key_on_auto(shard_key: &ShardKey) -> (r: StorageError)
+    ensures r is BadRequest,
+{
+    StorageError::bad_request(format!(
+        "Shard Key {shard_key} cannot be created with Auto sharding method"
+    ))
+}
+
+#[verifier::external_body]
+pub fn err_key_exists(shard_key: &ShardKey) -> (r: StorageError)
+    ensures r is BadRequest,
+{
+    StorageError::bad_request(format!(
+        "Shard key {shard_key} already exists"
+    ))
+}
+
+#[verifier::external_body]
+pub fn err_key_placement_empty(shard_key: &ShardKey) -> (r: StorageError)
+    ensures r is BadRequest,
+{
+    StorageError::bad_request(format!(
+        "Shard key {shard_key} placement cannot be empty"
+    ))
+}
+
+#[verifier::external_body]
+pub fn err_key_unknown_peers(shard_key: &ShardKey, unknown_peers: &Vec<&PeerId>) -> (r: StorageError)
+    ensures r is BadRequest,
+{
+    StorageError::bad_request(format!(
+        "Shard Key {shard_key} placement contains unknown peers: {unknown_peers:?}"
+    ))
+}
+
+/// plan.rs, `plan_drop_shard_key` [QD19].
+#[verifier::external_body]
+pub fn err_key_drop_on_auto(shard_key: &ShardKey) -> (r: StorageError)
+    ensures r is BadRequest,
+{
+    StorageError::bad_request(format!(
+        "shard key {shard_key} cannot be removed with Auto sharding method"
+    ))
+}
+
+/// plan.rs, `plan_add_peer` [QD19]: the address parsed, a failure as a service error.
+#[verifier::external_body]
+pub fn parse_peer_uri(uri: &str) -> (r: Result<Uri, StorageError>)
+    ensures r is Err ==> r.unwrap_err() is ServiceError,
+{
+    uri.parse().map_err(|err| {
+        StorageError::service_error(format!("failed to parse peer URI: {err}"))
+    })
 }
 
 /// plan.rs, `plan_set_shard_replica_state`: the shard is missing.
@@ -877,6 +939,16 @@ pub fn shard_number_after(shard_id: ShardId) -> std::num::NonZeroU32 {
         .checked_add(1)
         .and_then(std::num::NonZeroU32::new)
         .expect("cannot have more than u32::MAX shards after resharding")
+}
+
+/// [QD19] plan.rs, `plan_create_shard_key`: `a + b` on shard ids (`max_id + 1`, `base_id + idx as ShardId`),
+/// verbatim. Qdrant's sum is unchecked: past `u32::MAX` it panics in a debug build and wraps in a release build. The
+/// contract speaks of the sums that fit; the refinement leaves the others out (`keys.rs`, `create_key_view`).
+#[verifier::external_body]
+pub fn shard_id_add(a: ShardId, b: ShardId) -> (r: ShardId)
+    ensures a + b <= u32::MAX ==> r == a + b,
+{
+    a + b
 }
 
 /// `NonZeroU32::new(shard_id).expect(msg)`.

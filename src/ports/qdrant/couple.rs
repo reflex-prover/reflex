@@ -225,7 +225,10 @@ pub open spec fn act_view(a: Action) -> Option<qa::Act> {
             if shards@.len() == 1 {
                 Some(qa::Act::PutShard { c: collection@, shard: shards@[0].0, r: uniform(shards@[0].1@, shards@[0].2),
                     key: opt_key_view(shard_key) })
-            } else { None },
+            } else {
+                // [QD19] any number of shards (a new shard key's)
+                Some(qa::Act::PutShards { c: collection@, shards: shards_seq_view(shards@), key: opt_key_view(shard_key) })
+            },
         Action::DropShard { collection, shard_id } => Some(qa::Act::DropShard { c: collection@, shard: shard_id }),
         Action::RemoveShardFromKeyMapping { collection, shard_id, shard_key } =>
             Some(qa::Act::Unlist { c: collection@, shard: shard_id, key: skey_id(shard_key) }),
@@ -233,15 +236,110 @@ pub open spec fn act_view(a: Action) -> Option<qa::Act> {
             Some(qa::Act::SetResharding { c: collection@, r: opt_reshard_view(state) }),
         Action::SetReshardingStage { collection, stage } =>
             Some(qa::Act::SetStage { c: collection@, stage: stage_view(stage) }),
-        // peers, shard keys, transfer restarts: later slices
-        Action::AddPeer { .. } | Action::RemovePeer { .. } | Action::RemoveShardKey { .. }
-        | Action::SetTransferMethod { .. } => None,
+        // [QD19] a shard key removed with its shards
+        Action::RemoveShardKey { collection, shard_key } =>
+            Some(qa::Act::RemoveKey { c: collection@, key: skey_id(shard_key) }),
+        // transfer restarts: a later slice; [QD19] the peers' two actions are read by `keys::act_view_p`
+        Action::AddPeer { .. } | Action::RemovePeer { .. } | Action::SetTransferMethod { .. } => None,
     }
 }
 
 /// [QD12-2] The replicas `CreateAndRegisterShards` gives a shard: every listed peer, in the one state.
 pub open spec fn uniform(peers: Seq<PeerId>, st: ReplicaState) -> m::Replicas {
     Map::new(peers.to_set(), |p: PeerId| rstate_view(st))
+}
+
+/// [QD19] The shards of a `CreateAndRegisterShards`, each with its replicas.
+pub open spec fn shards_seq_view(s: Seq<(ShardId, Vec<PeerId>, ReplicaState)>) -> Seq<(ShardId, m::Replicas)> {
+    s.map_values(|x: (ShardId, Vec<PeerId>, ReplicaState)| (x.0, uniform(x.1@, x.2)))
+}
+
+/// [QD19] Shards put into a map one after the other (a later one replaces an earlier one of the same id).
+pub open spec fn ins_all(sh: Map<ShardId, m::Replicas>, s: Seq<(ShardId, m::Replicas)>) -> Map<ShardId, m::Replicas>
+    decreases s.len(),
+{
+    if s.len() == 0 { sh } else { ins_all(sh, s.drop_last()).insert(s.last().0, s.last().1) }
+}
+
+/// [QD19] The shards listed under a key of the model's collection (none for an unknown key).
+pub open spec fn key_listed(coll: m::Coll, k: m::SKey) -> Set<ShardId> {
+    if coll.keys.contains_key(k) { coll.keys[k] } else { Set::empty() }
+}
+
+/// [QD19] `put_shards` in closed form: the shards put, and the key's list grown by their ids.
+pub proof fn lemma_put_shards(coll: m::Coll, s: Seq<(ShardId, m::Replicas)>, key: Option<m::SKey>)
+    ensures
+        qa::put_shards(coll, s, key) == (m::Coll {
+            shards: ins_all(coll.shards, s),
+            keys: match key {
+                Some(k) => coll.keys.insert(k, key_listed(coll, k).union(s.map_values(|x: (ShardId, m::Replicas)| x.0).to_set())),
+                None => coll.keys,
+            },
+            ..coll
+        }),
+    decreases s.len(),
+{
+    let ids = s.map_values(|x: (ShardId, m::Replicas)| x.0);
+    let goal = m::Coll {
+        shards: ins_all(coll.shards, s),
+        keys: match key {
+            Some(k) => coll.keys.insert(k, key_listed(coll, k).union(ids.to_set())),
+            None => coll.keys,
+        },
+        ..coll
+    };
+    if s.len() == 0 {
+        assert(ids.to_set() =~= Set::<ShardId>::empty());
+        match key {
+            Some(k) => {
+                assert(key_listed(coll, k).union(ids.to_set()) =~= key_listed(coll, k));
+                assert(qa::put_shards(coll, s, key).keys =~= goal.keys);
+            },
+            None => {},
+        }
+    } else {
+        let d = s.drop_last();
+        let dids = d.map_values(|x: (ShardId, m::Replicas)| x.0);
+        lemma_put_shards(coll, d, key);
+        let prev = qa::put_shards(coll, d, key);
+        assert(ids =~= dids.push(s.last().0));
+        dids.lemma_push_to_set_commute(s.last().0);
+        match key {
+            Some(k) => {
+                assert(prev.keys.contains_key(k));
+                assert(prev.keys[k].insert(s.last().0) =~= key_listed(coll, k).union(ids.to_set()));
+                assert(qa::put_shards(coll, s, key).keys =~= goal.keys);
+            },
+            None => {},
+        }
+    }
+}
+
+/// [QD19] The view commutes with removing one key.
+pub proof fn lemma_keys_view_remove(km: Map<ShardKey, std::collections::HashSet<ShardId>>, k: ShardKey)
+    ensures keys_view(km.remove(k)) == keys_view(km).remove(skey_id(k)),
+{
+    broadcast use crate::ports::qdrant::support_specs::axiom_skey;
+    let l = keys_view(km.remove(k));
+    let r = keys_view(km).remove(skey_id(k));
+    assert forall|i: int| #[trigger] l.contains_key(i) == r.contains_key(i) by {
+        if l.contains_key(i) {
+            let x = choose|x: ShardKey| km.remove(k).dom().contains(x) && #[trigger] skey_id(x) == i;
+            lemma_keys_view(km, x);
+            assert(skey_of(skey_id(x)) == x && skey_of(skey_id(k)) == k);
+        }
+        if r.contains_key(i) {
+            let x = choose|x: ShardKey| km.dom().contains(x) && #[trigger] skey_id(x) == i;
+            assert(x != k);
+            lemma_keys_view(km.remove(k), x);
+        }
+    }
+    assert forall|i: int| #[trigger] l.contains_key(i) implies l[i] == r[i] by {
+        let x = choose|x: ShardKey| km.remove(k).dom().contains(x) && #[trigger] skey_id(x) == i;
+        lemma_keys_view(km.remove(k), x);
+        lemma_keys_view(km, x);
+    }
+    assert(l =~= r);
 }
 
 /// [QD3-3] Every action of a sequence is inside the scope.
@@ -289,6 +387,54 @@ pub open spec fn in_slice_w(acts: Seq<Action>) -> bool {
 
 pub open spec fn acts_view_w(acts: Seq<Action>) -> Seq<qa::Act> {
     acts.map_values(|a: Action| act_view_w(a).unwrap())
+}
+
+// [QD19] The peers' two actions. They change the cluster's peers, which the compared part keeps as addresses
+// (`hview`, whose steps `hstep` leave the addresses alone), so they have a reading of their own, used by the plans of
+// `AddPeer` and `RemovePeer` only; the `_w` names keep their meaning.
+
+/// [QD19] A storage action as the model's, with the peers' two actions.
+pub open spec fn act_view_p(a: Action) -> Option<qa::Act> {
+    match a {
+        Action::AddPeer { peer_id, uri: _ } => Some(qa::Act::AddPeer { peer: peer_id }),
+        Action::RemovePeer { peer_id } => Some(qa::Act::RemovePeer { peer: peer_id }),
+        _ => act_view_w(a),
+    }
+}
+
+pub open spec fn in_slice_p(acts: Seq<Action>) -> bool {
+    forall|i: int| 0 <= i < acts.len() ==> #[trigger] act_view_p(acts[i]) is Some
+}
+
+pub open spec fn acts_view_p(acts: Seq<Action>) -> Seq<qa::Act> {
+    acts.map_values(|a: Action| act_view_p(a).unwrap())
+}
+
+/// [QD19] The plan refines the model's step, with the peers' actions in scope.
+pub open spec fn refines_p(s: ClusterState, op: qm::Op, acts: Seq<Action>) -> bool {
+    &&& in_slice_p(acts)
+    &&& qm::step(view(s), op) is Some
+    &&& qa::apply_all(view(s), acts_view_p(acts)) == qm::step(view(s), op).unwrap()
+}
+
+/// [QD19] Actions in the wide scope are in this one, with the same view.
+pub proof fn lemma_slice_p(acts: Seq<Action>)
+    requires in_slice_w(acts),
+    ensures in_slice_p(acts), acts_view_p(acts) == acts_view_w(acts),
+{
+    assert forall|i: int| 0 <= i < acts.len() implies #[trigger] act_view_p(acts[i]) is Some
+        && act_view_p(acts[i]) == act_view_w(acts[i]) by {
+        assert(act_view_w(acts[i]) is Some);
+    }
+    assert(acts_view_p(acts) =~= acts_view_w(acts));
+}
+
+/// [QD19] P2 at the code for a plan with the peers' actions (as `theorem_plan_keeps_p2`).
+pub proof fn theorem_plan_keeps_p2_p(s: ClusterState, op: qm::Op, acts: Seq<Action>)
+    requires qs::inv(view(s)), refines_p(s, op, acts),
+    ensures qs::inv(qa::apply_all(view(s), acts_view_p(acts))),
+{
+    crate::protocol::Qdrant::p2::theorem_p2_step(view(s), op);
 }
 
 /// A collection in the scope: every registered transfer is ordinary or a move.
