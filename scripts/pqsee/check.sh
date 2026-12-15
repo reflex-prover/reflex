@@ -5,8 +5,10 @@ cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 {
+    echo "#![feature(proc_macro_hygiene)]"
     echo '#![allow(non_snake_case, unused_imports, dead_code)]'
     echo '#![verifier::deprecated_postcondition_mut_ref_style(true)]'
+    echo 'use vstd::prelude::*; verus! { global size_of usize == 8; }'
     echo 'pub mod protocol {'
     for mod in ghost_log_{core,local,node,handle,io,compose,run,exec}; do
         echo "#[path=\"$PWD/src/protocol/$mod.rs\"] pub mod $mod;"

@@ -1,0 +1,123 @@
+// Compiled by rustc, separately from the verified crate.
+use capture::ports::pqsee::capture::{tcp as port_tcp, udp as port_udp, tls as port_tls};
+use port_tls::{Handler, HandshakeError};
+use std::{collections::BTreeMap, io};
+#[path="src/pqsee-rs/src/capture/handshake.rs"]
+mod handshake;
+
+#[derive(Default, Clone, Debug, PartialEq)]
+struct Ctx {
+    mode: u8,
+    calls: Vec<(bool, u8, Vec<u8>)>,
+    events: std::cell::RefCell<Vec<(bool,u8)>>,
+}
+impl Handler for Ctx {
+    fn handshake_message(&mut self, d: bool, ty:u8, b:&[u8], stopped:&mut bool, flipped:&mut bool)
+        -> Result<(),HandshakeError> {
+        self.calls.push((d,ty,b.to_vec()));
+        *flipped ^= ty == 1;
+        match self.mode {
+            1 => *stopped = true,
+            2 | 3 => return Err(HandshakeError::Malformed),
+            4 => return Err(HandshakeError::Io(())),
+            _ => {}
+        }
+        Ok(())
+    }
+    fn violation(&mut self, _:bool) -> Result<(),()> { if self.mode == 3 {Err(())} else {Ok(())} }
+    fn handshake_message_event(&mut self,d:bool,ty:u8) {self.events.borrow_mut().push((d,ty));}
+}
+
+mod original {
+    use super::*;
+    use vstd::prelude::*;
+    verus! { fn erased<T>() -> Ghost<T> { Ghost(arbitrary()) } }
+    // INSERT pending
+    // INSERT limit
+    // INSERT tcp
+    // INSERT udp
+    #[derive(Default)]
+    struct Tls { handshake:[Vec<u8>;2], stopped:bool, flipped:bool }
+    enum HandshakeError { Io(io::Error), Malformed }
+    impl Tls {
+        // INSERT tls
+        fn handshake_message(&mut self,ctx:&mut Ctx,d:bool,ty:u8,b:&[u8]) -> Result<(),HandshakeError> {
+            ctx.handshake_message(d,ty,b,&mut self.stopped,&mut self.flipped).map_err(|e| match e {
+                port_tls::HandshakeError::Malformed => HandshakeError::Malformed,
+                port_tls::HandshakeError::Io(()) => HandshakeError::Io(io::Error::other("body")),
+            })
+        }
+        fn violation(&mut self,ctx:&mut Ctx,skip:bool) -> io::Result<()> {
+            ctx.violation(skip).map_err(|_|io::Error::other("report"))
+        }
+        fn handshake_message_event(&mut self,ctx:&Ctx,d:bool,ty:u8) {ctx.events.borrow_mut().push((d,ty));}
+    }
+    fn tcp(seq:Option<u32>, calls:&[(u32,Vec<u8>)]) {
+        let mut x=Endpoint{next_seq:seq,..Default::default()};
+        let mut y=port_tcp::Endpoint::new(seq);
+        for (n,b) in calls {
+            assert_eq!(x.accept(*n,b),y.accept(*n,b,erased()));
+            assert_eq!((x.next_seq,x.next,x.lost,x.size,x.pending_bytes,&x.pending),
+                (y.next_seq,y.next,y.lost,y.size,y.pending_bytes,&y.pending));
+        }
+    }
+    fn udp(calls:&[(u64,Vec<u8>)]) {
+        let mut x=CryptoSink::default();
+        let mut y=port_udp::CryptoSink::new();
+        for (n,b) in calls {
+            let (mut a,mut c)=(vec![],vec![]);
+            assert_eq!(x.write(*n,b,&mut a),y.write(*n,b,&mut c,erased()));
+            assert_eq!(a,c);
+            assert_eq!((x.delivered,x.length,x.forwarded,x.finished,&x.header,&x.pending),
+                (y.delivered,y.length,y.forwarded,y.finished,&y.header,&y.pending));
+        }
+    }
+    fn tls(calls:&[(bool,Vec<u8>,u8)]) {
+        let (mut x,mut y)=(Tls::default(),port_tls::Tls::new());
+        let (mut a,mut b)=(Ctx::default(),Ctx::default());
+        for (side,data,mode) in calls {
+            a.mode=*mode; b.mode=*mode;
+            let f=x.handshake_data(&mut a,*side,data);
+            let g=y.handshake_data(&mut b,*side,data);
+            assert_eq!(f.is_err(),g.is_err());
+            assert_eq!(a,b);
+            assert_eq!((&x.handshake,x.stopped,x.flipped),(&y.handshake,y.stopped,y.flipped));
+            if x.stopped || f.is_err() { break; }
+        }
+    }
+    pub fn run() {
+        tcp(None,&[(1,vec![2])]);
+        tcp(Some(0),&[(3,vec![0;MAX_PENDING]),(3,vec![1]),(0,vec![2,3,4])]);
+        udp(&[(0,vec![1,0,0x40,0xfd]),(4,vec![65]),(5,vec![66])]);
+        udp(&[(0,vec![1,0,0x40,0xfc]),(4,vec![0xff;16636])]);
+        for mode in 0..5 {
+            for split in 0..=10 {
+                let data=[1,0,0,2,4,5,14,0,0,0];
+                tls(&[(false,vec![3,0],0),(true,data[..split].to_vec(),mode),
+                    (true,data[split..].to_vec(),mode),(false,vec![0,0],mode)]);
+            }
+        }
+        let mut seed=123456789u64;
+        let mut rand=|| {seed^=seed<<13;seed^=seed>>7;seed^=seed<<17;seed};
+        for i in 0..1000 {
+            let base=if i%2==0 {u32::MAX-9} else {rand() as u32};
+            let (mut t,mut q,mut l)=(vec![],vec![],vec![]);
+            for j in 0..24 {
+                let n=if j==15 {0} else {rand()%80};
+                let b:Vec<u8>=(0..1+rand()%19).map(|_|rand() as u8).collect();
+                t.push((base.wrapping_add(n as u32),b.clone()));
+                q.push((n,b.clone()));
+                let mut frame=vec![rand() as u8,0,0,b.len() as u8];
+                frame.extend(b);
+                let k=rand() as usize%frame.len();
+                let d=rand()%2==0;
+                l.push((d,frame[..k].to_vec(),0));
+                l.push((d,frame[k..].to_vec(),0));
+            }
+            q.insert(5,(0,vec![1,0,0,17]));
+            tcp(Some(base),&t); udp(&q); tls(&l);
+        }
+        println!("Matched 1,002 TCP, 1,002 QUIC and 1,055 TLS sequences");
+    }
+}
+fn main(){original::run();}
