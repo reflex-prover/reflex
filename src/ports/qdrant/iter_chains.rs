@@ -839,7 +839,7 @@ pub fn unknown_peers<'a>(placement: &'a Vec<Vec<PeerId>>, peers: &HashMap<PeerId
         r@.len() == 0 <==> forall|i: int, j: int| #![trigger placement@[i]@[j]]
             0 <= i < placement@.len() && 0 <= j < placement@[i]@.len() ==> peers@.contains_key(placement@[i]@[j]),
 {
-    broadcast use {vstd::std_specs::hash::group_hash_axioms, crate::ports::hash_wf::group_tables_wf};
+    broadcast use {vstd::std_specs::hash::group_hash_axioms, axiom_qdrant_keys, crate::ports::hash_wf::group_tables_wf};
     let mut r: Vec<&'a PeerId> = Vec::new();
     let mut i: usize = 0;
     while i < placement.len()
@@ -861,7 +861,9 @@ pub fn unknown_peers<'a>(placement: &'a Vec<Vec<PeerId>>, peers: &HashMap<PeerId
             let peer_id = &list[j];
             if !peers.contains_key(peer_id) {
                 r.push(peer_id);
-                proof { assert(!peers@.contains_key(placement@[i as int]@[j as int])); }
+                proof { assert(list@[j as int] == placement@[i as int]@[j as int]); assert(!peers@.contains_key(placement@[i as int]@[j as int])); }
+            } else {
+                proof { assert(peers@.contains_key(placement@[i as int]@[j as int])); }
             }
             j += 1;
         }
@@ -964,6 +966,185 @@ pub fn new_key_shards(placement: &Vec<Vec<PeerId>>, base_id: ShardId, init_state
         proof { assert(cloned@ =~= replicas@); }
         r.push((shard_id_add(base_id, idx as ShardId), cloned, init_state));
         idx += 1;
+    }
+    r
+}
+
+/// `self.collections.keys().cloned().collect()`, then `collections.sort()` (plan.rs, `plan_remove_peer`).
+pub fn sorted_collection_names(collections: &HashMap<CollectionId, State>) -> (r: Vec<CollectionId>)
+    ensures // [QD19] std `keys`, `cloned`, `collect`, `sort`: every collection's name, once
+        r@.no_duplicates(),
+        forall|k: String| #[trigger] r@.contains(k) <==> collections@.contains_key(k),
+{
+    broadcast use {vstd::std_specs::hash::group_hash_axioms, axiom_qdrant_keys, crate::ports::hash_wf::group_tables_wf};
+    let mut r: Vec<CollectionId> = Vec::new();
+    let iter = collections.keys();
+    let ghost all = iter.remaining();
+    let ghost mut n = 0int;
+    proof { lemma_qdrant_keys(); lemma_set_items(all, collections@.dom()); }
+    for name in it: iter
+        invariant
+            it.seq() == all, n == it.index(), set_items(all, collections@.dom()),
+            r@.len() == n,
+            forall|j: int| 0 <= j < n ==> #[trigger] r@[j] == *all[j],
+    {
+        r.push(name.clone());
+        proof { n = n + 1; }
+    }
+    let ghost unsorted = r@;
+    proof { lemma_string_ord(); broadcast use vstd::laws_cmp::group_laws_cmp; }
+    r.sort();
+    proof {
+        broadcast use vstd::seq_lib::group_to_multiset_ensures;
+        assert(unsorted.no_duplicates()) by {
+            assert forall|i: int, j: int| 0 <= i < j < unsorted.len() implies unsorted[i] != unsorted[j] by {
+                assert(*all[i] != *all[j]);
+            }
+        }
+        unsorted.lemma_multiset_has_no_duplicates();
+        assert(r@.to_multiset() == unsorted.to_multiset());
+        r@.lemma_multiset_has_no_duplicates_conv();
+        assert forall|k: String| #[trigger] r@.contains(k) <==> collections@.contains_key(k) by {
+            assert(r@.to_multiset().count(k) == unsorted.to_multiset().count(k));
+            if collections@.contains_key(k) {
+                let j = choose|j: int| 0 <= j < all.len() && *#[trigger] all[j] == k;
+                assert(unsorted[j] == k);
+            }
+            if unsorted.contains(k) {
+                let j = choose|j: int| 0 <= j < unsorted.len() && unsorted[j] == k;
+                assert(collections@.dom().contains(*all[j]));
+            }
+        }
+    }
+    r
+}
+
+/// `.transfers.iter().filter(|transfer| transfer.from == peer_id || transfer.to == peer_id).map(ShardTransfer::key).collect()`
+/// (plan.rs, `plan_remove_peer_from_collection`).
+pub fn transfers_of_peer(transfers: &HashSet<ShardTransfer>, peer_id: PeerId) -> (r: Vec<ShardTransferKey>)
+    ensures // [QD19] none when no registered transfer has the peer as its source or its destination
+        (forall|t: ShardTransfer| #[trigger] transfers@.contains(t) ==> t.from != peer_id && t.to != peer_id) ==> r@.len() == 0,
+{
+    broadcast use {vstd::std_specs::hash::group_hash_axioms, axiom_qdrant_keys, crate::ports::hash_wf::group_tables_wf};
+    let mut r: Vec<ShardTransferKey> = Vec::new();
+    let iter = transfers.iter();
+    let ghost all = iter.remaining();
+    let ghost mut n = 0int;
+    proof { lemma_qdrant_keys(); lemma_set_items(all, transfers@); }
+    for transfer in it: iter
+        invariant
+            it.seq() == all, n == it.index(), set_items(all, transfers@),
+            (forall|t: ShardTransfer| #[trigger] transfers@.contains(t) ==> t.from != peer_id && t.to != peer_id) ==> r@.len() == 0,
+    {
+        if transfer.from == peer_id || transfer.to == peer_id {
+            proof { assert(transfers@.contains(*all[n])); }
+            r.push(transfer.key());
+        }
+        proof { n = n + 1; }
+    }
+    r
+}
+
+/// `.shards.iter().filter_map(|(&shard_id, shard)| shard.replicas.contains_key(&peer_id).then_some(shard_id)).collect()`,
+/// then `shards.sort_unstable()` (plan.rs, `plan_remove_peer_from_collection`).
+pub fn shards_of_peer(shards: &AHashMap<ShardId, ShardInfo>, peer_id: PeerId) -> (r: Vec<ShardId>)
+    ensures // [QD19] exactly the shards with a replica on the peer
+        forall|x: ShardId| #[trigger] r@.contains(x) <==> shards@.contains_key(x) && shards@[x].replicas@.contains_key(peer_id),
+{
+    broadcast use {vstd::std_specs::hash::group_hash_axioms, axiom_qdrant_keys, crate::ports::hash_wf::group_tables_wf};
+    let mut r: Vec<ShardId> = Vec::new();
+    let iter = shards.iter();
+    let ghost all = iter.remaining();
+    let ghost mut n = 0int;
+    proof { lemma_map_items(all, shards@); }
+    for (shard_id, shard) in it: iter
+        invariant
+            it.seq() == all, n == it.index(), map_items(all, shards@),
+            forall|x: ShardId| #[trigger] r@.contains(x) <==> (exists|j: int| 0 <= j < n && *(#[trigger] all[j]).0 == x
+                && (*all[j].1).replicas@.contains_key(peer_id)),
+    {
+        let ghost r0 = r@;
+        let shard_id = *shard_id;
+        if shard.replicas.contains_key(&peer_id) {
+            r.push(shard_id);
+            proof {
+                assert(r@ == r0.push(shard_id));
+                assert forall|x: ShardId| #[trigger] r@.contains(x) <==> (exists|j: int| 0 <= j < n + 1 && *(#[trigger] all[j]).0 == x
+                    && (*all[j].1).replicas@.contains_key(peer_id)) by {
+                    if r@.contains(x) {
+                        if r0.contains(x) {
+                            let j = choose|j: int| 0 <= j < n && *(#[trigger] all[j]).0 == x && (*all[j].1).replicas@.contains_key(peer_id);
+                        } else {
+                            assert(*all[n].0 == x);
+                        }
+                    }
+                    if exists|j: int| 0 <= j < n + 1 && *(#[trigger] all[j]).0 == x && (*all[j].1).replicas@.contains_key(peer_id) {
+                        let j = choose|j: int| 0 <= j < n + 1 && *(#[trigger] all[j]).0 == x && (*all[j].1).replicas@.contains_key(peer_id);
+                        if j < n { assert(r0.contains(x)); let i = choose|i: int| 0 <= i < r0.len() && r0[i] == x; assert(r@[i] == x); }
+                        else { assert(r@[r0.len() as int] == x); }
+                    }
+                }
+            }
+        }
+        proof { n = n + 1; }
+    }
+    let ghost unsorted = r@;
+    proof {
+        assert forall|x: ShardId| #[trigger] unsorted.contains(x) <==> shards@.contains_key(x) && shards@[x].replicas@.contains_key(peer_id) by {
+            if shards@.contains_key(x) {
+                let j = choose|j: int| 0 <= j < all.len() && *(#[trigger] all[j]).0 == x;
+            }
+            if unsorted.contains(x) {
+                let j = choose|j: int| 0 <= j < n && *(#[trigger] all[j]).0 == x && (*all[j].1).replicas@.contains_key(peer_id);
+            }
+        }
+        broadcast use vstd::laws_cmp::group_laws_cmp;
+    }
+    r.sort_unstable();
+    proof {
+        broadcast use vstd::seq_lib::group_to_multiset_ensures;
+        assert forall|x: ShardId| #[trigger] r@.contains(x) <==> unsorted.contains(x) by {
+            assert(r@.to_multiset().count(x) == unsorted.to_multiset().count(x));
+        }
+    }
+    r
+}
+
+/// `shard_ids.iter().copied().collect()`, then `shard_ids.sort_unstable()` (plan.rs, `plan_drop_shard_key`).
+pub fn sorted_shard_ids(shard_ids: &HashSet<ShardId>) -> (r: Vec<ShardId>)
+    ensures forall|x: ShardId| #[trigger] r@.contains(x) <==> shard_ids@.contains(x), // [QD19] the same ids
+{
+    broadcast use {vstd::std_specs::hash::group_hash_axioms, crate::ports::hash_wf::group_tables_wf};
+    let mut r: Vec<ShardId> = Vec::new();
+    let iter = shard_ids.iter();
+    let ghost all = iter.remaining();
+    let ghost mut n = 0int;
+    proof { lemma_set_items(all, shard_ids@); }
+    for shard_id in it: iter
+        invariant
+            it.seq() == all, n == it.index(), set_items(all, shard_ids@),
+            r@.len() == n,
+            forall|j: int| 0 <= j < n ==> #[trigger] r@[j] == *all[j],
+    {
+        r.push(*shard_id);
+        proof { n = n + 1; }
+    }
+    let ghost unsorted = r@;
+    proof { broadcast use vstd::laws_cmp::group_laws_cmp; }
+    r.sort_unstable();
+    proof {
+        broadcast use vstd::seq_lib::group_to_multiset_ensures;
+        assert forall|x: ShardId| #[trigger] r@.contains(x) <==> shard_ids@.contains(x) by {
+            assert(r@.to_multiset().count(x) == unsorted.to_multiset().count(x));
+            if shard_ids@.contains(x) {
+                let j = choose|j: int| 0 <= j < all.len() && *#[trigger] all[j] == x;
+                assert(unsorted[j] == x);
+            }
+            if unsorted.contains(x) {
+                let j = choose|j: int| 0 <= j < unsorted.len() && unsorted[j] == x;
+                assert(shard_ids@.contains(*all[j]));
+            }
+        }
     }
     r
 }

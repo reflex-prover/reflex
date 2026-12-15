@@ -457,6 +457,14 @@ pub fn opt_key_ne(a: Option<&ShardKey>, b: Option<&ShardKey>) -> (r: bool)
     a != b
 }
 
+/// plan.rs, `plan_drop_shard_key` [QD19]: `resharding_shard_key == shard_key` on `&ShardKey` (as `opt_key_ne`), verbatim.
+#[verifier::external_body]
+pub fn shard_key_eq(a: &ShardKey, b: &ShardKey) -> (r: bool)
+    ensures r == (*a == *b),
+{
+    a == b
+}
+
 // ---- [QT17] error messages built with `format!`, verbatim; the variant is the contract
 
 /// state/mod.rs, `resolve_collection`.

@@ -1277,12 +1277,16 @@ impl ClusterState {
         Ok(r)
     }
 
-    #[verifier::external_body] // [QD2-c] not yet verified
     pub fn plan_drop_shard_key(
         &self,
         context: &NodeContext,
         op: &DropShardKey,
-    ) -> StorageResult<Actions> {
+    ) -> (r: StorageResult<Actions>)
+        ensures
+            // [QD19] the model's `DropShardKey`, under the premises (`keys.rs`)
+            r is Ok && gate_w(*self) && drop_key_pre(*self, *op) ==> refines_w(*self, drop_key_view(*self, *op), r.unwrap()@),
+            r is Ok ==> keeps_collections(r.unwrap()@),
+    {
         let DropShardKey {
             collection_name,
             shard_key,
@@ -1290,17 +1294,25 @@ impl ClusterState {
 
         let collection = self.resolve_collection(collection_name)?;
         let collection_state = self.collection(&collection).expect("collection exists");
+        let ghost g0 = view(*self);
+        let ghost cs = collection;
+        let ghost st = self.collections@[cs];
+        let ghost coll = coll_view(st);
+        let ghost kid = skey_id(*shard_key);
+        let ghost km = st.shards_key_mapping.shard_key_to_shard_ids@;
+        let ghost ok = gate_w(*self) && drop_key_pre(*self, *op);
+        let ghost mop = drop_key_view(*self, *op);
+        let ghost target = qm::remove_key(coll, kid);
+        proof { lemma_view_coll(*self, cs); lemma_keys_view(km, *shard_key); }
 
-        let sharding_method = collection_state
-            .config
-            .params
-            .sharding_method
-            .unwrap_or_default();
+        // [port, QT16] `.unwrap_or_default()`: the default is `Auto`
+        let sharding_method = match collection_state.config.params.sharding_method {
+            Some(sharding_method) => sharding_method,
+            None => ShardingMethod::Auto,
+        };
 
         if sharding_method != ShardingMethod::Custom {
-            return Err(StorageError::bad_request(format!(
-                "shard key {shard_key} cannot be removed with Auto sharding method"
-            )));
+            return Err(err_key_drop_on_auto(shard_key)); // [port, QT17]
         }
 
         let mut planned = self.clone();
@@ -1308,46 +1320,98 @@ impl ClusterState {
 
         if let Some(resharding) = &collection_state.resharding { // [port, QT10] a let chain, nested
             if let Some(resharding_shard_key) = &resharding.shard_key {
-                if resharding_shard_key == shard_key {
+                if shard_key_eq(resharding_shard_key, shard_key) { // [port, QT18] `resharding_shard_key == shard_key`
+                    proof { assert(!ok) by { if ok { assert(coll.resharding.unwrap().k.key == Some(kid)); } } }
                     let abort = self.plan_abort_resharding(
                         context,
                         collection.clone(),
                         &resharding.key(),
                         true,
-                        AbortReshardingScope::default(),
+                        // [port, QT16] `AbortReshardingScope::default()`: the fields written out
+                        AbortReshardingScope { skip_replica: None, skip_transfer: None },
                     )?;
 
                     apply_actions(&mut planned, &abort);
-                    actions.extend(abort);
+                    extend_vec(&mut actions, abort); // [port, QT16] `actions.extend(abort)`
                 }
             }
         }
 
         let collection_state = planned.collection(&collection).expect("collection exists");
+        proof {
+            if ok {
+                assert(*collection_state == st);
+                assert(actions@.len() == 0);
+                lemma_start2(g0, cs@, actions@);
+                assert(qm::coll_step(g0, coll, mop) == Some(target));
+            }
+        }
 
-        let Some(shard_ids) = collection_state.shards_key_mapping.get(shard_key) else {
+        // [port, QT3] `collection_state.shards_key_mapping.get(shard_key)`
+        let Some(shard_ids) = collection_state.shards_key_mapping.shard_key_to_shard_ids.get(shard_key) else {
+            proof { if ok { lemma_coll_refines_w(*self, cs, mop, actions@); } }
             return Ok(actions);
         };
 
-        let mut shard_ids: Vec<_> = shard_ids.iter().copied().collect();
-        shard_ids.sort_unstable();
+        // [port, QT23] `shard_ids.iter().copied().collect()`, then `shard_ids.sort_unstable()`
+        let shard_ids: Vec<_> = sorted_shard_ids(shard_ids);
+        let ghost ids = shard_ids@;
 
-        actions.extend([
-            Action::InvalidateCleanLocalShards {
-                collection: collection.clone(),
-                shard_ids: shard_ids.clone(),
-            },
-            Action::RemoveShardKey {
-                collection: collection.clone(),
-                shard_key: shard_key.clone(),
-            },
-        ]);
-
-        actions.extend(shard_ids.into_iter().map(|shard_id| Action::DropShard {
+        // [port, QT16] `actions.extend([..])`: one push each
+        let ghost a0 = actions@;
+        actions.push(Action::InvalidateCleanLocalShards {
             collection: collection.clone(),
-            shard_id,
-        }));
+            shard_ids: shard_ids.clone(),
+        });
+        let ghost a1 = actions@;
+        actions.push(Action::RemoveShardKey {
+            collection: collection.clone(),
+            shard_key: clone_shard_key(shard_key), // [port, QT18] `shard_key.clone()`
+        });
+        proof {
+            assert forall|q: int| 0 <= q < actions@.len() implies !creates_or_drops(#[trigger] actions@[q]) by {
+                if q < a0.len() { assert(actions@[q] == a0[q]); }
+            }
+            if ok {
+                lemma_step2(g0, cs@, coll, a0, a1, a1.last());
+                lemma_step2(g0, cs@, coll, a1, actions@, actions@.last());
+                assert(coll.keys.contains_key(kid) && coll.keys[kid] == km[*shard_key]@);
+            }
+        }
 
+        // [port, QT23] `actions.extend(shard_ids.into_iter().map(|shard_id| Action::DropShard { .. }))`: one push each
+        let mut j: usize = 0;
+        while j < shard_ids.len()
+            invariant
+                0 <= j <= shard_ids.len(),
+                ids == shard_ids@, g0 == view(*self), target == qm::remove_key(coll, kid), cs == collection,
+                keeps_collections(actions@),
+                ok ==> coll.keys.contains_key(kid) && (forall|x: ShardId| #[trigger] ids.contains(x) <==> coll.keys[kid].contains(x)),
+                ok ==> in_slice_w(actions@) && qa::apply_all(g0, acts_view_w(actions@)) == qa::on_coll(g0, cs@, target),
+            decreases shard_ids.len() - j,
+        {
+            let shard_id = shard_ids[j];
+            let ghost before = actions@;
+            actions.push(Action::DropShard {
+                collection: collection.clone(),
+                shard_id,
+            });
+            proof {
+                assert forall|q: int| 0 <= q < actions@.len() implies !creates_or_drops(#[trigger] actions@[q]) by {
+                    if q < before.len() { assert(actions@[q] == before[q]); }
+                }
+                if ok {
+                    assert(ids.contains(ids[j as int]));
+                    lemma_step2(g0, cs@, target, before, actions@, actions@.last());
+                    lemma_drop_dropped(coll, kid, shard_id);
+                    assert(coll_apply(target, act_view_w(actions@.last()).unwrap())
+                        == coll_apply(target, qa::Act::DropShard { c: Seq::empty(), shard: shard_id }));
+                }
+            }
+            j += 1;
+        }
+
+        proof { if ok { lemma_coll_refines_w(*self, cs, mop, actions@); } }
         Ok(actions)
     }
 
@@ -4338,69 +4402,217 @@ impl ClusterState {
         Ok(r)
     }
 
-    #[verifier::external_body] // [QD2-c] not yet verified
     pub fn plan_remove_peer(
         &self,
         context: &NodeContext,
         peer_id: PeerId,
-    ) -> StorageResult<Actions> {
+    ) -> (r: StorageResult<Actions>)
+        ensures
+            // [QD19] the model's `RemovePeer`, under the premises (`keys.rs`)
+            r is Ok && gate_w(*self) && remove_peer_pre(*self, peer_id)
+                ==> refines_p(*self, qm::Op::RemovePeer { peer: peer_id }, r.unwrap()@),
+            r is Ok ==> r.unwrap()@.len() > 0 && r.unwrap()@.last() == (Action::RemovePeer { peer_id }),
+    {
+        let ghost g0 = view(*self);
+        let ghost ok = gate_w(*self) && remove_peer_pre(*self, peer_id);
         let mut planned = self.clone();
         let mut actions = Actions::new();
-        let mut collections: Vec<_> = self.collections.keys().cloned().collect();
-        collections.sort();
+        // [port, QT23] `self.collections.keys().cloned().collect()`, then `collections.sort()`
+        let collections: Vec<_> = sorted_collection_names(&self.collections);
+        proof {
+            if ok {
+                assert(acts_view_w(actions@) =~= Seq::<qa::Act>::empty());
+                assert(peer_dropped(g0, collections@.take(0).map_values(|c: String| c@).to_set(), peer_id).collections =~= g0.collections);
+            }
+        }
 
-        for collection in collections {
+        // [port, QT16] `for collection in collections`: by index
+        let mut i: usize = 0;
+        while i < collections.len()
+            invariant
+                0 <= i <= collections.len(),
+                g0 == view(*self),
+                ok == (gate_w(*self) && remove_peer_pre(*self, peer_id)),
+                collections@.no_duplicates(),
+                forall|k: String| #[trigger] collections@.contains(k) <==> self.collections@.contains_key(k),
+                planned.collections@.dom() == self.collections@.dom(),
+                ok ==> gate_w(planned) && in_slice_w(actions@)
+                    && view(planned) == qa::apply_all(g0, acts_view_w(actions@))
+                    && view(planned) == peer_dropped(g0, collections@.take(i as int).map_values(|c: String| c@).to_set(), peer_id),
+            decreases collections.len() - i,
+        {
+            let collection = &collections[i];
+            let ghost cs = *collection;
+            let ghost before = actions@;
+            let ghost p0 = planned;
+            let ghost done = collections@.take(i as int).map_values(|c: String| c@).to_set();
+            proof {
+                broadcast use crate::ports::qdrant::support_specs::group_string_keys;
+                assert(collections@.contains(collections@[i as int]));
+                assert(str_key(collection@@) == cs);
+                if ok { // this collection is not done yet, and the premises hold of it
+                    lemma_view_coll(*self, cs);
+                    lemma_view_coll(planned, cs);
+                    if done.contains(cs@) {
+                        let names = collections@.take(i as int).map_values(|c: String| c@);
+                        let j = choose|j: int| 0 <= j < names.len() && names[j] == cs@;
+                        assert(collections@[j]@ == collections@[i as int]@);
+                        assert(str_key(collections@[j]@) == collections@[j]);
+                    }
+                    assert(g0.collections.contains_key(cs@));
+                    assert(view(planned).collections[cs@] == g0.collections[cs@]);
+                    assert(peer_idle(g0.collections[cs@], peer_id));
+                }
+            }
             let collection_actions =
-                planned.plan_remove_peer_from_collection(context, &collection, peer_id)?;
+                planned.plan_remove_peer_from_collection(context, collection.as_str() /* [port, QT16] `&collection` */, peer_id)?;
             apply_actions(&mut planned, &collection_actions);
-            actions.extend(collection_actions);
+            let ghost ca = collection_actions@;
+            extend_vec(&mut actions, collection_actions); // [port, QT16] `actions.extend(collection_actions)`
+            proof {
+                if ok {
+                    assert forall|j: int| 0 <= j < actions@.len() implies #[trigger] act_view_w(actions@[j]) is Some by {
+                        if j < before.len() { assert(actions@[j] == before[j]); } else { assert(actions@[j] == ca[j - before.len()]); }
+                    }
+                    assert(acts_view_w(actions@) =~= acts_view_w(before) + acts_view_w(ca));
+                    lemma_apply_all_append(g0, acts_view_w(before), acts_view_w(ca));
+                    lemma_peer_dropped_step(g0, done, cs@, peer_id);
+                    let names = collections@.take(i as int + 1).map_values(|c: String| c@);
+                    assert(names =~= collections@.take(i as int).map_values(|c: String| c@).push(cs@));
+                    assert(names.to_set() =~= done.insert(cs@)) by {
+                        let prev = collections@.take(i as int).map_values(|c: String| c@);
+                        assert forall|x: m::CId| names.to_set().contains(x) <==> done.insert(cs@).contains(x) by {
+                            if names.contains(x) {
+                                let j = choose|j: int| 0 <= j < names.len() && names[j] == x;
+                                if j < prev.len() { assert(prev[j] == x); assert(prev.contains(x)); }
+                            }
+                            if prev.contains(x) {
+                                let j = choose|j: int| 0 <= j < prev.len() && prev[j] == x;
+                                assert(names[j] == x);
+                            }
+                            if x == cs@ { assert(names[i as int] == x); }
+                        }
+                    }
+                }
+            }
+            i += 1;
         }
 
         // Channel-service cleanup is applier-internal, so the action is still needed when
         // modeled peer state is already absent.
+        let ghost before = actions@;
         actions.push(Action::RemovePeer { peer_id });
 
+        proof {
+            if ok {
+                let names = collections@.map_values(|c: String| c@);
+                assert(collections@.take(collections@.len() as int) =~= collections@);
+                assert(names.to_set() =~= g0.collections.dom()) by {
+                    broadcast use crate::ports::qdrant::support_specs::group_string_keys;
+                    assert forall|x: m::CId| names.to_set().contains(x) <==> g0.collections.dom().contains(x) by {
+                        if names.contains(x) {
+                            let j = choose|j: int| 0 <= j < names.len() && names[j] == x;
+                            assert(collections@.contains(collections@[j]));
+                            assert(self.collections@.dom().map(|s: String| s@).contains(x));
+                        }
+                        if g0.collections.dom().contains(x) {
+                            let k = choose|k: String| self.collections@.dom().contains(k) && k@ == x;
+                            assert(collections@.contains(k));
+                            let j = choose|j: int| 0 <= j < collections@.len() && collections@[j] == k;
+                            assert(names[j] == x);
+                        }
+                    }
+                }
+                lemma_remove_peer_refines(*self, peer_id, before, actions@);
+            }
+        }
         Ok(actions)
     }
 
-    #[verifier::external_body] // [QD2-c] not yet verified
     fn plan_remove_peer_from_collection(
         &self,
         context: &NodeContext,
         collection: &str,
         peer_id: PeerId,
-    ) -> StorageResult<Actions> {
+    ) -> (r: StorageResult<Actions>)
+        requires self.collections@.contains_key(str_key(collection@)), // the `expect` below
+        ensures
+            r is Ok ==> keeps_collections(r.unwrap()@),
+            // [QD19] with the peer idle in the collection: its replicas removed, as the model's `without_peer`
+            r is Ok && gate_w(*self) && peer_idle(coll_view(self.collections@[str_key(collection@)]), peer_id)
+                ==> in_slice_w(r.unwrap()@) && qa::apply_all(view(*self), acts_view_w(r.unwrap()@))
+                    == qa::on_coll(view(*self), collection@, qm::without_peer(coll_view(self.collections@[str_key(collection@)]), peer_id)),
+    {
+        broadcast use crate::ports::qdrant::support_specs::group_string_keys;
+        let ghost g0 = view(*self);
+        let ghost cs = str_key(collection@);
+        let ghost st = self.collections@[cs];
+        let ghost coll = coll_view(st);
+        let ghost ok = gate_w(*self) && peer_idle(coll, peer_id);
+        proof { lemma_view_coll(*self, cs); }
         let state = self.collection(collection).expect("collection exists");
         let mut planned = self.clone();
         let mut actions = Actions::new();
 
-        if let Some(resharding) = state
-            .resharding
-            .as_ref()
-            .filter(|resharding| resharding.peer_id == peer_id)
+        // [port, QT23] `state.resharding.as_ref().filter(|resharding| resharding.peer_id == peer_id)`
+        let resharding_of_peer = match state.resharding.as_ref() {
+            Some(resharding) => if resharding.peer_id == peer_id { Some(resharding) } else { None },
+            None => None,
+        };
+        if let Some(resharding) = resharding_of_peer
         {
+            proof { assert(!ok) by { if ok { assert(coll.resharding.unwrap().k.peer == peer_id); } } }
             let abort = self.plan_abort_resharding(
                 context,
-                collection.into(),
+                collection.to_string(), // [port, QT16] `collection.into()`
                 &resharding.key(),
                 true,
-                AbortReshardingScope::default(),
+                // [port, QT16] `AbortReshardingScope::default()`: the fields written out
+                AbortReshardingScope { skip_replica: None, skip_transfer: None },
             )?;
             apply_actions(&mut planned, &abort);
-            actions.extend(abort);
+            extend_vec(&mut actions, abort); // [port, QT16] `actions.extend(abort)`
         }
 
-        let mut transfers: Vec<_> = planned
+        // [port, QT23] `.transfers.iter().filter(|transfer| transfer.from == peer_id || transfer.to == peer_id)
+        // .map(ShardTransfer::key).collect()`
+        let mut transfers: Vec<_> = transfers_of_peer(
+            &planned
             .collection(collection)
             .expect("collection exists")
-            .transfers
-            .iter()
-            .filter(|transfer| transfer.from == peer_id || transfer.to == peer_id)
-            .map(ShardTransfer::key)
-            .collect();
-        transfers.sort_by_key(|&key| transfer_sort_key(key));
+            .transfers, peer_id);
+        proof {
+            if ok { // the peer is idle: no registered transfer or move of it
+                assert(planned.collections@[cs] == st);
+                assert forall|t: ShardTransfer| #[trigger] st.transfers@.contains(t) implies t.from != peer_id && t.to != peer_id by {
+                    if ordinary(t) {
+                        lemma_transfer_in_view(st, t);
+                        assert(coll.transfers.contains(transfer_view(t)));
+                    } else {
+                        assert(rmove(t));
+                        lemma_move_in_view(st, t);
+                        assert(coll.moves.contains(move_view(t)));
+                    }
+                }
+            }
+        }
+        let ghost unsorted = transfers@;
+        sort_transfer_keys(&mut transfers); // [port, QT8] `transfers.sort_by_key(|&key| transfer_sort_key(key))`
 
-        for key in transfers {
+        // [port, QT16] `for key in transfers`: by index
+        let mut i: usize = 0;
+        while i < transfers.len()
+            invariant
+                0 <= i <= transfers.len(),
+                cs == str_key(collection@),
+                planned.collections@.dom() == self.collections@.dom(),
+                self.collections@.contains_key(cs),
+                keeps_collections(actions@),
+                ok ==> transfers@.len() == 0 && actions@.len() == 0 && planned == *self,
+            decreases transfers.len() - i,
+        {
+            let key = transfers[i];
+            i += 1;
             // An earlier resharding abort can unregister other related transfers
             let transfer = transfer_by_key(
                 planned.collection(collection).expect("collection exists"),
@@ -4411,28 +4623,85 @@ impl ClusterState {
                 continue;
             }
 
-            let abort = planned.plan_abort_transfer(context, collection.into(), key)?;
+            let abort = planned.plan_abort_transfer(context, collection.to_string() /* [port, QT16] `collection.into()` */, key)?;
             apply_actions(&mut planned, &abort);
-            actions.extend(abort);
+            let ghost before = actions@;
+            let ghost ab = abort@;
+            extend_vec(&mut actions, abort); // [port, QT16] `actions.extend(abort)`
+            proof {
+                assert forall|j: int| 0 <= j < actions@.len() implies !creates_or_drops(#[trigger] actions@[j]) by {
+                    if j < before.len() { assert(actions@[j] == before[j]); } else { assert(actions@[j] == ab[j - before.len()]); }
+                }
+            }
         }
 
-        let mut shards: Vec<_> = planned
+        // [port, QT23] `.shards.iter().filter_map(|(&shard_id, shard)| shard.replicas.contains_key(&peer_id)
+        // .then_some(shard_id)).collect()`, then `shards.sort_unstable()`
+        let shards: Vec<_> = shards_of_peer(
+            &planned
             .collection(collection)
             .expect("collection exists")
-            .shards
-            .iter()
-            .filter_map(|(&shard_id, shard)| {
-                shard.replicas.contains_key(&peer_id).then_some(shard_id)
-            })
-            .collect();
-        shards.sort_unstable();
+            .shards, peer_id);
+        let ghost ids = shards@;
+        proof {
+            if ok {
+                assert(actions@.len() == 0);
+                assert(planned.collections@[cs] == st);
+                lemma_start2(g0, cs@, actions@);
+                assert(replicas_dropped(coll, ids.take(0).to_set(), peer_id).shards =~= coll.shards);
+            }
+        }
 
-        actions.extend(shards.into_iter().map(|shard_id| Action::RemoveReplica {
-            collection: collection.into(),
-            shard_id,
-            peer_id,
-        }));
+        // [port, QT23] `actions.extend(shards.into_iter().map(|shard_id| Action::RemoveReplica { .. }))`: one push each
+        let mut j: usize = 0;
+        while j < shards.len()
+            invariant
+                0 <= j <= shards.len(),
+                ids == shards@, cs == str_key(collection@), g0 == view(*self), st == self.collections@[cs], coll == coll_view(st),
+                self.collections@.contains_key(cs),
+                keeps_collections(actions@),
+                ok ==> (forall|x: ShardId| #[trigger] ids.contains(x) <==> st.shards@.contains_key(x) && st.shards@[x].replicas@.contains_key(peer_id)),
+                ok ==> in_slice_w(actions@) && qa::apply_all(g0, acts_view_w(actions@))
+                    == qa::on_coll(g0, cs@, replicas_dropped(coll, ids.take(j as int).to_set(), peer_id)),
+            decreases shards.len() - j,
+        {
+            let shard_id = shards[j];
+            let ghost before = actions@;
+            actions.push(Action::RemoveReplica {
+                collection: collection.to_string(), // [port, QT16] `collection.into()`
+                shard_id,
+                peer_id,
+            });
+            proof {
+                assert forall|q: int| 0 <= q < actions@.len() implies !creates_or_drops(#[trigger] actions@[q]) by {
+                    if q < before.len() { assert(actions@[q] == before[q]); }
+                }
+                if ok {
+                    let a = actions@.last();
+                    assert(ids.contains(ids[j as int]));
+                    assert(coll.shards.contains_key(shard_id));
+                    lemma_step2(g0, cs@, replicas_dropped(coll, ids.take(j as int).to_set(), peer_id), before, actions@, a);
+                    lemma_dropped_step(coll, ids, j as int, peer_id);
+                    assert(coll_apply(replicas_dropped(coll, ids.take(j as int).to_set(), peer_id), act_view_w(a).unwrap())
+                        == coll_apply(replicas_dropped(coll, ids.take(j as int).to_set(), peer_id),
+                            qa::Act::RemoveReplica { c: Seq::empty(), shard: shard_id, peer: peer_id }));
+                }
+            }
+            j += 1;
+        }
 
+        proof {
+            if ok {
+                assert(ids.take(ids.len() as int) =~= ids);
+                assert forall|sh: ShardId| #![trigger ids.to_set().contains(sh)] coll.shards.contains_key(sh) && coll.shards[sh].contains_key(peer_id)
+                    implies ids.to_set().contains(sh) by {
+                    assert(st.shards@.contains_key(sh) && st.shards@[sh].replicas@.contains_key(peer_id));
+                    assert(ids.contains(sh));
+                }
+                lemma_dropped_all(coll, ids.to_set(), peer_id);
+                lemma_idle_outcome(coll, peer_id);
+            }
+        }
         Ok(actions)
     }
 }

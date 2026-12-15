@@ -80,14 +80,28 @@ pub proof fn lemma_ins_all_fresh(sh0: Map<ShardId, m::Replicas>, sv: Seq<(ShardI
         forall|x: ShardId| !(base <= x < base + sv.len()) && sh0.contains_key(x) ==> #[trigger] ins_all(sh0, sv)[x] == sh0[x],
     decreases sv.len(),
 {
+    reveal_with_fuel(ins_all, 2);
     if sv.len() > 0 {
         let d = sv.drop_last();
+        let n = sv.len() as int;
         assert forall|i: int| 0 <= i < d.len() implies (#[trigger] d[i]).0 == base + i by { assert(d[i] == sv[i]); }
         lemma_ins_all_fresh(sh0, d, base);
-        let n = sv.len() as int;
         assert(sv.last() == sv[n - 1]);
-        assert forall|x: ShardId| base <= x < base + sv.len() implies #[trigger] ins_all(sh0, sv)[x] == sv[x - base].1 by {
-            if x != base + n - 1 { assert(d[x - base] == sv[x - base]); }
+        assert(sv[n - 1].0 == base + n - 1);
+        let prev = ins_all(sh0, d);
+        let cur = ins_all(sh0, sv);
+        assert(cur == prev.insert(sv.last().0, sv.last().1));
+        assert forall|x: ShardId| #[trigger] cur.contains_key(x) <==> sh0.contains_key(x) || base <= x < base + sv.len() by {
+            assert(prev.contains_key(x) <==> sh0.contains_key(x) || base <= x < base + d.len());
+        }
+        assert forall|x: ShardId| base <= x < base + sv.len() implies #[trigger] cur[x] == sv[x - base].1 by {
+            if x != base + n - 1 {
+                assert(prev[x] == d[x - base].1);
+                assert(d[x - base] == sv[x - base]);
+            }
+        }
+        assert forall|x: ShardId| !(base <= x < base + sv.len()) && sh0.contains_key(x) implies #[trigger] cur[x] == sh0[x] by {
+            assert(prev[x] == sh0[x]);
         }
     }
 }
@@ -206,6 +220,178 @@ pub proof fn lemma_create_key_refines(s: ClusterState, distributed: bool, op: Cr
     lemma_start2(view(s), cs@, e);
     lemma_step2(view(s), cs@, coll, e, seq![a], a);
     lemma_coll_refines_w(s, cs, mop, seq![a]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// DropShardKey
+// ---------------------------------------------------------------------------------------------
+
+/// `DropShardKey` as the model's operation, on the resolved collection.
+pub open spec fn drop_key_view(s: ClusterState, op: DropShardKey) -> qm::Op {
+    qm::Op::DropShardKey { c: resolve(s, op.collection_name@)@, key: skey_id(op.shard_key) }
+}
+
+/// The premises of a `DropShardKey`'s refinement (findings.md, O5 and K4):
+/// - no resharding of the key's ring is in progress (the plan aborts one at any stage: not followed here);
+/// - no registered transfer or move names a shard of the key (Qdrant's planner does not check it).
+pub open spec fn drop_key_pre(s: ClusterState, op: DropShardKey) -> bool {
+    let coll = coll_view(s.collections@[resolve(s, op.collection_name@)]);
+    &&& !(coll.resharding is Some && coll.resharding.unwrap().k.key == Some(skey_id(op.shard_key)))
+    &&& qm::key_unnamed(coll, skey_id(op.shard_key))
+}
+
+/// A shard of the dropped key dropped once more: nothing changes.
+pub proof fn lemma_drop_dropped(coll: m::Coll, key: m::SKey, sh: ShardId)
+    requires coll.keys.contains_key(key), coll.keys[key].contains(sh),
+    ensures coll_apply(qm::remove_key(coll, key), qa::Act::DropShard { c: Seq::empty(), shard: sh }) == qm::remove_key(coll, key),
+{
+    let x = qm::remove_key(coll, key);
+    assert(x.shards.remove(sh) =~= x.shards);
+}
+
+// ---------------------------------------------------------------------------------------------
+// RemovePeer
+// ---------------------------------------------------------------------------------------------
+
+/// The peer takes part in nothing in the collection: it drives no resharding, and no registered transfer or move
+/// has it as its source or its destination.
+pub open spec fn peer_idle(coll: m::Coll, peer: PeerId) -> bool {
+    &&& coll.resharding is Some ==> coll.resharding.unwrap().k.peer != peer
+    &&& forall|t: m::Transfer| #![trigger coll.transfers.contains(t)] coll.transfers.contains(t) ==> t.from != peer && t.to != peer
+    &&& !qm::peer_moves(coll, peer)
+}
+
+/// The peer's replicas removed from the shards `ids`.
+pub open spec fn replicas_dropped(coll: m::Coll, ids: Set<ShardId>, peer: PeerId) -> m::Coll {
+    m::Coll {
+        shards: Map::new(coll.shards.dom(), |sh: ShardId| if ids.contains(sh) { coll.shards[sh].remove(peer) } else { coll.shards[sh] }),
+        ..coll
+    }
+}
+
+/// The premises of a `RemovePeer`'s refinement (findings.md, O1 and L15): in every collection
+/// - the peer is idle (the plan aborts its resharding and its transfers: not followed here);
+/// - no shard loses its last source of truth (Qdrant's planner does not check it; the API handler does, unless
+///   `force` is given).
+pub open spec fn remove_peer_pre(s: ClusterState, peer: PeerId) -> bool {
+    forall|c: m::CId| #![trigger view(s).collections[c]] view(s).collections.contains_key(c) ==>
+        peer_idle(view(s).collections[c], peer)
+        && qm::keeps_sources(view(s).collections[c], qm::without_peer(view(s).collections[c], peer))
+}
+
+/// With the peer idle, the model's removal only removes its replicas.
+pub proof fn lemma_idle_outcome(coll: m::Coll, peer: PeerId)
+    requires peer_idle(coll, peer),
+    ensures
+        qm::remove_peer_outcome(coll, peer) == Some(qm::without_peer(coll, peer)),
+        qm::without_peer(coll, peer) == replicas_dropped(coll, coll.shards.dom(), peer),
+{
+    let w = qm::without_peer(coll, peer);
+    let d = replicas_dropped(coll, coll.shards.dom(), peer);
+    assert forall|sh: ShardId| coll.shards.contains_key(sh) implies #[trigger] w.shards[sh] == d.shards[sh] by {
+        if qm::involved(coll, sh, peer) {
+            let t = choose|t: m::Transfer| #![trigger coll.transfers.contains(t)] coll.transfers.contains(t) && t.involves(sh, peer);
+            assert(t.from != peer && t.to != peer);
+        }
+        assert(qm::abort_involving(coll, sh, peer, Some((sh, peer))) == coll);
+        assert(qm::remove_after(coll, sh, peer).shards[sh] == coll.shards[sh].remove(peer));
+    }
+    assert(w.shards =~= d.shards);
+    assert(coll.transfers.filter(|t: m::Transfer| t.from != peer && t.to != peer) =~= coll.transfers);
+    assert(w == d);
+}
+
+/// The replicas of the shards that hold the peer removed: every replica of the peer removed.
+pub proof fn lemma_dropped_all(coll: m::Coll, ids: Set<ShardId>, peer: PeerId)
+    requires forall|sh: ShardId| #![trigger ids.contains(sh)] coll.shards.contains_key(sh) && coll.shards[sh].contains_key(peer) ==> ids.contains(sh),
+    ensures replicas_dropped(coll, ids, peer) == replicas_dropped(coll, coll.shards.dom(), peer),
+{
+    let a = replicas_dropped(coll, ids, peer);
+    let b = replicas_dropped(coll, coll.shards.dom(), peer);
+    assert forall|sh: ShardId| coll.shards.contains_key(sh) implies #[trigger] a.shards[sh] == b.shards[sh] by {
+        if !ids.contains(sh) {
+            assert(!coll.shards[sh].contains_key(peer));
+            assert(coll.shards[sh].remove(peer) =~= coll.shards[sh]);
+        }
+    }
+    assert(a.shards =~= b.shards);
+}
+
+/// One more `RemoveReplica` of the peer, on a shard of the collection.
+pub proof fn lemma_dropped_step(coll: m::Coll, ids: Seq<ShardId>, i: int, peer: PeerId)
+    requires 0 <= i < ids.len(), coll.shards.contains_key(ids[i]),
+    ensures
+        coll_apply(replicas_dropped(coll, ids.take(i).to_set(), peer), qa::Act::RemoveReplica { c: Seq::empty(), shard: ids[i], peer })
+            == replicas_dropped(coll, ids.take(i + 1).to_set(), peer),
+{
+    let a = replicas_dropped(coll, ids.take(i).to_set(), peer);
+    let b = replicas_dropped(coll, ids.take(i + 1).to_set(), peer);
+    let x = coll_apply(a, qa::Act::RemoveReplica { c: Seq::empty(), shard: ids[i], peer });
+    assert(ids.take(i + 1) =~= ids.take(i).push(ids[i]));
+    assert(ids.take(i + 1).contains(ids[i])) by { assert(ids.take(i + 1)[i] == ids[i]); }
+    assert forall|sh: ShardId| ids.take(i + 1).to_set().contains(sh) <==> sh == ids[i] || ids.take(i).to_set().contains(sh) by {
+        if ids.take(i).contains(sh) {
+            let j = choose|j: int| 0 <= j < i && ids.take(i)[j] == sh;
+            assert(ids.take(i + 1)[j] == sh);
+        }
+        if ids.take(i + 1).contains(sh) && sh != ids[i] {
+            let j = choose|j: int| 0 <= j < i + 1 && ids.take(i + 1)[j] == sh;
+            assert(ids.take(i)[j] == sh);
+        }
+    }
+    assert forall|sh: ShardId| coll.shards.contains_key(sh) implies #[trigger] x.shards[sh] == b.shards[sh] by {
+        if sh == ids[i] {
+            assert(coll.shards[sh].remove(peer).remove(peer) =~= coll.shards[sh].remove(peer));
+        }
+    }
+    assert(x.shards =~= b.shards);
+}
+
+/// The collections of `names` without the peer's replicas.
+pub open spec fn peer_dropped(g: m::CState, names: Set<m::CId>, peer: PeerId) -> m::CState {
+    m::CState {
+        collections: Map::new(g.collections.dom(), |c: m::CId| if names.contains(c) { qm::without_peer(g.collections[c], peer) } else { g.collections[c] }),
+        ..g
+    }
+}
+
+/// One more collection done.
+pub proof fn lemma_peer_dropped_step(g: m::CState, names: Set<m::CId>, c: m::CId, peer: PeerId)
+    requires g.collections.contains_key(c), !names.contains(c),
+    ensures
+        peer_dropped(g, names, peer).collections[c] == g.collections[c],
+        qa::on_coll(peer_dropped(g, names, peer), c, qm::without_peer(g.collections[c], peer)) == peer_dropped(g, names.insert(c), peer),
+{
+    let a = qa::on_coll(peer_dropped(g, names, peer), c, qm::without_peer(g.collections[c], peer));
+    let b = peer_dropped(g, names.insert(c), peer);
+    assert(a.collections =~= b.collections);
+}
+
+/// The plan of a `RemovePeer` is the model's step under the premises: every collection done, then the peer removed.
+pub proof fn lemma_remove_peer_refines(s: ClusterState, peer: PeerId, before: Seq<Action>, acts: Seq<Action>)
+    requires
+        remove_peer_pre(s, peer),
+        in_slice_w(before),
+        qa::apply_all(view(s), acts_view_w(before)) == peer_dropped(view(s), view(s).collections.dom(), peer),
+        acts == before.push(Action::RemovePeer { peer_id: peer }),
+    ensures refines_p(s, qm::Op::RemovePeer { peer }, acts),
+{
+    let g = view(s);
+    let a = Action::RemovePeer { peer_id: peer };
+    let mid = peer_dropped(g, g.collections.dom(), peer);
+    lemma_slice_p(before);
+    assert forall|i: int| 0 <= i < acts.len() implies #[trigger] act_view_p(acts[i]) is Some by {
+        if i < before.len() { assert(acts[i] == before[i]); assert(act_view_p(before[i]) is Some); }
+    }
+    assert(acts_view_p(acts) =~= acts_view_p(before).push(act_view_p(a).unwrap()));
+    lemma_apply_all_push(g, acts_view_p(before), act_view_p(a).unwrap());
+    assert forall|c: m::CId| g.collections.contains_key(c) implies
+        qm::remove_peer_step(#[trigger] g.collections[c], peer) == Some(qm::without_peer(g.collections[c], peer)) by {
+        lemma_idle_outcome(g.collections[c], peer);
+    }
+    let target = qm::step(g, qm::Op::RemovePeer { peer }).unwrap();
+    assert(mid.collections =~= target.collections);
+    assert(qa::apply(mid, act_view_p(a).unwrap()) == target);
 }
 
 } // verus!
