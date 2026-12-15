@@ -7,13 +7,25 @@ verus! {
 
 pub type Bytes = Seq<u8>;
 pub type Piece = (int, Bytes);
-pub struct Tcp { pub pos: int, pub seq: Option<u32>, pub lost: bool, pub observed: Set<Piece> }
+pub struct Tcp {
+    pub pos: int,
+    pub seq: Option<u32>,
+    pub lost: bool,
+    pub observed: Set<Piece>,
+}
 pub struct Tls {
-    pub a: Bytes, pub b: Bytes, pub active: Option<bool>, pub at: int,
-    pub waiting: bool, pub halted: bool,
+    pub a: Bytes,
+    pub b: Bytes,
+    pub active: Option<bool>,
+    pub at: int,
+    pub waiting: bool,
+    pub halted: bool,
 }
 pub type Memory = spec_fn(int) -> Option<u8>;
-pub struct Crypto { pub seen: Memory, pub prefix: Bytes }
+pub struct Crypto {
+    pub seen: Memory,
+    pub prefix: Bytes,
+}
 pub enum State { Host, Tcp(Tcp), Tls(Tls), Crypto(Crypto) }
 pub enum Kind { Tcp(Option<u32>), Tls, Crypto }
 pub enum Status { Normal, Stop, Malformed, Io }

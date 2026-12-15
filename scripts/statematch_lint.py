@@ -25,6 +25,21 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 CASES = {
+    'pqsee-tcp': dict(
+        spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
+        view=('src/ports/pqsee/coupling.rs', 'tcp_view'),
+        record_tie=('src/ports/pqsee/coupling.rs', 'tcp_inv'),
+        replay=r'self\.journal\.state\(\)->Tcp_0\.{f}', forbid=r'\bghost_|_g@'),
+    'pqsee-quic': dict(
+        spec=('src/protocol/Pqsee/model.rs', 'Crypto'),
+        view=('src/ports/pqsee/coupling.rs', 'crypto_view'),
+        record_tie=('src/ports/pqsee/coupling.rs', 'quic_inv'),
+        replay=r'self\.journal\.state\(\)->Crypto_0\.{f}', forbid=r'\bghost_|_g@'),
+    'pqsee-tls': dict(
+        spec=('src/protocol/Pqsee/model.rs', 'Tls'),
+        view=('src/ports/pqsee/coupling.rs', 'tls_view'),
+        record_tie=('src/ports/pqsee/coupling.rs', 'tls_inv'),
+        replay=r'self\.journal\.state\(\)->Tls_0\.{f}', forbid=r'\bghost_|_g@'),
     'openraft': dict(
         spec=('src/protocol/RaftOR/types.rs', 'LState'),
         view=('src/ports/openraft/coupling/view.rs', 'view_with_role'),
