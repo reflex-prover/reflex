@@ -5,8 +5,7 @@ found. To add a system you verified, see [Add your system](#add-your-system).
 
 ## Verified systems
 
-These components share the ReFlex crate. The last column names who verified each one; PQSee is the
-first system contributed from outside the team.
+These components share the ReFlex crate.
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
