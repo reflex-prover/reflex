@@ -60,3 +60,9 @@ the single abstract state write, sends the optional message and closes.
 `scripts/pqsee/steps.sh` reads actual Verus intermediate code and requires
 all three steps to appear. Phase 5 verified 286 obligations in the standalone
 build and the comparison passed in 2.618 s, exit 0.
+
+Phase 6 adds I/O wrappers to the three entries, limits the visibility of
+the two private batch methods and moves the unchanged body callback to
+`dispatch`. Empty outputs and I/O failures are recorded too. The input
+record is advanced at entry. Both output records advance immediately before
+dispatch or return. See [the crossing sites](coupling.md#actual-io).

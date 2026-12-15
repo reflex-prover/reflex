@@ -59,7 +59,7 @@ STEPS = {
         ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],
         inv=r'::(tcp_inv|tls_inv|quic_inv)$', growth=['grows'],
-        send=['tx'], recv=['rx'], send_io=['tx'], recv_io=['rx'], strict_io=True,
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True, log_io=True,
         emit=['accept','write','handshake_data'], take=['accept','write','handshake_data']),
     # [A24] IOMatch at the step, in the library's words (`protocol/ghost_log_io.rs`): every step states, for each
     # direction, that its I/O record gained exactly what crossed (`sent_gains`, `recvd_gains`) or is as it was

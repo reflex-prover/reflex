@@ -4,6 +4,7 @@ use crate::protocol::ghost_log_core::{Entry, replay_from, fully_closed, log_inv_
 use crate::protocol::ghost_log_handle::GLog;
 use crate::protocol::ghost_log_local::{wf, routed, lemma_routed_empty};
 use crate::protocol::Pqsee::{model::*, safety::*};
+use super::io::Channel;
 use super::capture::{tcp::Endpoint, tls::Tls as Interpreter, udp::CryptoSink};
 
 verus! {
@@ -11,6 +12,8 @@ verus! {
 pub type Log = Seq<Entry<P>>;
 pub struct Journal {
     pub log: Tracked<GLog<P>>,
+    pub sent: Channel,
+    pub received: Channel,
 }
 impl Journal {
     pub open spec fn state(&self) -> State { replay_from::<P>(self.log@.start(), self.log@@) }
@@ -22,7 +25,7 @@ impl Journal {
         &&& safe(self.state())
     }
     pub fn new(Ghost(k): Ghost<Kind>) -> (r:Self)
-        ensures r.closed(), r.log@.start() == start(k), r.state() == start(k), r.log@@ == seq![],
+        ensures r.io_ok(), r.closed(), r.log@.start() == start(k), r.state() == start(k), r.log@@ == seq![],
     {
         let tracked g:GLog<P> = GLog::new_from(start(k),1);
         proof {
@@ -31,7 +34,7 @@ impl Journal {
             lemma_routed_empty::<P>();
             initial(start(k));
         }
-        Self { log:Tracked(g) }
+        Self { log:Tracked(g), sent:Channel::new(), received:Channel::new() }
     }
 }
 
@@ -50,6 +53,7 @@ impl TcpPort {
     }
     /// - `observed`: when: at every call boundary. relation: all pending ranges have an observed source.
     pub open spec fn tcp_inv(&self) -> bool {
+        &&& self.journal.io_ok()
         &&& self.journal.closed()
         &&& self.journal.state() == State::Tcp(self.tcp_view())
         &&& self.core.well(self.tcp_view().observed)
@@ -74,6 +78,7 @@ impl TlsPort {
     }
     /// - `halted`: when: on return. relation: stopped implies terminal, I/O can terminate before a stop.
     pub open spec fn tls_inv(&self) -> bool {
+        &&& self.journal.io_ok()
         &&& self.journal.closed()
         &&& self.journal.state() == State::Tls(self.tls_view())
         &&& self.core.stopped ==> self.tls_view().halted
@@ -95,6 +100,7 @@ impl QuicPort {
     /// - `seen`: when: always. relation: exact disjoint coverage beyond the frontier, agreement below it.
     /// - `prefix`: when: always. relation: delivered count, retained header, length, forwarded count and completion.
     pub open spec fn quic_inv(&self) -> bool {
+        &&& self.journal.io_ok()
         &&& self.journal.closed()
         &&& self.journal.state() == State::Crypto(self.crypto_view())
         &&& self.core.well(self.crypto_view())

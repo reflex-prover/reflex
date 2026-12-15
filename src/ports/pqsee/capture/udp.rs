@@ -52,7 +52,7 @@ impl CryptoSink {
             length: 0, forwarded: 0, finished: false }
     }
 
-    pub fn write(&mut self, offset: u64, data: &[u8], out: &mut Vec<u8>, Ghost(q):Ghost<Crypto>)
+    pub(in crate::ports::pqsee) fn write(&mut self, offset: u64, data: &[u8], out: &mut Vec<u8>, Ghost(q):Ghost<Crypto>)
         -> (r: Result<(), ()>)
         requires old(self).well(q), old(out)@.len() == 0, offset + data.len() <= u64::MAX,
         ensures exists|post:Crypto| #[trigger] self.well(post)

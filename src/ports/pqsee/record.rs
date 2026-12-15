@@ -55,7 +55,8 @@ pub open spec fn sent_last(l:Log,m:Msg) -> bool {
 impl Journal {
     pub fn record(&mut self, Ghost(e):Ghost<Act>, Ghost(post):Ghost<State>)
         requires old(self).closed(), !(old(self).state() is Host), action(old(self).state(),e,post),
-        ensures self.closed(), self.state() == post, grows(*old(self),*self),
+        ensures self.sent == old(self).sent, self.received == old(self).received,
+            self.closed(), self.state() == post, grows(*old(self),*self),
             self.log@@.len() > old(self).log@@.len(),
             tx(self.log@@) == tx(old(self).log@@)+burst(e.output),
             rx(self.log@@) == rx(old(self).log@@)+burst(e.input),

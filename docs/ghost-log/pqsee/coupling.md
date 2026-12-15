@@ -18,3 +18,20 @@ initial state and requires a certified, closed and routed history.
 The three `new` constructors establish these invariants. One call owns
 its state at a time. There is no interleaving within a segment, no ticket
 and no durable prefix. A replacement component starts from an empty log.
+
+## Actual I/O
+
+Each direction has an independently appended host `GHist` and the library's
+`IoRec` crossing record. At every stable boundary the two must equal the
+log projection, including order, multiplicity and payload. The log itself
+never supplies the bytes for a crossing. `receive_input` runs on the
+argument bytes before private work. `release_output` needs the exact last
+send of a closed segment and the entire host prefix plus that one send.
+An earlier occurrence of the same message cannot pay for a new crossing.
+
+TCP hands out a batch, QUIC the lent vector and result together, including
+an empty batch or an error. The private core methods have case visibility.
+TLS hands out a type and body through `dispatch` before calling the host,
+then a terminal status through `finish_call` on each exit. Body handlers,
+violation reporting and event side effects stay outside. The port has no
+socket, disk, durable state or recovery. All these components are passive.

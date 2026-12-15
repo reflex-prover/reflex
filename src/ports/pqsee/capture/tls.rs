@@ -1,6 +1,6 @@
 //! PQSee capture/tls.rs, Apache-2.0. Body handlers are supplied by the host.
 use vstd::prelude::*;
-use super::super::{record::*,coupling::*};
+use super::super::{record::*,coupling::*,io::*};
 use crate::protocol::Pqsee::model::{Tls as Frame, State, Act, Msg, Status, put, idle};
 use super::std_ops::copy_bytes;
 use super::handshake::{first_message, consumed, scan_from, frame_size};
@@ -43,6 +43,7 @@ impl TlsPort {
         requires old(self).tls_inv(), !old(self).tls_view().halted, !old(self).core.stopped,
             old(self).core.handshake@[is_orig as int]@.len() + data.len() <= isize::MAX,
         ensures self.tls_inv(), grows(old(self).journal,self.journal),
+            io_step(old(self).journal,self.journal,Msg::Handshake(is_orig,data@)),
             rx(self.journal.log@@) == rx(old(self).journal.log@@).push(Msg::Handshake(is_orig,data@)),
             tx(self.journal.log@@).len() > tx(old(self).journal.log@@).len(),
             (if r is Err { tx(self.journal.log@@).last() == Msg::End(Status::Io) }
@@ -62,6 +63,7 @@ impl TlsPort {
         let ghost origin = self.journal;
         let ghost t = self.tls_view();
         let ghost receipt = Msg::Handshake(is_orig,data@);
+        self.journal.receive_input(Ghost(receipt));
         let side = is_orig as usize;
         self.core.handshake[side].extend_from_slice(data);
         let ghost b = self.core.handshake@[side as int]@;
@@ -78,7 +80,7 @@ impl TlsPort {
         loop
             invariant_except_break !self.core.stopped,
             invariant
-                side == is_orig as int, self.journal.closed(),
+                side == is_orig as int, self.journal.closed(), self.journal.io_ok(), origin.io_ok(),
                 origin == old(self).journal, grows(origin,self.journal),
                 receipt == Msg::Handshake(is_orig,data@),
                 rx(self.journal.log@@) == rx(origin.log@@).push(receipt),
@@ -116,20 +118,21 @@ impl TlsPort {
             let ghost msg = Msg::Dispatch(is_orig,msg_type,body@);
             self.journal.record(Ghost(Act { input:None,output:Some(msg) }),Ghost(State::Tls(pending)));
             proof { chain(origin,prior,self.journal); assert(rx(self.journal.log@@) =~= rx(prior.log@@)); }
-            match ctx.handshake_message(is_orig, msg_type, &body, &mut self.core.stopped, &mut self.core.flipped) {
+            proof { assert(tx(self.journal.log@@) =~= tx(prior.log@@).push(msg)); }
+            match self.dispatch(ctx, is_orig, msg_type, &body) {
                 Ok(()) => {}
                 Err(HandshakeError::Io(e)) => {
-                    self.finish_call(Ghost(Status::Io),Ghost(origin));
+                    self.finish_call(Ghost(Status::Io),Ghost(origin),Ghost(receipt));
                     return Err(e);
                 }
                 Err(HandshakeError::Malformed) => {
                     if let Err(e) = ctx.violation(false) {
-                        self.finish_call(Ghost(Status::Io),Ghost(origin));
+                        self.finish_call(Ghost(Status::Io),Ghost(origin),Ghost(receipt));
                         return Err(e);
                     }
                     self.core.stopped = true;
                     self.core.handshake = [Vec::new(), Vec::new()];
-                    self.finish_call(Ghost(Status::Malformed),Ghost(origin));
+                    self.finish_call(Ghost(Status::Malformed),Ghost(origin),Ghost(receipt));
                     return Ok(());
                 }
             }
@@ -148,12 +151,22 @@ impl TlsPort {
         } else {
             drain(&mut self.core.handshake[side], whole);
         }
-        self.finish_call(Ghost(if self.core.stopped { Status::Stop } else { Status::Normal }),Ghost(origin));
+        self.finish_call(Ghost(if self.core.stopped { Status::Stop } else { Status::Normal }),Ghost(origin),Ghost(receipt));
         Ok(())
     }
 
-    fn finish_call(&mut self, Ghost(status):Ghost<Status>, Ghost(origin):Ghost<Journal>)
+    fn dispatch<H:Handler>(&mut self, ctx:&mut H, side:bool, ty:u8, bytes:&[u8]) -> (r:Result<(),HandshakeError>)
+        requires old(self).journal.ready(Msg::Dispatch(side,ty,bytes@)),
+        ensures self.journal.io_ok(), self.journal.log == old(self).journal.log,
+            self.core.handshake == old(self).core.handshake,
+    {
+        self.journal.release_output(Ghost(Msg::Dispatch(side,ty,bytes@)));
+        ctx.handshake_message(side,ty,bytes,&mut self.core.stopped,&mut self.core.flipped)
+    }
+
+    fn finish_call(&mut self, Ghost(status):Ghost<Status>, Ghost(origin):Ghost<Journal>, Ghost(receipt):Ghost<Msg>)
         requires old(self).journal.closed(), grows(origin,old(self).journal),
+            old(self).journal.io_ok(), origin.io_ok(), rx(old(self).journal.log@@) == rx(origin.log@@).push(receipt),
             old(self).journal.state() is Tls,
             ({
                 let t = old(self).journal.state()->Tls_0;
@@ -162,7 +175,7 @@ impl TlsPort {
                 &&& old(self).core.stopped ==> !(status is Normal)
                 &&& crate::protocol::Pqsee::model::tls_step(t,post,Act { input:None, output:Some(Msg::End(status)) })
             }),
-        ensures self.tls_inv(), grows(origin,self.journal), self.core == old(self).core,
+        ensures self.tls_inv(), grows(origin,self.journal), io_step(origin,self.journal,receipt), self.core == old(self).core,
             rx(self.journal.log@@) == rx(old(self).journal.log@@),
             tx(self.journal.log@@) == tx(old(self).journal.log@@).push(Msg::End(status)),
             tx(self.journal.log@@).len() > tx(origin.log@@).len(),
@@ -177,6 +190,8 @@ impl TlsPort {
             assert(rx(self.journal.log@@) =~= rx(prev.log@@));
             assert(tx(self.journal.log@@) =~= tx(prev.log@@).push(Msg::End(status)));
         }
+        self.journal.release_output(Ghost(Msg::End(status)));
+        proof { link(origin,self.journal,receipt); }
     }
 }
 } // verus!

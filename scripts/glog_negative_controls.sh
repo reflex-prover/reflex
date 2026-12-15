@@ -55,7 +55,8 @@ group "a send in an uncertified segment / one the permission does not name / a c
 
 # --- who may install a fresh or restarted handle ---
 # (the type cannot stop a handle being replaced by a new one; these are the only places that do)
-allowed='src/ports/pqsee/coupling.rs:GLog::new_from
+allowed='src/ports/pqsee/io.rs:GHist::new
+src/ports/pqsee/coupling.rs:GLog::new_from
 src/ports/smoltcp/socket/tcp.rs:GLog::new
 src/ports/tikv/storage/txn/sched_store.rs:GLog::<TikvP>::from_log
 src/ports/kad/behaviour.rs:GLog::new_from

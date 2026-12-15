@@ -76,7 +76,7 @@ impl Endpoint {
         Self { next_seq: seq, next: 0, pending: BTreeMap::new(), pending_bytes: 0, lost: false, size: 0 }
     }
 
-    pub fn accept(&mut self, seq: u32, data: &[u8], Ghost(obs): Ghost<Set<Piece>>) -> (r: Vec<Vec<u8>>)
+    pub(in crate::ports::pqsee) fn accept(&mut self, seq: u32, data: &[u8], Ghost(obs): Ghost<Set<Piece>>) -> (r: Vec<Vec<u8>>)
         requires old(self).well(obs), old(self).next <= 0x7fff_fffe_0000_0000int,
             0 < data.len() <= 0xffff_ffffint,
         ensures ({
