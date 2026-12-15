@@ -465,7 +465,7 @@ Contracts QD12 adds (gate-condition taxonomy):
 | a removed or deactivated replica takes part in no move, or in moves (with or without an ordinary transfer, QD12-5h), on a cluster with the cancellation fix; or it is deactivated in a resharding state and its moves all belong to the resharding in progress (QD12-5g; QD12-5e/5f: exactly one move; QD12-5d: in none; before: no move registered at all) | 3a | `couple.rs` (`touch_free`, `touch_ok`, `touch_related`, `touched_dead`) |
 | P1's scope: no move is registered | 3a | `replay.rs` (`meta_p1_scope`, `calm`) |
 | `transfers_of_replica` (trusted): its no-repeat clause is stated of the matching transfers (two moves may share a name) | 1b | `support_specs.rs` |
-| `plan_set_shard_replica_state` verifies with `rlimit(40)` (80 from QD17-4a, a fourth case in the loop's invariant, until QD18 moved two listings into lemmas) | — | `plan.rs` |
+| `plan_set_shard_replica_state` verifies at the default resource limit (QD18; `rlimit(80)` from QD17-4a, a fourth case in the loop's invariant, then `rlimit(40)`): its loop's invariant, what its end needs from before the loop, and its postcondition for an accepted change are opaque (`set_loop_inv`, `set_exit_facts`, `set_post_ok`); only the loop's body and the two lemmas of the plan's end reveal them | — | `plan.rs` |
 | `set_keeps`, `rs_free` (premises) and `rs_next` (agreement) are opaque: only the plans' proofs reveal them, so the host's proofs do not unfold the resharding steps | — | `couple.rs`, `agree.rs` |
 
 **QD17 (2026-12-02/03): P1 for resharding and moves.** No ported line changed. The plans gained contracts and proof
@@ -495,10 +495,29 @@ gives it. The two sorts are std's, called as upstream calls them, by vstd's spec
 (`support_specs.rs` re-exports it, so no caller changed); the five of `plan.rs` stay there.
 
 `apply_entries_impl` verifies at Verus's default resource limit (its `rlimit(60)` is gone; no other change).
-`plan_set_shard_replica_state` does not yet: two of its listing proofs moved into lemmas (`lemma_involving_listed`,
-`lemma_touch_listed`), which brings its cost from about 60 million resource units to about 36 million, and its
-attribute from `rlimit(80)` to `rlimit(40)`; the body's one query still exceeds the default. What is left is the
-proof block after the last `push`, whose cases (`slice`, `tm`, `p4`, `rs`) share one context.
+So does `plan_set_shard_replica_state` (its `rlimit(80)` is gone), in two steps; no executable line and no clause
+of its contract changed. First, two of its listing proofs moved into lemmas (`lemma_involving_listed`,
+`lemma_touch_listed`): from about 60 million resource units to about 36 million, of which the body's one query took
+about 34 (the default allows 30 a query). Second, the proof of the plan's end left the body. The body's query had
+the facts of every path before the loop, the loop's invariant and the four cases of the last proof block (`slice`,
+`tm`, `p4`, `rs`) in one context. Now:
+
+- the loop's invariant is one opaque predicate, `set_loop_inv`, over the state, the actions so far and the proof's
+  ghost values (`SetGhost`, in `couple.rs`, holds those the loop leaves alone); the loop's body reveals it, the code after the loop
+  does not;
+- what the plan's end uses from before the loop (the change passed Qdrant's checks, what the flags `took`, `rs`,
+  `tm`, `one4` stand for, the actions before the loop and their crash points in P1's wide case) is a second opaque
+  predicate, `set_exit_facts`, proved once before the loop;
+- the postcondition for an accepted change is a third, `set_post_ok` (the clauses of the `ensures`, word for word,
+  for an `Ok` of a given list);
+- `lemma_set_dead` (a deactivation, after the loop) and `lemma_set_live` (any other change) prove `set_post_ok` for
+  the actions so far with the last action added; they hold the former last proof blocks. The body calls them before
+  the last `push` and reveals `set_post_ok` after it.
+
+Measured (Verus 0.2026.12.11, runs of the module): the body 18.7 million resource units in its two queries
+together, `lemma_set_dead` 3.6, `lemma_set_live` 0.6. The body's figure moves with the file's other content: 20.6
+and 21.6 in two runs of an earlier form of the same proof, and 27.8 in a run with three probe copies of the
+function in the file, where the body's first query took about 21 and the loop's the rest.
 
 | Id | Transformation | Where | Why |
 |---|---|---|---|
