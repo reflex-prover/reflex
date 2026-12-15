@@ -91,3 +91,6 @@ reports/benchmarks/lion-runtime/**/*
 !reports/benchmarks/lion-runtime/**/evidence.json
 !reports/benchmarks/lion-runtime/**/metadata.json
 !reports/benchmarks/lion-runtime/native-identity-clone-confirm/profile-steady-leader.log
+
+# PQSee reference checkout (scripts/fetch_pqsee.sh)
+third_party/pqsee/

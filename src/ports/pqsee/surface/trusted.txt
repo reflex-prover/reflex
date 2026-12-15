@@ -1,0 +1,5 @@
+# Standard-library boundaries for the corrected PQSee capture port.
+capture/std_ops.rs:first         external_body  BTreeMap first_key_value returns the least key, or None for an empty map.
+capture/std_ops.rs:predecessor   external_body  Inclusive range ending at the offset returns its last key and value length, or None.
+capture/std_ops.rs:successor     external_body  Inclusive range starting at the offset returns its first key, or None.
+capture/tls.rs:drain             external_body  Dropping Vec::drain on a bounded prefix leaves precisely the suffix in order.

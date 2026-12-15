@@ -55,6 +55,12 @@ from audit_surface import CASES, load, rel  # noqa: E402
 # required before and restated after). `growth`: the growth of the log. `send` / `recv`: IOMatch's halves, reached
 # from the postcondition.
 STEPS = {
+    'pqsee': dict(entries=[
+        ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
+        ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],
+        inv=r'::(tcp_inv|tls_inv|quic_inv)$', growth=['grows'],
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True, log_io=True,
+        emit=['accept','write','handshake_data'], take=['accept','write','handshake_data']),
     # [A24] IOMatch at the step, in the library's words (`protocol/ghost_log_io.rs`): every step states, for each
     # direction, that its I/O record gained exactly what crossed (`sent_gains`, `recvd_gains`) or is as it was
     # (`sent_same`, `recvd_same`). The steps that return a `Ready` / `LightReady` must state `sent_gains`; `step` and

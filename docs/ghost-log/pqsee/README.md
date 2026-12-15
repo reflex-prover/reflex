@@ -1,0 +1,54 @@
+# PQSee capture streams
+
+[Verification results](verification-summary.md) · [Specification](spec.md) ·
+[Port changes](port-audit.md) · [Host contract](host-contract.md) ·
+[Review index](audit-surface.md)
+
+## Claim
+
+For [pqsee 0.3.5](https://github.com/ncsa/pqsee/tree/530f6cf238b32bfb092ff54064f768f451a4d317/src/pqsee-rs)
+with the [oversize fix](../../../third_party/pqsee-oversize.patch), given serialized,
+bounded calls within a stream epoch, TCP `Endpoint::accept` with `advance` returns
+contiguous observed bytes at most once per offset and stops on loss, TLS
+`Tls::handshake_data` dispatches complete messages in order and retains the
+incomplete suffix on normal return with explicit stop and error semantics,
+and QUIC `CryptoSink::write` with `deliver` preserves the earliest byte at
+each offset and forwards only the first size-accepted handshake in order.
+
+## Verified boundary
+
+* One TCP receive direction with an initial sequence number, including wrap,
+  duplicate and overlapping ranges, gaps, out-of-order blocks, and permanent
+  loss at the 4 MiB pending budget. Observe returned chunks before further
+  analyzer selection. Interpret sequence numbers by the signed 32-bit
+  difference from the current frontier, as a passive monitor must. Physical
+  identity across ambiguous sequence wraps requires the usual half-space
+  interpretation. Conflicting TCP retransmissions have no first-writer promise.
+* One live TLS interpreter, both directions. Observe each attempted dispatch
+  (type, body and direction), the remaining buffers, stop and I/O result.
+  Body handling, events, and violation reporting supply outcomes. An I/O
+  failure ends processing. The implementation can retain already dispatched
+  bytes on that path, so retrying after an I/O failure is outside this claim.
+* One QUIC direction between resets. Observe bytes appended to the fresh
+  output vector and the result, including partial output before an error.
+  A Retry starts a fresh sink. The size check counts the four handshake
+  header bytes. The host can continue after a violation.
+* No simultaneous mutation or replacement of a live component, disk state
+  or crash recovery. Host input sizes and total stream extents must fit
+  machine arithmetic and allocation. The concrete bounds belong in the
+  entry contracts. The host provides the original inputs and observes
+  results in order. Decryption, capture, connection routing, handler
+  semantics, logging and downstream interpretations are outside these
+  claims. No progress property or end-to-end peer authentication is claimed.
+
+## Source
+
+Run `scripts/fetch_pqsee.sh` for the pristine [pin](../../../third_party/pqsee.lock).
+The three source files under `src/pqsee-rs/src/capture` are `tcp.rs`, `tls.rs`
+and `udp.rs`. Framing also uses `handshake.rs`. The corrected checkout is
+the pin plus `git apply ../pqsee-oversize.patch` from a copy of the checkout,
+equivalent to local PQSee commit `e71b3e17bdf4bbcb10d1552c03b4cc8e8eab9719`.
+See [the witness](findings.md) and [toolchain and baseline](calibration.md).
+The target specification is the passive analyzer contract above, revision 1.
+The active Tcp and Quic STREAM models require sender and connection behavior
+that is absent at these boundaries.

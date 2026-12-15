@@ -536,7 +536,29 @@ verus! {
         }
     }
 
-    #[verifier::rlimit(40)] // at the default limit in the single-crate run but over it in the merged crate (2026-12-12)
+    // Prove preservation on a single step, so lifting a sequence need
+    // only reason about the projection and the folded step relation.
+    proof fn lemma_lift_advance(ds: RaftDistributedState, rs: RaftRawState) -> (next: RaftDistributedState)
+        requires
+            DynamicInvariant(ds),
+            ElectionRecordsNotCandidate(ds),
+            RawNext(project(ds), rs),
+        ensures
+            project(next) == rs,
+            lifted_step(ds, next),
+            DynamicInvariant(next),
+            ElectionRecordsNotCandidate(next),
+    {
+        hide(RawNext);
+        hide(RaftSafetyInvariant);
+        hide(RaftDistributedNext);
+        let next = lemma_lift_step(ds, rs);
+        lemma_dynamic_invariant_inductive(ds, next);
+        lemma_election_records_not_candidate_inductive(ds, next);
+        reveal(lifted_step);
+        next
+    }
+
     proof fn lemma_lift_prefix(rb: RaftRawBehavior, n: int) -> (b: RaftBehavior)
         requires
             IsValidRawBehavior(rb),
@@ -549,6 +571,8 @@ verus! {
             ElectionRecordsNotCandidate(b[n - 1]),
         decreases n,
     {
+        hide(RawNext);
+        hide(DynamicInvariant);
         if n == 1 {
             let ds0 = lifted_init(rb[0]);
             assert(RaftDistributedInit(ds0));
@@ -562,10 +586,7 @@ verus! {
             let last = b0[n - 2];
             assert(project(last) == rb[n - 2]);
             assert(RawNext(rb[n - 2], rb[n - 1]));
-            let ds_ = lemma_lift_step(last, rb[n - 1]);
-            lemma_dynamic_invariant_inductive(last, ds_);
-            lemma_election_records_not_candidate_inductive(last, ds_);
-            assert(lifted_step(last, ds_)) by { reveal(lifted_step); }
+            let ds_ = lemma_lift_advance(last, rb[n - 1]);
             let b = b0.push(ds_);
             assert forall |i: int| #![trigger b[i]] 0 <= i < n implies project(b[i]) == rb[i] by {
                 if i < n - 1 { assert(b[i] == b0[i]); }

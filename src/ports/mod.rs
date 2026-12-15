@@ -44,3 +44,4 @@ pub mod smoltcp_exec_bridge; // [A20-8] smoltcp as an instance of the run model
 pub mod kad_exec_bridge; // [A20-8] libp2p-kad as an instance of the run model
 #[path = "openraft/exec_bridge.rs"]
 pub mod openraft_exec_bridge; // [A20-7] openraft as an instance of the run model
+pub mod pqsee;

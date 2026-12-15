@@ -31,6 +31,12 @@ LIB = 'src/protocol/ghost_log_io.rs'
 
 # case -> file -> what may appear in it
 CASES = {
+    'pqsee': {
+        'src/ports/pqsee/io.rs': dict(
+            wrappers=['receive_input', 'release_output'], fresh=['new'], fields=['Channel.boundary'],
+            callers={'receive_input':['accept','write','handshake_data'],
+                     'release_output':['accept','write','dispatch','finish_call']}),
+    },
     'raft-rs': {
         'src/ports/raftrs/raw_node.rs': dict(
             # the send wrapper (the queue leaves for the `Ready`) and the receive wrapper (the message handed to `step`)
@@ -147,6 +153,7 @@ CASES = {
 # Calls that hand messages to code outside the proof without touching a record: each may appear only inside the
 # listed wrapper (anywhere in `src`), so the record is extended where the messages leave.
 RAW = {
+    'pqsee': [(r'\bctx\.handshake_message\(', 'dispatch')],
     'openraft': [(r'\.heartbeat_handle\.broadcast\(', 'hand_heartbeats')],
     # Kademlia: a request is parked for a dial only where `poll_k3` records it, and a new connection's handler is
     # given the parked requests only by `preload_new_handler` (outside the verified region: KG20)

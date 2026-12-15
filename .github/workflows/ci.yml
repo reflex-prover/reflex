@@ -81,6 +81,9 @@ jobs:
       - name: trusted manifest of the kad port (A16)
         working-directory: .
         run: python3 scripts/trusted_manifest_lint.py --port src/ports/kad --manifest src/ports/kad/surface/trusted.txt
+      - name: Check PQSee trusted contracts
+        working-directory: .
+        run: python3 scripts/trusted_manifest_lint.py --port src/ports/pqsee --manifest src/ports/pqsee/surface/trusted.txt
       - name: trusted manifest of the Timely port (A16)
         working-directory: .
         run: python3 scripts/trusted_manifest_lint.py --port src/ports/timely --manifest src/ports/timely/surface/trusted.txt

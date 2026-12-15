@@ -1,3 +1,4 @@
+#![feature(proc_macro_hygiene)]
 #![allow(unused_imports)]
 #![allow(unused_attributes)]
 // The raft-rs port (src/ports/raftrs/shims.rs) states a vstd-style spec for
