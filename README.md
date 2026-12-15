@@ -68,6 +68,8 @@ version.
 | [Qdrant](https://github.com/qdrant/qdrant) | ConsensusStateMachine (cluster metadata) | Metadata operations and the crash rule |
 | [PQSee](https://github.com/ncsa/pqsee) | [Corrected pqsee-rs capture port](docs/ghost-log/pqsee/verification-summary.md) | Passive TCP delivery, TLS framing and errors, QUIC CRYPTO overlap and first-handshake output |
 
+PQSee was verified and contributed by [Phuong M. Cao](https://github.com/pmcao) (NCSA) ([#38](https://github.com/reflex-prover/reflex/pull/38)), the first system added from outside the team.
+
 This [document](docs/verified-systems.md) provides detailed information of the verification results.
 
 

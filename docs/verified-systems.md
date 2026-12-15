@@ -5,20 +5,21 @@ found. To add a system you verified, see [Add your system](#add-your-system).
 
 ## Verified systems
 
-These components share the ReFlex crate.
+These components share the ReFlex crate. The last column names who verified each one; PQSee is the
+first system contributed from outside the team.
 
-| System | Component | Spec and properties | Bugs found | Docs |
-|---|---|---|---:|---|
-| [raft-rs](https://github.com/tikv/raft-rs) | Raft core: elections, replication, membership, snapshots, restart | Raft; safety and read output | 8 | [summary](ghost-log/raftrs/verification-summary.md), [findings](ghost-log/raftrs/findings.md) |
-| [OpenRaft](https://github.com/databendlabs/openraft) | Engine and `RaftCore` | Raft (OpenRaft variant); safety and read output | 5 | [summary](ghost-log/openraft/verification-summary.md), [findings](ghost-log/openraft/findings.md) |
-| [TiKV](https://github.com/tikv/tikv) | Transaction layer: MVCC, commands, latches, scheduler | Percolator; atomicity and snapshot isolation | 5 | [summary](ghost-log/tikv/verification-summary.md), [findings](ghost-log/tikv/findings.md) |
-| [smoltcp](https://github.com/smoltcp-rs/smoltcp) | TCP socket | RFC 9293 endpoint; robustness to any peer, byte-stream safety | 14 | [summary](ghost-log/smoltcp/verification-summary.md), [findings](ghost-log/smoltcp/findings.md) |
-| [rust-libp2p](https://github.com/libp2p/rust-libp2p) | Kademlia: routing, lookups, records, providers | Kademlia; lookup and record properties | 15 | [summary](ghost-log/libp2p/verification-summary.md), [findings](ghost-log/libp2p/findings.md) |
-| [Timely Dataflow](https://github.com/TimelyDataflow/timely-dataflow) | Progress tracking | Combined progress model; frontier safety | 1 | [summary](ghost-log/timely/verification-summary.md), [findings](ghost-log/timely/findings.md) |
-| [quinn](https://github.com/quinn-rs/quinn) | `quinn-proto` stream layer and flow control | RFC 9000 streams; flow-control limits, final sizes, delivery of the bytes written | 8 | [summary](ghost-log/quinn/verification-summary.md), [findings](ghost-log/quinn/findings.md) |
-| [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol; one history, reports that agree with it | 3 | [summary](ghost-log/delta-rs/verification-summary.md), [findings](ghost-log/delta-rs/findings.md) |
-| [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule; replay after a crash, shard invariants, agreement | 13 | [summary](ghost-log/qdrant/verification-summary.md), [findings](ghost-log/qdrant/findings.md) |
-| [PQSee](https://github.com/ncsa/pqsee) | Corrected pqsee-rs capture port | TCP chunk order and loss, TLS dispatch and suffixes, first-writer QUIC CRYPTO | 1 | [summary](ghost-log/pqsee/verification-summary.md), [finding](ghost-log/pqsee/findings.md) |
+| System | Component | Spec and properties | Bugs found | Docs | Verified by |
+|---|---|---|---:|---|---|
+| [raft-rs](https://github.com/tikv/raft-rs) | Raft core: elections, replication, membership, snapshots, restart | Raft; safety and read output | 8 | [summary](ghost-log/raftrs/verification-summary.md), [findings](ghost-log/raftrs/findings.md) | ReFlex team |
+| [OpenRaft](https://github.com/databendlabs/openraft) | Engine and `RaftCore` | Raft (OpenRaft variant); safety and read output | 5 | [summary](ghost-log/openraft/verification-summary.md), [findings](ghost-log/openraft/findings.md) | ReFlex team |
+| [TiKV](https://github.com/tikv/tikv) | Transaction layer: MVCC, commands, latches, scheduler | Percolator; atomicity and snapshot isolation | 5 | [summary](ghost-log/tikv/verification-summary.md), [findings](ghost-log/tikv/findings.md) | ReFlex team |
+| [smoltcp](https://github.com/smoltcp-rs/smoltcp) | TCP socket | RFC 9293 endpoint; robustness to any peer, byte-stream safety | 14 | [summary](ghost-log/smoltcp/verification-summary.md), [findings](ghost-log/smoltcp/findings.md) | ReFlex team |
+| [rust-libp2p](https://github.com/libp2p/rust-libp2p) | Kademlia: routing, lookups, records, providers | Kademlia; lookup and record properties | 15 | [summary](ghost-log/libp2p/verification-summary.md), [findings](ghost-log/libp2p/findings.md) | ReFlex team |
+| [Timely Dataflow](https://github.com/TimelyDataflow/timely-dataflow) | Progress tracking | Combined progress model; frontier safety | 1 | [summary](ghost-log/timely/verification-summary.md), [findings](ghost-log/timely/findings.md) | ReFlex team |
+| [quinn](https://github.com/quinn-rs/quinn) | `quinn-proto` stream layer and flow control | RFC 9000 streams; flow-control limits, final sizes, delivery of the bytes written | 8 | [summary](ghost-log/quinn/verification-summary.md), [findings](ghost-log/quinn/findings.md) | ReFlex team |
+| [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol; one history, reports that agree with it | 3 | [summary](ghost-log/delta-rs/verification-summary.md), [findings](ghost-log/delta-rs/findings.md) | ReFlex team |
+| [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule; replay after a crash, shard invariants, agreement | 13 | [summary](ghost-log/qdrant/verification-summary.md), [findings](ghost-log/qdrant/findings.md) | ReFlex team |
+| [PQSee](https://github.com/ncsa/pqsee) | Corrected pqsee-rs capture port | TCP chunk order and loss, TLS dispatch and suffixes, first-writer QUIC CRYPTO | 1 | [summary](ghost-log/pqsee/verification-summary.md), [finding](ghost-log/pqsee/findings.md) | [Phuong M. Cao](https://github.com/pmcao) (NCSA), [#38](https://github.com/reflex-prover/reflex/pull/38) |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -126,7 +127,7 @@ These bugs are in external code that breaks a contract the verified component re
 If you have verified a system with ReFlex, please send a pull request that adds it to this page:
 
 1. Add a row to the [Verified systems](#verified-systems) table with the system, the component, the
-   spec and properties, and links to your documents.
+   spec and properties, links to your documents, and your name in the last column.
 2. Add the bugs you found to the tables in [Bugs found](#bugs-found), with a link to the upstream
    issue or fix if there is one.
 3. Check that the case is complete. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-system-you-verified)
