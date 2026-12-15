@@ -7,7 +7,7 @@ specification, resharding), [`host.md`](host.md) (the driver, the contracts C1 t
 [`spec.md`](spec.md) (the model), [`port-audit.md`](port-audit.md) (the port boundary and the T ledger),
 [`findings.md`](findings.md), [`perf.md`](perf.md) (the fork).
 
-Everything here is read from the code at `2e7ee9f9` (2026-12-14): the trusted items by the detection of
+Everything here is read from the code at `241f1408` (2026-12-15): the trusted items by the detection of
 `scripts/locality/trust_loc.py`, each item read and placed; the premises from the `requires` of
 `theorem_exec_qdrant`, of the entry points and of the retry functions; the sizes from
 `scripts/locality/paper_table.py`. §5 says how to reproduce each, and what was not done.
@@ -17,9 +17,9 @@ Everything here is read from the code at `2e7ee9f9` (2026-12-14): the trusted it
 | | Lines |
 |---|---:|
 | Specification | 794 |
-| Verified implementation | 3,112 |
-| Proof | 11,343 |
-| Trusted code (§2, "Size in lines") | 555 |
+| Verified implementation | 3,476 |
+| Proof | 12,121 |
+| Trusted code (§2, "Size in lines") | 430 |
 | To audit for I/O (message readings and wrapper clauses) | 156 |
 
 Non-blank, non-comment lines, counted by `python3 scripts/locality/paper_table.py`. *Specification*: the
@@ -27,8 +27,8 @@ non-proof lines of the cluster-metadata model and of the apply layer's distribut
 the model's safety proof (744 lines, `safety.rs` and `p2.rs`) is in no row. *Verified implementation*: the
 executable lines inside `verus!`, outside the unverified functions. *Proof*: the protocol-side log instance
 (461: `dist_log.rs` and `dist_compose.rs`, which also holds the apply layer's safety theorem) and the
-implementation side (10,882): every verification line in the ported code and the port's proof modules. The
-script's own "trusted" and "ported, unverified" columns (1,696 and 197) are counted by file and are not the
+implementation side (11,660): every verification line in the ported code and the port's proof modules. The
+script's own "trusted" and "ported, unverified" columns (1,401 and 175) are counted by file and are not the
 "Trusted code" row, which is counted by item (§2).
 
 *To audit for I/O*: what a reader checks by hand to know that the records are the real messages. It is the
@@ -90,14 +90,14 @@ the port; that the port behaves as upstream is separate evidence (`port-audit.md
 | T1 | The tools: Verus, Z3, rustc, and the axioms of Verus's standard library | not ours | not by us |
 | T2 | The common library's visible definitions | 102 / 483 (the count of the raft-rs index) | read once, shared by the cases |
 | T3 | The message readings: a committed entry as the apply layer's `Entry`, an answer as its `Reply` | 33 definitions / 147 lines | read per case; the bridge from real I/O to the model |
-| T4 | Platform contracts: table well-formedness, std operations Verus has no contract for, the external APIs particular to this case | 7 shared axioms; 44 items | by group below |
-| T5 | Functions of the port whose body is not verified and holds logic | 46 items (43 functions) | read; by group below |
+| T4 | Platform contracts: table well-formedness, std operations Verus has no contract for, the external APIs particular to this case | 7 shared axioms; 45 items | by group below |
+| T5 | Functions of the port whose body is not verified and holds logic | 26 items (23 functions) | read; by group below |
 
-`trust_loc.py` finds 168 items in the port: 110 `external_body` functions, 9 `assume_specification`, 14
-uninterpreted spec functions, 5 admitted axioms, 30 opaque type shells (`Ex*`, which state nothing); T4 and
-T5 are 90 of the others, and 48 build a value and are listed after T5's table. Every item is placed by name
+`trust_loc.py` finds 149 items in the port: 90 `external_body` functions, 9 `assume_specification`, 14
+uninterpreted spec functions, 6 admitted axioms, 30 opaque type shells (`Ex*`, which state nothing); T4 and
+T5 are 71 of the others, and 48 build a value and are listed after T5's table. Every item is placed by name
 in `scripts/locality/trust_manifest_qdrant.py`, which fails when the scan and the placement differ. In the
-VIR dump the port has 321 executable functions, 110 of them with an `external_body`.
+VIR dump the port has 325 executable functions, 90 of them with an `external_body`.
 
 **T3.** The run theorem compares two records with the specification's messages (`p_run`,
 `host/dist_bridge.rs`).
@@ -120,7 +120,7 @@ TCB: the state views (`view`, `hview`); a wrong view makes a proof fail.
 | Group | Items | What it says |
 |---|---|---|
 | table well-formedness (`src/ports/hash_wf.rs`, `group_tables_wf`; `docs/dev/verus-2026-12.md`) | 7 shared axioms, not among the port's items | the port's hash and B-tree tables are well formed and a clone's elements equal the originals; enabled in `deps.rs`, `csm/mod.rs`, `csm/state/mod.rs`, `csm/state/apply.rs`, `csm/state/plan.rs` |
-| `T4 std` | 9 (19, 1) | `Box::as_ref`, `Result::clone`, `&str` lookup of a `String` key, the key model of four types (three admitted axioms), `debug_assert!` and `log::error!` as no-ops |
+| `T4 std` | 10 (21, 1) | `Box::as_ref`, `Result::clone`, `&str` lookup of a `String` key, the key model of four types, `String`'s order obeys the comparison laws (four admitted axioms), `debug_assert!` and `log::error!` as no-ops |
 | `T4 host` | 13 (51, 9) | the contracts C1, C3, C4 of `host.md` on storage (`apply_action`, `read_cluster_state`), the WAL, the state file, the decoder, the configuration-change entry; the notifier has no contract |
 | `T4 config` | 7 (18, 6) | stand-ins for configuration code of Qdrant's other crates: updates keep the sharding method; a new collection's configuration is a function of the shared context and the operation |
 | `T4 opaque types` | 9 (10, 0) | `Clone` of six library types returns an equal value; `Version::new` is a function of its numbers |
@@ -133,31 +133,29 @@ In the host group a trusted statement is also an external contract (D5 to D7).
 | Group | Size | What it is |
 |---|---|---|
 | `T5 plans and configuration` | 10 items: 9 functions, 273 lines | five plans outside every theorem's scope, without contract (175 lines; `plan_create_shard_key`, `plan_remove_peer`); four functions inside the scope, each behind a clause the proofs use (98 lines; `plan_change_aliases`) |
-| `T5 iterator chains` | 20 functions, 125 lines | Qdrant's expressions over std collections, verbatim; the `ensures` says what `filter`, `find`, `retain` compute |
 | `T5 small helpers` | 8 functions, 41 lines | `ReshardState`'s methods, derived comparisons, two shard-number computations |
 | `T5 versions` | 5 items: 3 functions, 7 lines | `all_peers_at_version` and the two version constants |
 | `T5 driver` | 3 functions, 7 lines | `should_check_state_machine` without its 1% sample, a panic, an error builder |
 
-The 46 items are the 43 functions and three uninterpreted names their contracts use. Unverified too, and
+The 26 items are the 23 functions and three uninterpreted names their contracts use. Unverified too, and
 placed apart as `value builders`: `StorageError`'s constructors and message builders (39 functions, 123
 lines; the contract is the variant) and the written-out `Clone` of `Action`, `ClusterState` and others (9
-functions, 77 lines; the contract is an equal value). The iterator chains carry weight: the filters of a
-replica's transfers decide which transfers a deactivation aborts, and the proofs go against their `ensures`,
-not their bodies. Two such functions and two constants were once wrong and were found by comparison and by
-Qdrant's tests on the fork (`port-audit.md`).
+functions, 77 lines; the contract is an equal value). Qdrant's iterator chains over std collections (the
+filters of a replica's transfers, which decide what a deactivation aborts, among them) are not in this table:
+they are loops with the same result, verified against their contracts (`iter_chains.rs`, `plan.rs`;
+`port-audit.md`, QD18).
 
-Not in the count: the code outside the `verus!` blocks (197 lines by `paper_table.py`). Two functions verify
-above Verus's default resource limit: `apply_entries_impl` (`rlimit(60)`) and `plan_set_shard_replica_state`
-(`rlimit(80)`).
+Not in the count: the code outside the `verus!` blocks (175 lines by `paper_table.py`). One function verifies
+above Verus's default resource limit: `plan_set_shard_replica_state` (`rlimit(40)`).
 
-**Size in lines: 555.** The bodies of the port's own unverified functions that hold logic are 453 lines in 43
-functions: the groups of T5 (273, 125, 41, 7, 7). The external APIs particular to this case are 102 lines in
+**Size in lines: 430.** The bodies of the port's own unverified functions that hold logic are 328 lines in 23
+functions: the groups of T5 (273, 41, 7, 7). The external APIs particular to this case are 102 lines in
 35 items (87 statement lines, 15 lines of stand-in and forwarding bodies): the host 60, the configuration
 code 24, the opaque types 10, the identifiers 8. Not counted: the error constructors (123 lines in 39
 functions) and the written-out `Clone` impls (77 lines in 9 functions), whose contract is the value they
-build; the std specifications every case needs, here 20 lines in 9 items (`T4 std`); the seven shared table
-axioms; and the statements of the port's own unverified functions (279 lines, 96 of them the value
-builders'). With everything counted, the 168 items come to 385 statement lines and 669 body lines. The split
+build; the std specifications every case needs, here 22 lines in 10 items (`T4 std`); the seven shared table
+axioms; and the statements of the port's own unverified functions (176 lines, 96 of them the value
+builders'). With everything counted, the 149 items come to 284 statement lines and 544 body lines. The split
 is by item, not by file: `support_specs.rs` holds all three kinds.
 
 ## 3. External contracts
@@ -228,27 +226,28 @@ Not assumptions: places the theorems do not reach.
 
 ## 5. Where the numbers come from
 
-All from the tree at `2e7ee9f9`.
+All from the tree at `241f1408`.
 
 - The sizes: `python3 scripts/locality/paper_table.py`, the `qdrant` row.
-- The trusted items: `python3 scripts/locality/trust_loc.py qdrant` (168 items; `--items` lists them).
+- The trusted items: `python3 scripts/locality/trust_loc.py qdrant` (149 items; `--items` lists them).
 - T4, T5 and the split: `scripts/locality/trust_manifest_qdrant.py`.
-- "Size in lines" and the "Trusted code" row: `python3 scripts/locality/trust_loc.py qdrant --own -v` (453 in
-  43 functions; 102 in 35 items; 20 in 9 items not counted; the error constructors and the `Clone` impls are
+- "Size in lines" and the "Trusted code" row: `python3 scripts/locality/trust_loc.py qdrant --own -v` (328 in
+  23 functions; 102 in 35 items; 22 in 10 items not counted; the error constructors and the `Clone` impls are
   placed apart as `value builders`) and `python3 scripts/locality/trust_loc.py qdrant --groups` (the lines of
   each group).
 - The I/O wrappers: `python3 scripts/locality/trust_loc.py qdrant --io` (2 wrappers, 9 lines).
 - T3 (33 / 147): `python3 scripts/locality/message_views.py funcs.json qdrant`, over the VIR dump; roots
   `p_run`, `rx_reading`, `replies_sent` and the others listed there, inside `host/dist_bridge.rs`,
   `host/agreement.rs`, `host/entry.rs`, `host/mod.rs` and `src/protocol/Qdrant/dist_log.rs`. 147 + 9 = 156.
-- 321 / 110: the port's executable functions in the VIR dump, and those with an `external_body`.
+- 325 / 90: the port's executable functions in the VIR dump, and those with an `external_body`.
 - T2: the raft-rs index's count of the library. The table axioms: `docs/dev/verus-2026-12.md`.
 
 From reading, not from a tool: the five statements, the nine duties, the group descriptions, the scope.
 
 Not done:
 
-- No Verus run and no rerun of the negative controls was made for this document.
+- The negative controls were not rerun for this document. (The whole crate was verified at `241f1408`, Verus
+  0.2026.12.11: 13,332 verified, 0 errors.)
 - The unverified bodies were not compared with their contracts one by one.
 - Whether Qdrant's host as it is can meet D1 and D2 was not examined.
 - The witnesses of `findings.md` are at the CSM level; none was run on a cluster.
