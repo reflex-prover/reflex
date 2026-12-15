@@ -66,3 +66,28 @@ the two private batch methods and moves the unchanged body callback to
 `dispatch`. Empty outputs and I/O failures are recorded too. The input
 record is advanced at entry. Both output records advance immediately before
 dispatch or return. See [the crossing sites](coupling.md#actual-io).
+
+The final TLS trait also takes an erased journal argument. Its body-dispatch
+method requires the actual direction, type and bytes to equal the most recent
+recorded send, with a closed log and matching I/O histories. A change to a
+callback argument alone must fail verification. The outcome remains arbitrary.
+
+## Source line accounting
+
+The comparison script counts nonblank source lines before any test module,
+including comments, attributes and braces. It matches lines in order with
+Python's SequenceMatcher, retaining indentation and disabling autojunk.
+The second count includes lines omitted with out-of-scope fields. New proof
+and wrapper lines do not enter the denominator. These are textual counts.
+The ledger and differential tests address the semantics of the changes.
+
+| Corrected source selection | Selected | Verbatim | Adapted or omitted |
+|---|---:|---:|---:|
+| TCP budget and Endpoint through advance | 68 | 44 | 24 |
+| CRYPTO limit and CryptoSink through deliver | 72 | 40 | 32 |
+| TLS handshake_data | 37 | 15 | 22 |
+| Handshake framing | 102 | 101 | 1 |
+| Total | 279 | 200 | 79 |
+
+The script separately requires byte equality of the full framing file,
+including tests, after removing the crate feature line.

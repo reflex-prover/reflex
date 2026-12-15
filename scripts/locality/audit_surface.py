@@ -17,6 +17,24 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import load, closure  # noqa: E402
 
 CASES = {
+    'pqsee': dict(
+        title='PQSee capture streams', port='lib::ports::pqsee',
+        instance=('lib::protocol::Pqsee::compose',), spec=('lib::protocol::Pqsee',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::pqsee::exec_bridge::theorem_exec_pqsee',
+                           'lib::protocol::Pqsee::safety::theorem_safety', 'lib::ports::pqsee::trace::chain_ok'],
+        names=[('views', r'view|^as_|^read_|^data$|^cfg$'),
+               ('obligations', r'^host_ok$|^source$|^runs$|^timing_ok$|^net_ok$'),
+               ('coupling', r'^coupled$|^inv$|^chain_ok$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^ready$|^sent_last$|^wire')],
+        modules={'record': 'bindings', 'io': 'bindings', 'trace': 'coupling', 'coupling': 'coupling',
+                 'capture': 'structural', 'exec_bridge': 'bindings', 'entries': 'bindings'},
+        entries=[('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', []),
+                 ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data']),
+                 ('lib::ports::pqsee::trace', 'src/ports/pqsee/trace.rs', [])],
+        host_traits=['lib::ports::pqsee::capture::tls::Handler'],
+        instance_types=['protocol::Pqsee::model::P'],
+        trusted_kinds=[('platform', r'/capture/std_ops[.]rs::|/capture/tls[.]rs::drain$')],
+    ),
     'raft-rs': dict(
         title='raft-rs', port='lib::ports::raftrs', instance=('lib::protocol::Raft::ghost_log',),
         spec=('lib::protocol::Raft',), spec_generated=r'^arrow_',

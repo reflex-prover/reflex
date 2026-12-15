@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the actual erased Verus port and the pinned source on identical inputs."""
+from difflib import SequenceMatcher
 from pathlib import Path
 from subprocess import run
 import os, shutil, tempfile
@@ -25,10 +26,24 @@ with tempfile.TemporaryDirectory() as temp:
     tcp = part("tcp", "#[derive(Default)]\nstruct Endpoint", "/// Zeek's PIA")
     udp = part("udp", "#[derive(Default)]\nstruct CryptoSink", "/// The QUIC analyzer's per-connection")
     tls = part("tls", "    fn handshake_data(", "    fn check_flipped(")
+    pending = part("tcp", "const MAX_PENDING:", "/// Extended mode")
+    limit = part("udp", "const MAX_CRYPTO_DATA_SIZE:", "const MAX_INITIAL_PAYLOAD:")
+    capture = root/"src/ports/pqsee/capture"
+    framing = (d/cap/"handshake.rs").read_bytes()
+    if framing.split(b"\n", 1)[1] != (capture/"handshake.rs").read_bytes():
+        raise RuntimeError("handshake.rs differs beyond the crate feature attribute")
+    selected = dict(tcp=pending+tcp, udp=limit+udp, tls=tls, handshake=framing.decode())
+    for name, original in selected.items():
+        def lines(text):
+            return [s for s in text.split("#[cfg(test)]")[0].splitlines() if s.strip()]
+        before = lines(original)
+        after = lines((capture/(name+".rs")).read_text())
+        matches = SequenceMatcher(None, before, after, autojunk=False).get_matching_blocks()
+        kept = sum(m.size for m in matches)
+        print(f"{name}.rs  selected {len(before)}, verbatim {kept}, adapted/omitted {len(before)-kept}",
+              flush=True)
     body = (root/"scripts/pqsee/differential.rs").read_text()
-    for key, value in dict(tcp=tcp, udp=udp, tls=tls,
-                           pending=part("tcp","const MAX_PENDING:", "/// Extended mode"),
-                           limit=part("udp","const MAX_CRYPTO_DATA_SIZE:", "const MAX_INITIAL_PAYLOAD:")).items():
+    for key, value in dict(tcp=tcp, udp=udp, tls=tls, pending=pending, limit=limit).items():
         assert body.count("// INSERT "+key+"\n") == 1
         body = body.replace("// INSERT "+key+"\n", value+"\n")
     (d/"compare.rs").write_text(body)

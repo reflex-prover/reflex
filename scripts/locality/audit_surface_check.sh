@@ -13,7 +13,8 @@ mkdir -p "$out/vir"
 python3 scripts/locality/parse_vir.py "$out/vir/crate.vir" "$out/funcs.json" >/dev/null
 rm -f "$out/vir/crate.vir"
 rc=0
-for pair in "raft-rs docs/ghost-log/raftrs/audit-surface.md" \
+for pair in "pqsee docs/ghost-log/pqsee/audit-surface.md" \
+            "raft-rs docs/ghost-log/raftrs/audit-surface.md" \
             "kad docs/ghost-log/libp2p/audit-surface.md" \
             "timely docs/ghost-log/timely/audit-surface.md" \
             "tikv docs/ghost-log/tikv/audit-surface.md"; do

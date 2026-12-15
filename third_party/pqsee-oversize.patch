@@ -3,7 +3,7 @@ index d1e1466..26c54fb 100644
 --- a/src/pqsee-rs/src/capture/udp.rs
 +++ b/src/pqsee-rs/src/capture/udp.rs
 @@ -165,7 +165,9 @@ impl CryptoSink {
- 
+
      /// The `CryptoSinkUnit` grammar.
      fn deliver(&mut self, mut data: &[u8], out: &mut Vec<u8>) -> Result<(), ()> {
 -        if self.finished {
@@ -16,7 +16,7 @@ index d1e1466..26c54fb 100644
 @@ -497,6 +499,26 @@ mod tests {
          assert_eq!(written(&mut sink, 0, &[1, 0, 0x41, 0x01]).0, Err(()));
      }
- 
+
 +    #[test]
 +    fn oversized_handshake_stays_rejected_across_writes() {
 +        let mut sink = CryptoSink::default();
