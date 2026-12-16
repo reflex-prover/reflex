@@ -47,3 +47,8 @@ Not drafted:
 - *Before posting 03.* Give the new commit, line and code quote, rebase the patch, re-run `make verify` for the
   test count (677 is from October), and name a current release in place of v0.10.0-alpha.37. The draft says
   `b49795b7` where this file says `1aa68b0`; the code was the same at both.
+
+**Draft 03 brought to main a7aae613 (2026-12-16).** The code quote, the panic line (287) and the patch are
+updated; `f_o5_fix.patch` is rebased. Run that day on a7aae613 (rustc 1.100.1): the test panics in a debug build
+without the fix; with it, `cargo test -p openraft --lib` passes (1057 tests) and the test passes in a release build.
+`make verify`'s format and clippy steps were not run.

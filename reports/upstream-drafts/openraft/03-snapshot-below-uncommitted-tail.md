@@ -14,11 +14,12 @@ that property against Raft, it did not hold. The test below reproduces the failu
 comes from the verification.
 
 **Where.** `openraft/src/engine/log_id_list.rs`, `LogIdList::purge`, reached from
-`FollowingHandler::install_full_snapshot`. The code is from `main` b49795b7 and is the same in v0.10.0-alpha.37.
+`FollowingHandler::install_full_snapshot`. The code is from `main` a7aae613 (2026-12-16). Release v0.10.2 has the
+same assertion, with the condition written as `upto_index >= self.last().next_index()`.
 
 ```rust
 // When installing snapshot it may need to purge across the `last_log_id`.
-if upto_index >= self.last().next_index() {
+if self.last().is_none_or(|last| upto_index > last.index()) {
     debug_assert!(Some(upto) > self.last());
     self.purged = Some(upto.clone());
     self.key_log_ids.clear();
@@ -52,7 +53,7 @@ Node 0 has committed through `(4,1,9)` and holds the uncommitted `(5,2,10)`. The
 The unit test below builds node 0's state and installs the snapshot. With debug assertions enabled, it panics:
 
 ```text
-panicked at openraft/src/engine/log_id_list.rs:283:13:
+panicked at openraft/src/engine/log_id_list.rs:287:13:
 assertion failed: Some(upto) > self.last()
 ```
 
@@ -156,29 +157,17 @@ and adds the test above as a regression test.
 **Formally verified fix.** We made the same change in our Verus port. Verus now proves the purge on this path
 without the assumption that the assertion needed: the purge no longer carries a precondition, and the trusted fact
 we had recorded for it is gone. The rest of the snapshot-install proof is unchanged. With the assertion restored,
-the verifier rejects `LogIdList::purge`. The corresponding upstream patch passes `make verify`, which runs
-openraft's 677 library tests, the new one among them, and the new test also passes in a release build.
+the verifier rejects `LogIdList::purge`. With the corresponding upstream patch, the `openraft` crate's library tests pass (`cargo test -p openraft --lib`:
+1057 tests, the new one among them), and the new test also passes in a release build.
 
-<details><summary>Patch against main b49795b7</summary>
+<details><summary>Patch against main a7aae613</summary>
 
 ```diff
---- a/openraft/src/engine/log_id_list.rs
-+++ b/openraft/src/engine/log_id_list.rs
-@@ -279,8 +279,10 @@
-         let upto_index = upto.index();
- 
-         // When installing snapshot it may need to purge across the `last_log_id`.
-+        //
-+        // `upto` may be smaller than the last log id: a snapshot whose last included entry belongs to an
-+        // older term can reach past uncommitted entries of a newer term, which it replaces.
-         if upto_index >= self.last().next_index() {
--            debug_assert!(Some(upto) > self.last());
-             self.purged = Some(upto.clone());
-             self.key_log_ids.clear();
-             return;
+diff --git a/openraft/src/engine/handler/following_handler/install_snapshot_test.rs b/openraft/src/engine/handler/following_handler/install_snapshot_test.rs
+index 6ceffb86..766d9da6 100644
 --- a/openraft/src/engine/handler/following_handler/install_snapshot_test.rs
 +++ b/openraft/src/engine/handler/following_handler/install_snapshot_test.rs
-@@ -526,3 +526,70 @@
+@@ -781,3 +781,70 @@ fn test_install_snapshot_conflict_at_committed_index() {
          snapshot: (),
      });
  }
@@ -249,6 +238,22 @@ openraft's 677 library tests, the new one among them, and the new test also pass
 +
 +    Ok(())
 +}
+diff --git a/openraft/src/engine/log_id_list.rs b/openraft/src/engine/log_id_list.rs
+index 86a66913..5c6f8640 100644
+--- a/openraft/src/engine/log_id_list.rs
++++ b/openraft/src/engine/log_id_list.rs
+@@ -283,8 +283,10 @@ where CLID: RaftCommittedLeaderId
+         let upto_index = upto.index();
+ 
+         // When installing snapshot it may need to purge across the `last_log_id`.
++        //
++        // `upto` may be smaller than the last log id: a snapshot whose last included entry belongs to an
++        // older term can reach past uncommitted entries of a newer term, which it replaces.
+         if self.last().is_none_or(|last| upto_index > last.index()) {
+-            debug_assert!(Some(upto) > self.last());
+             self.purged = Some(upto.clone());
+             self.key_log_ids.clear();
+             return;
 ```
 
 </details>
