@@ -28,7 +28,7 @@ A draft says "reproduces on <branch> <commit>" only where its test was run on th
 | raft-rs | `raftrs/05-removed-leader-aborts.md` | R-05 | medium | **posted 2026-12-16: tikv/raft-rs#611** (an issue that links PR #584) |
 | raft-rs | `raftrs/02-tikv-read-index-retry-reuses-context.md` | R-01, TiKV's side | medium | **posted 2026-12-16: tikv/tikv#20507** (rerun on TiKV master that day) |
 | raft-rs | `raftrs/06-restart-applied-ahead-of-commit.md` | R-02 | low, optional | new line numbers |
-| OpenRaft | `openraft/03-snapshot-below-uncommitted-tail.md` | OR-04 | medium | rebase the patch; new code quote and line |
+| OpenRaft | `openraft/03-snapshot-below-uncommitted-tail.md` | OR-04 | medium | not to be posted (decided 2026-12-16); the draft is current for main a7aae613 |
 | quinn | `quinn/03-receive-window-shrink-then-grow.md` | QUIC-05 | medium | **posted 2026-12-16: quinn-rs/quinn#3123** |
 | quinn | `quinn/04-send-half-freed-before-accept.md` | QUIC-06 | low | **posted 2026-12-16: quinn-rs/quinn#3124** |
 | delta-rs | `delta-rs/01-lost-response-on-version-0.md` | what upstream's fix of DL-01 leaves at version 0 | low | choose: an issue, or a review comment on PR #5140 |
