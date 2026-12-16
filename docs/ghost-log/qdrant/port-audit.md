@@ -574,3 +574,53 @@ specification (`replies_sent`, `cans`).
 |---|---|---|
 | a failed attempt is replayed in the run where the first slice's P1 covers the operation at the first state (`p1_scope`, `p1_premises`), not for a deletion nor a local operation; any other failed attempt ends the peer's reading (QD18) | 3a | `host/agreement.rs` (`retriable`, `retry_pt`) |
 | the run's steps: a call of `apply_entries` by its contract, a restart that keeps what is on disk, the host's bookkeeping of the WAL and the apply queue (QD18; D3) | 2 | `host/dist_bridge.rs` (`p_step`, `p_init`) |
+
+**QD19 (2026-12-15/16): the shard-key and peer plans verified** (`roadmap.md` §19). `plan_create_shard_key`,
+`plan_drop_shard_key`, `plan_add_peer`, `plan_remove_peer` and `plan_remove_peer_from_collection` were trusted since
+QD2-c; they are verified, with contracts. New port-owned file: `keys.rs` (the operations' readings, the premises, the
+lemmas). `apply_action` gains one postcondition (the view after an action, read with the peers' two actions) and
+proof text in four arms; `remove_shards` and `create_custom_shards_in_initializing_state` gain a contract each. No
+executable line of `apply.rs` changed. The rewrites, each for something Verus rejects:
+
+| id | Qdrant's text → the port's | where | what Verus rejects |
+|---|---|---|---|
+| QT17 (more) | `uri.parse().map_err(\|err\| StorageError::service_error(format!("Failed to parse peer URI: {err}")))?` → `parse_peer_uri(uri)?`, a trusted function with that text; the contract is the error's variant | `plan_add_peer`, `support_specs.rs` | `str::parse` into the opaque `Uri`; closure; `format!` |
+| QT16 (more) | `Ok(vec![Action::AddPeer { peer_id, uri }])` → the vector bound to a name (`r`), then `Ok(r)` | `plan_add_peer`, `plan_create_shard_key` | the proof names the result |
+| QT16 (more) | `.sharding_method.unwrap_or_default()` → `match .. { Some(sharding_method) => sharding_method, None => ShardingMethod::Auto }` | `plan_create_shard_key`, `plan_drop_shard_key` | `unwrap_or_default` has no specification (as in `plan_abort_resharding_up`) |
+| QT3 (more) | `collection_state.shards_key_mapping.contains_key(shard_key)` and `.shards_key_mapping.get(shard_key)` → the same calls on the field `.shards_key_mapping.shard_key_to_shard_ids` | `plan_create_shard_key`, `plan_drop_shard_key` | `Deref` of `ShardKeyMapping` |
+| QT17 (more) | five `StorageError::bad_request(format!(..))` → the trusted constructors `err_key_on_auto`, `err_key_exists`, `err_key_placement_empty`, `err_key_unknown_peers`, `err_key_drop_on_auto` with the messages verbatim; the contract is the variant (`BadRequest`) | `plan_create_shard_key`, `plan_drop_shard_key`, `support_specs.rs` | `format!` |
+| QT23 (more) | `placement.iter().flatten().filter(\|peer_id\| !self.peer_address_by_id.contains_key(peer_id)).collect()` → `unknown_peers(placement, &self.peer_address_by_id)`: two nested `while` loops by index that push `&list[j]` when the map lacks it | `unknown_peers` (`iter_chains.rs`, as the next six) | `flatten`; closure in `filter` |
+| QT23 (more) | `collection_state.shards_key_mapping.iter_shard_ids().max()` → `max_shard_id(&collection_state.shards_key_mapping)`: a loop over the map's `iter()` and each set's `iter()` that keeps the larger id (`if shard_id >= m`, as std's `max` keeps the last of equal elements) | `max_shard_id` | `impl Iterator` result; `max` |
+| QT21 (more) | `max_id + 1` and `base_id + idx as ShardId` → `shard_id_add(max_id, 1)`, `shard_id_add(base_id, idx as ShardId)`: a trusted function whose body is `a + b`, with the sum stated where it fits `u32` | `plan_create_shard_key`, `new_key_shards`, `support_specs.rs` | Verus asks for a proof of no overflow; Qdrant's sum is unchecked (it panics in a debug build and wraps in a release build past `u32::MAX`), and the port keeps it |
+| QT16 (more) | `initial_state.unwrap_or_else(\|\| { .. })` → `match *initial_state { Some(init_state) => init_state, None => { .. } }` with the closure's body verbatim | `plan_create_shard_key` | closure |
+| QT23 (more) | `placement.iter().enumerate().map(\|(idx, replicas)\| (base_id + idx as ShardId, replicas.clone(), init_state)).collect()` → `new_key_shards(placement, base_id, init_state)`: a `while` loop by index that pushes the same triple | `new_key_shards` | `enumerate`; closure in `map` |
+| QT18 (more) | `shard_key.clone()` → `clone_shard_key(shard_key)` | `plan_create_shard_key`, `plan_drop_shard_key` | the opaque `ShardKey` |
+| QT13 (more) | `create_custom_shards_in_initializing_state()` now states its result (`spec_custom_init_version()`, an uninterpreted version) | `support_specs.rs` | the default state of a new key's replicas is a function of it |
+| QT10 (more) | `if let Some(resharding) = &collection_state.resharding && let Some(resharding_shard_key) = &resharding.shard_key && resharding_shard_key == shard_key { .. }` → three nested `if`s | `plan_drop_shard_key` | let chain |
+| QT22 (more) | `resharding_shard_key == shard_key` → `shard_key_eq(resharding_shard_key, shard_key)`, a trusted function with that expression | `plan_drop_shard_key`, `support_specs.rs` | `ShardKey` is opaque: its derived `PartialEq` is structural equality (as `opt_key_ne`) |
+| QT16 (more) | `AbortReshardingScope::default()` → `AbortReshardingScope { skip_replica: None, skip_transfer: None }` | `plan_drop_shard_key`, `plan_remove_peer_from_collection` | a derived `Default` has no specification |
+| QT16 (more) | `actions.extend(abort)`, `actions.extend(collection_actions)` → `extend_vec(&mut actions, ..)` | the three plans | `Vec::extend` |
+| QT23 (more) | `shard_ids.iter().copied().collect()` then `shard_ids.sort_unstable()` → `sorted_shard_ids(shard_ids)`: a loop over `iter()` that pushes `*shard_id`, then `sort_unstable()` | `sorted_shard_ids` | `copied`, `collect` |
+| QT16 (more) | `actions.extend([Action::InvalidateCleanLocalShards { .. }, Action::RemoveShardKey { .. }])` → two `push`es in that order | `plan_drop_shard_key` | `extend` with an array |
+| QT23 (more) | `actions.extend(shard_ids.into_iter().map(\|shard_id\| Action::DropShard { .. }))` and `actions.extend(shards.into_iter().map(\|shard_id\| Action::RemoveReplica { .. }))` → `while j < v.len() { let shard_id = v[j]; actions.push(..); j += 1; }` | `plan_drop_shard_key`, `plan_remove_peer_from_collection` | closure in `map` |
+| QT23 (more) | `self.collections.keys().cloned().collect()` then `collections.sort()` → `sorted_collection_names(&self.collections)`: a loop over `keys()` that pushes `name.clone()`, then `sort()` | `sorted_collection_names` | `cloned`, `collect` |
+| QT16 (more) | `for collection in collections { .. &collection .. }` and `for key in transfers { .. }` → `while i < v.len()` by index (`&collections[i]`, passed as `collection.as_str()`; `transfers[i]`, with `i += 1` before the body's `continue`) | `plan_remove_peer`, `plan_remove_peer_from_collection` | `for` over a `Vec` by value |
+| QT23 (more) | `state.resharding.as_ref().filter(\|resharding\| resharding.peer_id == peer_id)` → `match state.resharding.as_ref() { Some(resharding) => if resharding.peer_id == peer_id { Some(resharding) } else { None }, None => None }`, bound to a name (`resharding_of_peer`) | `plan_remove_peer_from_collection` | closure in `Option::filter` |
+| QT16 (more) | `collection.into()` → `collection.to_string()` | `plan_remove_peer_from_collection` | `Into` |
+| QT23 (more) | `.transfers.iter().filter(\|transfer\| transfer.from == peer_id \|\| transfer.to == peer_id).map(ShardTransfer::key).collect()` → `transfers_of_peer(&.. .transfers, peer_id)`: a loop over `iter()` with the same test that pushes `transfer.key()` | `transfers_of_peer` | closure in `filter` |
+| QT8 (more) | `transfers.sort_by_key(\|&key\| transfer_sort_key(key))` → `sort_transfer_keys(&mut transfers)` | `plan_remove_peer_from_collection` | as in `plan_remove_replica` |
+| QT23 (more) | `.shards.iter().filter_map(\|(&shard_id, shard)\| shard.replicas.contains_key(&peer_id).then_some(shard_id)).collect()` then `shards.sort_unstable()` → `shards_of_peer(&.. .shards, peer_id)`: a loop over `iter()` with the same test, then `sort_unstable()` | `shards_of_peer` | closure in `filter_map` |
+
+| trusted item added | category | what it promises |
+|---|---|---|
+| `parse_peer_uri` | 1a (the `http` crate's parser) | a failure is a service error |
+| `shard_id_add` | 1a (machine arithmetic) | the sum, where it fits `u32` |
+| `shard_key_eq` | 1a (a derived `PartialEq`) | structural equality |
+| `err_key_on_auto`, `err_key_exists`, `err_key_placement_empty`, `err_key_unknown_peers`, `err_key_drop_on_auto` | 1a (`format!`) | the error's variant |
+
+| scope or premise added | category | where |
+|---|---|---|
+| `CreateShardKey` refines the model where the ids fit `u32`, every placement entry lists a peer, the replicas' state is a source of truth, and no shard has one of the new ids (L15, L16, L17) | 3a | `keys.rs` (`create_key_pre`) |
+| `DropShardKey` refines the model where no resharding of the key's ring is in progress and no registered transfer or move names a shard of the key (K7) | 3a | `keys.rs` (`drop_key_pre`) |
+| `RemovePeer` refines the model where, in every collection, the peer is idle (it drives no resharding and no transfer or move has it as source or destination) and no shard loses its last source of truth (K6) | 3a | `keys.rs` (`remove_peer_pre`) |
+| the four operations are outside the run of `theorem_exec_qdrant` (`m_pre`): their refinement and P2 are statements about one plan (`keys::keys_refines`, `keys::theorem_keys_p2`) | 3a | `csm/mod.rs` (`plan`), `keys.rs` |

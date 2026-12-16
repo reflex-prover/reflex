@@ -21,6 +21,11 @@ module of an experiment tree at the pin (`scripts/bench/qdrant/witness/run.sh`);
 | L12 | availability (a deactivation rejected) | the pin | not searched yet | from QD12-5g; read, no witness; needs a move left over from an earlier resharding (K3, K5); low priority |
 | L13 | P1 (a partially applied operation is never rejected) | the pin | #11696, opened 2026-11-24 (the authors' proptest, on a state they say a real cluster cannot reach) | known upstream; from QD16 (the widened probe W13, 1,884 crash points) eight days later; W14 reaches it by accepted operations only |
 | L14 | P1 (a partially applied operation is never rejected) | the pin | not searched yet (same mechanism as #11696) | from QD17-4c (the proof's premise `set_one`); **witnessed 2026-12-03 (W15)**: rejected on replay after 5, 6, 7 of 9 actions ("Not found: shard 2"); L13's mechanism through `SetShardReplicaState` |
+| K6 | P2 (every shard has a source of truth) | the pin | documented: the API refuses unless `force` is given | from QD19; witnessed at the CSM level (W16); with `force` it is Qdrant's documented behaviour, so an observation, not a bug; without `force` only a race between the handler's check and the apply could reach it (read, not witnessed); a premise of the refinement, whose removal fails the proof |
+| K7 | P2 (transfers name existing shards) | the pin | not searched yet | from QD19; witnessed at the CSM level (W17a); the proposer does not check it either (read); K3's shape through `DropShardKey`; a premise of the refinement, whose removal fails the proof |
+| L15 | P2 (every shard has a source of truth) | the pin | Qdrant's own TODO | from QD19; witnessed at the CSM level (W17b); the proposer never builds such an operation (read): a proposer's duty; a premise of the refinement |
+| L16 | P2 (every shard has a source of truth) | the pin | by design (the API allows `Partial`; Qdrant's own test uses it) | from QD19; observed at the CSM level (W17c); an intended deviation from P2 as the model states it; a premise of the refinement |
+| L17 | P2 (shard keys), data | the pin | not searched yet | from QD19; observed at the CSM level on a constructed state (W17d); reachability by accepted operations not searched; a premise of the refinement |
 | L5 | P3 (agreement) | the pin | by design (`NodeContext` doc) | premise to state |
 | L6 | P4 (responses) | the pin | — | checked: by design (Qdrant's own test); P4 states it |
 
@@ -511,3 +516,82 @@ Not run on the pin; no upstream search beyond #11696, which covers the removal.
 A separate note, not a P1 matter: a deactivation of a replica in **two** registered moves is always rejected where a
 resharding is in progress. The first move's abort aborts the resharding, which unregisters the second move; the
 second listed name is then not found (L12's mechanism, here on every order). QD17-4c's premise is one move.
+
+## Findings from the shard-key and peer operations (QD19, 2026-12-15)
+
+`roadmap.md` §19. The four operations were read and probed before they were modelled. Two tests on the unmodified
+pin (0dc965afc), appended to Qdrant's own CSM test modules by `scripts/bench/qdrant/witness/run.sh`, print what
+the planner accepts and what state it leaves, and end with one assertion of P2. Both fail on that assertion (cargo
+exits 101 because the assertion panics, not for a build error or another panic); the printed lines before it are
+the evidence for the other items.
+
+### K6: removing a peer removes the last source of truth of a shard
+
+`plan_remove_peer_from_collection` aborts the peer's resharding and its transfers, then lists `RemoveReplica` for
+every shard that holds the peer. Neither the plan nor the applier asks whether another replica of the shard is a
+source of truth. What stands in the way is outside the CSM:
+
+- the REST handler (`src/actix/api/cluster_api.rs:91-96`) refuses the removal when `toc.peer_has_shards(peer_id)`,
+  unless the request's `force` is set; the OpenAPI text documents it ("If true - removes peer even if it has
+  shards/replicas on it");
+- the gRPC path by which a joining peer replaces an old peer with its URI (`src/tonic/api/raft_api.rs`, about lines
+  105 to 127) makes the same check, then proposes `RemovePeer`;
+- the proposal becomes a raft configuration change (`src/consensus.rs:822`), applied through `plan_operations` with
+  no further check (`consensus_manager/state_machine.rs`, about lines 170 to 235); an ordinary entry that carries
+  `AddPeer` or `RemovePeer` is refused (`consensus_manager.rs:596-612`).
+
+So with `force` the loss is reachable through the API and is what the flag is documented to do: an observation, an
+intended deviation from P2, not a bug. Without `force` the handler's check and the apply are not atomic (a replica
+may land on the peer between them); that was read, not witnessed, and is not claimed.
+
+**Witness W16** (`witness/w16_remove_peer_last_replica.rs`, appended to `tests/ops/peer.rs`; output in
+`evidence/qd19-w16-remove-peer-last-replica.txt`). (a) Shard 0's only replica is on peer 43, `Active`:
+`RemovePeer(43)` is accepted, plans `[RemoveReplica {0, 43}, RemovePeer {43}]`, and leaves shard 0 with no replica.
+(b) Shard 0 has 42 `Active` and 43 `Partial`, the destination of a replication from 42: `RemovePeer(42)` is accepted,
+aborts the transfer (43 becomes `Dead`), removes 42's replica, and leaves `[43: Dead]`. The test's assertion "P2: an
+accepted RemovePeer left a shard without a source of truth" fails.
+
+**In the model and the proof.** `RemovePeer` is rejected when a shard would lose its last source
+(`model.rs`, `remove_peer_step`: `keeps_sources`); the plan's refinement takes it as a premise (`keys.rs`,
+`remove_peer_pre`). Without the guard the model's P2 proof fails (control `qd19-remove-source`); without the
+premise the refinement fails (`qd19-remove-pre`).
+
+### K7: a dropped shard key leaves transfers that name its shards
+
+`plan_drop_shard_key` aborts a resharding of the key's ring (with `force`), then removes the key and drops its
+shards. It does not abort or check the ordinary transfers of those shards, nor the moves that name them from another
+ring. The proposer (`src/common/collections.rs`, about lines 622 to 650) checks only that the collection uses custom
+sharding and that the key exists; the collection-level code before the CSM (`lib/collection/src/collection/
+sharding_keys.rs:251-295`) aborts only the key's resharding too. This is K3's state reached by one accepted API
+operation while a transfer of the key's shard runs.
+
+**Witness W17 (a)** (`witness/w17_shard_key_ops.rs`, appended to `tests/ops/shard_key.rs`; output in
+`evidence/qd19-w17-shard-key-ops.txt`). Key "north" lists shard 1 on peers 42 and 43; a replication of shard 1 from
+42 to 43 is started (accepted); `DropShardKey("north")` is accepted and plans `[InvalidateCleanLocalShards,
+RemoveShardKey, DropShard {1}]`; afterwards the collection has no shard and the transfer `1@42→43` is still
+registered. The test's final assertion, "P2: an accepted DropShardKey dropped a shard that a registered transfer
+still names", fails. What the transfer's driver does on the peer meanwhile is outside the CSM, as in K3.
+
+**In the model and the proof.** `DropShardKey` is rejected when a registered transfer or move names a shard of the
+key (`key_unnamed`, R2's form); premise `drop_key_pre`. Controls `qd19-drop-named`, `qd19-drop-pre`.
+
+### L15, L16, L17: what `CreateShardKey` accepts
+
+- **L15, an empty replica list** (W17 b). A placement `[[]]` is accepted and creates shard `1` with no replica. The
+  plan carries Qdrant's TODO ("Check that nested *replica* placement lists are not empty"). The proposer never builds
+  one: `src/common/collections.rs:521-620` takes the placement from the request or from `generate_even_placement`
+  (lines 140 to 165), with a non-zero shard number and replication factor and a non-empty pool, and
+  `src/migrations/single_to_cluster.rs:120-140` builds it from existing replicas. It is a proposer's duty (it joins
+  D9 when the operation enters the run theorem); the CSM alone does not enforce it.
+- **L16, `initial_state: Partial`** (W17 c). Accepted: the new shard's replicas are all `Partial`, none a source of
+  truth as P2 reads it. The API restricts the state to `Active` or `Partial`, and Qdrant's own test
+  `create_shard_key` uses `Partial` (the key is filled by a later transfer or by the user): intended. The model
+  accepts the states that give a source (`active` or `founding`), so `Partial` is a premise, not a bug.
+- **L17, the new ids** (W17 d). The first new id is one past the largest id **a key lists**, not the largest shard
+  id. On a state where shard 1 exists under no key, constructed for the test, the plan picks id 1 and the applier
+  replaces the shard (`1[43: Active]` becomes `1[42: Initializing]`). Whether accepted operations can reach such a state
+  under custom sharding was not searched, so it is an observation. The sum itself is unchecked `u32` arithmetic (`max_id + 1`, `base_id + idx`):
+  the port keeps it (QT21) and the refinement takes "the ids fit" as a premise.
+
+The model's guard asks for new ids, non-empty lists and a source-giving state; the premises are `create_key_pre`.
+Controls `qd19-create-empty`, `qd19-create-state`, `qd19-create-fresh`.
