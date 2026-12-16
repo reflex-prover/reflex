@@ -18,7 +18,8 @@ step-down should leave alone (below).
 against an abstract Raft specification with [Verus](https://github.com/verus-lang/verus). Once our verified boundary
 admitted a node's own removal, the verifier could not prove that the leader's progress exists at these two
 `unwrap()`s. The tests below reproduce both panics on master.
-The verified port and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/raftrs`](https://github.com/reflex-prover/reflex/tree/main/src/ports/raftrs), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/raftrs/verification-summary.md) and [the record of the verified fixes](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/raftrs/fixes.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
+
+**Verified version.** The verified port of raft-rs and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/raftrs`](https://github.com/reflex-prover/reflex/tree/main/src/ports/raftrs), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/raftrs/verification-summary.md) and [the record of the verified fixes](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/raftrs/fixes.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
 
 **LLM disclosure:** LLM tools helped us write the proof annotations, the tests and this text. The finding itself
 comes from the verifier.

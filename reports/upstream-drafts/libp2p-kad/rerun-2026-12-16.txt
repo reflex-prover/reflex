@@ -1,0 +1,20 @@
+rust-libp2p 7105dc916, rustc 1.98.1 (48a229cea 2026-09-01)
+01 unmodified: exit 101, test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.01s
+01 patched:    exit 0, test result: ok. 77 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 60.70s
+02 unmodified: exit 101, test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 73 filtered out; finished in 5.83s
+02 patched:    exit 0, test result: ok. 77 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 57.40s
+03 unmodified: exit 101, test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.03s
+03 patched:    exit 0, test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.63s
+04 unmodified: exit 101, test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.01s
+04 patched:    exit 0, test result: ok. 74 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.38s
+05 unmodified: exit 101, test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.01s
+rust-libp2p 7105dc916, rustc 1.98.1 (48a229cea 2026-09-01)
+05 unmodified: exit 101, test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.00s
+05 patched:    exit 0, test result: ok. 74 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 65.61s
+rust-libp2p 7105dc916, rustc 1.98.1 (48a229cea 2026-09-01)
+11 unmodified: exit 101, test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 73 filtered out; finished in 10.01s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s 
+11 patched:    exit 0, test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 194.45s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s 
+12 unmodified: exit 101, test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.00s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 38.75s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s 
+12 patched:    exit 0, test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 58.01s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.70s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s 
+14 unmodified: exit 101, test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 73 filtered out; finished in 10.34s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s 
+14 patched:    exit 0, test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 58.47s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s 

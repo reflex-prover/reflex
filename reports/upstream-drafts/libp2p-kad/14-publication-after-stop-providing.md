@@ -14,6 +14,9 @@ with [Verus](https://github.com/verus-lang/verus), and the verifier could not pr
 the node still provides the key when it sends an ADD_PROVIDER. The model's send step requires it: after
 `StopProviding(key)` and until a new `StartProviding(key)`, the node sends no ADD_PROVIDER for the key. The
 tests below reproduce the behaviour on both paths on master.
+
+**Verified version.** The verified port of libp2p-kad and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/kad`](https://github.com/reflex-prover/reflex/tree/main/src/ports/kad), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/libp2p/verification-summary.md) and [the record of the verified fixes](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/libp2p/fixes.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
+
 **LLM disclosure:** LLM tools helped us write the proof annotations, the tests and this text. The finding comes
 from the verification.
 

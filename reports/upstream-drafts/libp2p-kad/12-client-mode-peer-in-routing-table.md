@@ -18,6 +18,9 @@ table runs in server mode. The specification's routing table admits only server-
 lies outside the code we verify, in the connection handler: our proof takes its events as given.
 Reading the handler for the missing assumption showed that an inbound stream confirms the protocol. The
 tests below reproduce the behaviour on master.
+
+**Verified version.** The verified port of libp2p-kad and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/kad`](https://github.com/reflex-prover/reflex/tree/main/src/ports/kad), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/libp2p/verification-summary.md) and [the record of the verified fixes](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/libp2p/fixes.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
+
 **LLM disclosure:** LLM tools helped us write the proof annotations, the tests and this text. The
 finding comes from the verification.
 

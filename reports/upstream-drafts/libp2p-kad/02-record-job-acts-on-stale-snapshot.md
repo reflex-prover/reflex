@@ -14,6 +14,9 @@ rust-libp2p's Kademlia behaviour against a model of the libp2p Kademlia DHT spec
 with [Verus](https://github.com/verus-lang/verus), and the verifier could not prove, for this code path, that a
 key the record job removes holds an expired record (case 1), nor that a record the job hands out for publication
 is the record stored under its key (case 2). The tests below reproduce the behaviour on master.
+
+**Verified version.** The verified port of libp2p-kad and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/kad`](https://github.com/reflex-prover/reflex/tree/main/src/ports/kad), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/libp2p/verification-summary.md) and [the record of the verified fixes](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/libp2p/fixes.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
+
 **LLM disclosure:** LLM tools helped us write the proof annotations, the tests and this text. The finding comes
 from the verification.
 

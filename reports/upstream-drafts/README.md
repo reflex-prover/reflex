@@ -37,15 +37,15 @@ A draft says "reproduces on <branch> <commit>" only where its test was run on th
 | Qdrant | `qdrant/03-start-to-destination-in-transfer-state-replay.md` | QD-05 | low | no longer lean on draft 01 |
 | Qdrant | `qdrant/05-deactivate-scale-up-target-replica-replay.md` | QD-11 (comment on #11696) | low | none |
 | Qdrant | `qdrant/06-resharding-steps-without-active-replica.md` | QD-06, QD-09 | low, if at all | Qdrant's own test expects QD-06's sequence to succeed |
-| Kademlia | `libp2p-kad/01-reply-matched-by-query-id-only.md` | KAD-01, KAD-02 | medium | decide whether to quote the measured frequency |
-| Kademlia | `libp2p-kad/02-record-job-acts-on-stale-snapshot.md` | KAD-04 | medium | none |
-| Kademlia | `libp2p-kad/11-disjoint-paths-lost-answer.md` | KAD-09 | medium | none |
-| Kademlia | `libp2p-kad/03-wire-ttl-floors-subsecond-lifetime.md` | KAD-05 | low | none |
-| Kademlia | `libp2p-kad/04-start-providing-succeeds-without-local-record.md` | KAD-07 | low | none |
-| Kademlia | `libp2p-kad/05-put-quorum-counts-duplicate-destinations.md` | KAD-03 | low | none |
-| Kademlia | `libp2p-kad/12-client-mode-peer-in-routing-table.md` | KAD-15 | low | none |
+| Kademlia | `libp2p-kad/01-reply-matched-by-query-id-only.md` | KAD-01, KAD-02 | medium | **posted 2026-12-16: libp2p/rust-libp2p#6877** |
+| Kademlia | `libp2p-kad/02-record-job-acts-on-stale-snapshot.md` | KAD-04 | medium | **posted 2026-12-16: libp2p/rust-libp2p#6878** |
+| Kademlia | `libp2p-kad/11-disjoint-paths-lost-answer.md` | KAD-09 | medium | **posted 2026-12-16: libp2p/rust-libp2p#6879** |
+| Kademlia | `libp2p-kad/03-wire-ttl-floors-subsecond-lifetime.md` | KAD-05 | low | **posted 2026-12-16: libp2p/rust-libp2p#6880** |
+| Kademlia | `libp2p-kad/04-start-providing-succeeds-without-local-record.md` | KAD-07 | low | **posted 2026-12-16: libp2p/rust-libp2p#6881** |
+| Kademlia | `libp2p-kad/05-put-quorum-counts-duplicate-destinations.md` | KAD-03 | low | **posted 2026-12-16: libp2p/rust-libp2p#6882** |
+| Kademlia | `libp2p-kad/12-client-mode-peer-in-routing-table.md` | KAD-15 | low | **posted 2026-12-16: libp2p/rust-libp2p#6883** |
 | Kademlia | `libp2p-kad/13-config-durations-panic.md` | KAD-10, KAD-11, KAD-12 | low | decide whether the security policy asks for a private report |
-| Kademlia | `libp2p-kad/14-publication-after-stop-providing.md` | KAD-13 | low | the weakest of the nine; may be dropped |
+| Kademlia | `libp2p-kad/14-publication-after-stop-providing.md` | KAD-13 | low | **posted 2026-12-16: libp2p/rust-libp2p#6884** |
 | smoltcp | `smoltcp/06-buffer-size-checks.md` | TCP-03, TCP-12 | low | see the note on smoltcp below |
 | smoltcp | `smoltcp/07-rtt-sample-overflow.md` | TCP-01, with TCP-14 as its trigger | low | see the note on smoltcp below |
 

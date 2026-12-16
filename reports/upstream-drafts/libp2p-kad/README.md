@@ -1,6 +1,8 @@
 # libp2p-kad issue drafts (2026-12-16)
 
-Drafts for libp2p/rust-libp2p, crate `libp2p-kad`. **Not posted.** Nine drafts cover twelve of the fifteen
+**Posted 2026-12-16** (the user's decision), after a rerun of every posted draft on master 7105dc9 that day (`rerun-2026-12-16.txt`: each draft's tests fail on the unmodified tree, and the crate's suite with the tests passes with the draft's patch): 01 is libp2p/rust-libp2p#6877, 02 is #6878, 11 is #6879, 03 is #6880, 04 is #6881, 05 is #6882, 12 is #6883, 14 is #6884. Each carries a **Verified version** paragraph that links the public port. 13 is not posted. 01 was posted without the measured frequency.
+
+Drafts for libp2p/rust-libp2p, crate `libp2p-kad`. Nine drafts cover twelve of the fifteen
 Kademlia bugs of `docs/verified-systems.md`; KAD-06 is upstream as PR #6728, and KAD-08 and KAD-14 are not
 worth an issue (reasons below). The drafts were prepared in two parts, and each part keeps its own record:
 files `01` to `05` are part 1, files `11` to `14` are part 2.
@@ -9,7 +11,7 @@ Suggested order over both parts: 01, 02 and 11 (medium) first, then 03, 04, 05, 
 
 ## Part 1: KAD-01 to KAD-08
 
-Drafts for libp2p/rust-libp2p, crate `libp2p-kad`. **Not posted.** This part covers the public ids KAD-01 to
+Drafts for libp2p/rust-libp2p, crate `libp2p-kad`. This part covers the public ids KAD-01 to
 KAD-08 of `docs/verified-systems.md`; for these eight the public id equals the id in
 `docs/ghost-log/libp2p/findings.md`.
 
@@ -77,7 +79,7 @@ because a reply names its query and not its request. Decide before posting wheth
 
 ## Part 2: KAD-09 to KAD-15
 
-Drafts for libp2p/rust-libp2p, crate `libp2p-kad`. **Not posted.** This part covers the public ids KAD-09 to
+Drafts for libp2p/rust-libp2p, crate `libp2p-kad`. This part covers the public ids KAD-09 to
 KAD-15 of `docs/verified-systems.md`. For these seven the public id differs from the id in
 `docs/ghost-log/libp2p/findings.md`; the table gives both.
 
