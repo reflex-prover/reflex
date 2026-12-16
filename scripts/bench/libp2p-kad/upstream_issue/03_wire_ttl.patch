@@ -1,0 +1,24 @@
+diff --git a/protocols/kad/src/protocol.rs b/protocols/kad/src/protocol.rs
+index 15c9e02..15f372f 100644
+--- a/protocols/kad/src/protocol.rs
++++ b/protocols/kad/src/protocol.rs
+@@ -598,7 +598,18 @@ fn record_to_proto(record: Record) -> proto::Record {
+             .map(|t| {
+                 let now = Instant::now();
+                 if t > now {
+-                    (t - now).as_secs() as u32
++                    // The whole seconds left, rounded up and saturated at `u32::MAX`, so that
++                    // a record with time left is never written with 0, which means "does not
++                    // expire", and a long lifetime does not wrap.
++                    let left = t - now;
++                    let secs = left.as_secs();
++                    if secs >= u32::MAX as u64 {
++                        u32::MAX
++                    } else if left.subsec_nanos() > 0 {
++                        secs as u32 + 1
++                    } else {
++                        secs as u32
++                    }
+                 } else {
+                     1 // because 0 means "does not expire"
+                 }

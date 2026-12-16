@@ -1,0 +1,27 @@
+diff --git a/protocols/kad/src/handler.rs b/protocols/kad/src/handler.rs
+index 53d82de3a..3547ff9b1 100644
+--- a/protocols/kad/src/handler.rs
++++ b/protocols/kad/src/handler.rs
+@@ -508,15 +508,13 @@ impl Handler {
+             future::Either::Right(p) => match p {},
+         };
+ 
+-        if self.protocol_status.is_none() {
+-            // Upon the first successfully negotiated substream, we know that the
+-            // remote is configured with the same protocol name and we want
+-            // the behaviour to add this peer to the routing table, if possible.
+-            self.protocol_status = Some(ProtocolStatus {
+-                supported: true,
+-                reported: false,
+-            });
+-        }
++        // An inbound substream shows that the remote speaks our protocol, not
++        // that it accepts requests: a node in client mode opens Kademlia
++        // substreams for its own queries but accepts none. The protocol is
++        // confirmed by an outbound substream the remote accepted
++        // (`on_fully_negotiated_outbound`) or by the protocols it advertises
++        // (`RemoteProtocolsChange`); a node in client mode does neither.
++        // Confirming it here put a dialed client-mode peer into the routing table.
+ 
+         if self.inbound_substreams.len() == MAX_NUM_STREAMS {
+             if let Some(s) = self.inbound_substreams.iter_mut().find(|s| {

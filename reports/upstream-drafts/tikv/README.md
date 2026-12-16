@@ -56,3 +56,29 @@ Provenance:
 Not drafted:
 - T-2: already reported and fixed upstream (tikv/client-go#2062, fixed by #2063 and back-ported to the 8.5
   branches).
+
+**Re-checked 2026-12-16** (nothing posted by us; the drafts are unchanged).
+- *Reported upstream meanwhile.* On 2026-12-16 a TiKV collaborator (cfzjywxk) filed, within seconds of each other,
+  the content of five of the six drafts, in short form and without reproduction programs or patches:
+  - 06: a comment on pingcap/tidb#69833 with the etcd-session route (the same steps on v8.5.8);
+  - 02: tikv/tikv#20497 (`type/bug`, `severity/moderate`; a contributor took it the same day). The defect was
+    already tikv/tikv#19864 (2026-07-23), with fix PR #19896 open since 2026-07-28; we had missed both;
+  - 01: tikv/tikv#20498, proposing both changes 01 proposes;
+  - 03: tikv/tikv#20499, proposing 03's one-line change;
+  - 05: tikv/tikv#20501, as a documentation task: the overwrite "matches the existing design"; correct the
+    comments and document that a client must not commit after its own `BatchRollback`.
+
+  The issues do not mention this project. The drafts have been public in `reflex-prover/reflex` since 2026-12-13.
+  04 was not filed; its trigger is the commit after the client's own `BatchRollback` that #20501 proposes to rule
+  out by contract. #20500 (shared lock requests in `WakeUpModeForceLock`) was filed with them and is not one of ours.
+- *Upstream code.* TiKV master is `83b716fd` (2026-12-16), 24 commits after `2ee9caf`. By reading: the cited logic
+  is unchanged. `scheduler.rs`, `mvcc/reader/reader.rs`, `actions/prewrite.rs`, `actions/commit.rs` and
+  `commands/{commit,rollback,prewrite}.rs` are untouched. Line numbers moved in three files (#20342, #20423):
+  `acquire_pessimistic_lock.rs` by one or two lines (171–193 → 172–194, 196–224 → 197–225, 447–448 → 450–451),
+  `check_txn_status.rs` (`rollback_lock` 309–315 → 431–437, `collapse_prev_rollback` 423 → 558) and `mvcc/txn.rs`
+  (`mark_rollback_on_mismatching_lock` 207 → 213). The three patches still apply to `83b716fd` with offsets
+  (`git apply --check`); they were not built there, and no witness was re-run.
+- *Referenced items.* pingcap/tidb#69833 is open (`severity/critical`). tikv/tikv#20228 and tikv/client-go#2145 are
+  open without a maintainer's review. pingcap/tidb#43540, tikv/client-go#2062 and tikv/tikv#19891 are closed.
+- *What is left for us.* No draft should go out as a new issue. What the upstream issues lack and we have: the
+  reproduction programs, and the verified patches with tests for #20498 (01) and #20499 (03).

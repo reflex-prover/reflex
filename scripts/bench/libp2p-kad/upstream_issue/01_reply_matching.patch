@@ -1,0 +1,535 @@
+diff --git a/protocols/kad/src/behaviour.rs b/protocols/kad/src/behaviour.rs
+index c1fa242d..96fe0cb4 100644
+--- a/protocols/kad/src/behaviour.rs
++++ b/protocols/kad/src/behaviour.rs
+@@ -50,12 +50,12 @@ use crate::{
+     K_VALUE,
+     addresses::Addresses,
+     bootstrap,
+-    handler::{Handler, HandlerEvent, HandlerIn, RequestId},
++    handler::{Handler, HandlerEvent, HandlerIn, HandlerQueryErr, RequestId},
+     jobs::*,
+     kbucket::{self, Distance, KBucketConfig, KBucketsTable, NodeStatus},
+     protocol,
+     protocol::{ConnectionType, KadPeer, ProtocolConfig},
+-    query::{Query, QueryConfig, QueryId, QueryPool, QueryPoolState},
++    query::{Query, QueryConfig, QueryId, QueryPhaseId, QueryPool, QueryPoolState},
+     record::{
+         self, ProviderRecord, Record,
+         store::{self, RecordStore},
+@@ -1234,7 +1234,7 @@ where
+                 let addrs = peer.multiaddrs.iter().cloned().collect();
+                 query.peers.addresses.insert(peer.node_id, addrs);
+             }
+-            query.on_success(source, others_iter.map(|kp| kp.node_id))
++            query.on_success(source, others_iter.map(|kp| kp.node_id));
+         }
+     }
+ 
+@@ -1452,6 +1452,7 @@ where
+     /// Handles a finished (i.e. successful) query.
+     fn query_finished(&mut self, q: Query) -> Option<Event> {
+         let query_id = q.id();
++        let next_phase = q.next_phase();
+         tracing::trace!(query=?query_id, "Query finished");
+         match q.info {
+             QueryInfo::Bootstrap {
+@@ -1508,7 +1509,7 @@ where
+                     };
+                     let peers = self.kbuckets.closest_keys(&target);
+                     self.queries
+-                        .continue_iter_closest(query_id, target, peers, info);
++                        .continue_iter_closest(query_id, target, peers, info, next_phase);
+                 } else {
+                     step.last = true;
+                     self.bootstrap_status.on_finish();
+@@ -1570,8 +1571,12 @@ where
+                         get_closest_peers_stats: q.stats,
+                     },
+                 };
+-                self.queries
+-                    .continue_fixed(query_id, q.peers.into_peerids_iter(), info);
++                self.queries.continue_fixed(
++                    query_id,
++                    q.peers.into_peerids_iter(),
++                    info,
++                    next_phase,
++                );
+                 None
+             }
+ 
+@@ -1637,8 +1642,12 @@ where
+                         get_closest_peers_stats: q.stats,
+                     },
+                 };
+-                self.queries
+-                    .continue_fixed(query_id, q.peers.into_peerids_iter(), info);
++                self.queries.continue_fixed(
++                    query_id,
++                    q.peers.into_peerids_iter(),
++                    info,
++                    next_phase,
++                );
+                 None
+             }
+ 
+@@ -1690,6 +1699,7 @@ where
+     /// Handles a query that timed out.
+     fn query_timeout(&mut self, query: Query) -> Option<Event> {
+         let query_id = query.id();
++        let next_phase = query.next_phase();
+         tracing::trace!(query=?query_id, "Query timed out");
+         match query.info {
+             QueryInfo::Bootstrap {
+@@ -1710,7 +1720,7 @@ where
+                     };
+                     let peers = self.kbuckets.closest_keys(&target);
+                     self.queries
+-                        .continue_iter_closest(query_id, target, peers, info);
++                        .continue_iter_closest(query_id, target, peers, info, next_phase);
+                 } else {
+                     step.last = true;
+                     self.bootstrap_status.on_finish();
+@@ -2285,6 +2295,44 @@ where
+         connection: ConnectionId,
+         event: THandlerOutEvent<Self>,
+     ) {
++        // The outcome of a request is taken only by the phase of the query that sent it. A query
++        // keeps its ID across its phases (a bootstrap's lookups, a publication's lookup and its
++        // store) and the requests of a phase that has ended are not cancelled, so the outcome of
++        // such a request would otherwise be taken as the peer's answer for the current phase.
++        // A reply that does not answer the request (a reply of another kind, a GET_VALUE record
++        // for another key, a PUT_VALUE echo of another record) fails the request, as an
++        // unexpected message from the handler does.
++        let response_id = match &event {
++            HandlerEvent::FindNodeRes { query_id, .. }
++            | HandlerEvent::GetProvidersRes { query_id, .. }
++            | HandlerEvent::GetRecordRes { query_id, .. }
++            | HandlerEvent::PutRecordRes { query_id, .. }
++            | HandlerEvent::QueryError { query_id, .. } => Some(*query_id),
++            _ => None,
++        };
++        let event = match response_id.and_then(|id| Some((id, self.queries.get(&id.query)?))) {
++            Some((id, query)) if query.request_id() != id => {
++                tracing::trace!(
++                    peer=%source,
++                    query=?id.query,
++                    "Ignoring the outcome of a request of an earlier phase of the query"
++                );
++                return;
++            }
++            Some((id, query)) if !query.info.matches_response(&event) => {
++                tracing::debug!(
++                    peer=%source,
++                    query=?id.query,
++                    "Reply does not answer the request of the query"
++                );
++                HandlerEvent::QueryError {
++                    error: HandlerQueryErr::UnexpectedMessage,
++                    query_id: id,
++                }
++            }
++            _ => event,
++        };
++
+         match event {
+             HandlerEvent::ProtocolConfirmed { endpoint } => {
+                 debug_assert!(self.connected_peers.contains(&source));
+@@ -2334,6 +2382,7 @@ where
+                 closer_peers,
+                 query_id,
+             } => {
++                let query_id = query_id.query;
+                 self.discovered(&query_id, &source, closer_peers.iter());
+             }
+ 
+@@ -2367,6 +2416,7 @@ where
+                 provider_peers,
+                 query_id,
+             } => {
++                let query_id = query_id.query;
+                 let peers = closer_peers.iter().chain(provider_peers.iter());
+                 self.discovered(&query_id, &source, peers);
+                 if let Some(query) = self.queries.get_mut(&query_id) {
+@@ -2399,6 +2449,7 @@ where
+                 }
+             }
+             HandlerEvent::QueryError { query_id, error } => {
++                let query_id = query_id.query;
+                 tracing::debug!(
+                     peer=%source,
+                     query=?query_id,
+@@ -2463,6 +2514,7 @@ where
+                 closer_peers,
+                 query_id,
+             } => {
++                let query_id = query_id.query;
+                 if let Some(query) = self.queries.get_mut(&query_id) {
+                     let stats = *query.stats();
+                     if let QueryInfo::GetRecord {
+@@ -2514,8 +2566,12 @@ where
+             }
+ 
+             HandlerEvent::PutRecordRes { query_id, .. } => {
++                let query_id = query_id.query;
+                 if let Some(query) = self.queries.get_mut(&query_id) {
+-                    query.on_success(&source, vec![]);
++                    // Only an acknowledgement the store phase waits for counts toward the quorum.
++                    if !query.on_success(&source, vec![]) {
++                        return;
++                    }
+                     if let QueryInfo::PutRecord {
+                         phase: PutRecordPhase::PutRecord { success, .. },
+                         quorum,
+@@ -2638,7 +2694,7 @@ where
+                         }
+                     }
+                     QueryPoolState::Waiting(Some((query, peer_id))) => {
+-                        let event = query.info.to_request(query.id());
++                        let event = query.info.to_request(query.request_id());
+                         // TODO: AddProvider requests yield no response, so the query completes
+                         // as soon as all requests have been sent. However, the handler should
+                         // better emit an event when the request has been sent (and report
+@@ -2649,7 +2705,7 @@ where
+                             ..
+                         } = &query.info
+                         {
+-                            query.on_success(&peer_id, vec![])
++                            query.on_success(&peer_id, vec![]);
+                         }
+ 
+                         if self.connected_peers.contains(&peer_id) {
+@@ -3265,9 +3321,45 @@ pub enum QueryInfo {
+ }
+ 
+ impl QueryInfo {
++    /// Whether a reply answers a request of this query in its current phase: a
++    /// reply of the kind the phase's requests ask for, carrying a record for the
++    /// requested key (`GetRecord`) or the echo of the sent record (`PutRecord`).
++    /// An error is always the request's own.
++    fn matches_response(&self, event: &HandlerEvent) -> bool {
++        match (self, event) {
++            (QueryInfo::GetRecord { key, .. }, HandlerEvent::GetRecordRes { record, .. }) => {
++                record.as_ref().is_none_or(|record| record.key == *key)
++            }
++            (QueryInfo::GetProviders { .. }, HandlerEvent::GetProvidersRes { .. }) => true,
++            (
++                QueryInfo::PutRecord {
++                    record,
++                    phase: PutRecordPhase::PutRecord { .. },
++                    ..
++                },
++                HandlerEvent::PutRecordRes { key, value, .. },
++            ) => record.key == *key && record.value == *value,
++            (
++                QueryInfo::Bootstrap { .. }
++                | QueryInfo::GetClosestPeers { .. }
++                | QueryInfo::PutRecord {
++                    phase: PutRecordPhase::GetClosestPeers,
++                    ..
++                }
++                | QueryInfo::AddProvider {
++                    phase: AddProviderPhase::GetClosestPeers,
++                    ..
++                },
++                HandlerEvent::FindNodeRes { .. },
++            ) => true,
++            (_, HandlerEvent::QueryError { .. }) => true,
++            _ => false,
++        }
++    }
++
+     /// Creates an event for a handler to issue an outgoing request in the
+     /// context of a query.
+-    fn to_request(&self, query_id: QueryId) -> HandlerIn {
++    fn to_request(&self, query_id: QueryPhaseId) -> HandlerIn {
+         match &self {
+             QueryInfo::Bootstrap { peer, .. } => HandlerIn::FindNodeReq {
+                 key: peer.to_bytes(),
+diff --git a/protocols/kad/src/handler.rs b/protocols/kad/src/handler.rs
+index 0f18d77e..dd0db3cc 100644
+--- a/protocols/kad/src/handler.rs
++++ b/protocols/kad/src/handler.rs
+@@ -37,11 +37,11 @@ use libp2p_swarm::{
+ };
+ 
+ use crate::{
+-    QueryId,
+     behaviour::Mode,
+     protocol::{
+         KadInStreamSink, KadOutStreamSink, KadPeer, KadRequestMsg, KadResponseMsg, ProtocolConfig,
+     },
++    query::QueryPhaseId,
+     record::{self, Record},
+ };
+ 
+@@ -66,7 +66,7 @@ pub struct Handler {
+ 
+     /// List of active outbound streams.
+     outbound_substreams:
+-        futures_bounded::FuturesTupleSet<io::Result<Option<KadResponseMsg>>, QueryId>,
++        futures_bounded::FuturesTupleSet<io::Result<Option<KadResponseMsg>>, QueryPhaseId>,
+ 
+     /// Contains one [`oneshot::Sender`] per outbound stream that we have requested.
+     pending_streams:
+@@ -74,7 +74,7 @@ pub struct Handler {
+ 
+     /// List of outbound substreams that are waiting to become active next.
+     /// Contains the request we want to send, and the user data if we expect an answer.
+-    pending_messages: VecDeque<(KadRequestMsg, QueryId)>,
++    pending_messages: VecDeque<(KadRequestMsg, QueryPhaseId)>,
+ 
+     /// List of active inbound substreams with the state they are in.
+     inbound_substreams: SelectAll<InboundSubstreamState>,
+@@ -123,7 +123,7 @@ enum InboundSubstreamState {
+     Cancelled,
+ 
+     Poisoned {
+-        phantom: PhantomData<QueryId>,
++        phantom: PhantomData<QueryPhaseId>,
+     },
+ }
+ 
+@@ -205,7 +205,7 @@ pub enum HandlerEvent {
+         /// Results of the request.
+         closer_peers: Vec<KadPeer>,
+         /// The user data passed to the `FindNodeReq`.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ 
+     /// Same as `FindNodeReq`, but should also return the entries of the local providers list for
+@@ -224,7 +224,7 @@ pub enum HandlerEvent {
+         /// Known providers for this key.
+         provider_peers: Vec<KadPeer>,
+         /// The user data passed to the `GetProvidersReq`.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ 
+     /// An error happened when performing a query.
+@@ -232,7 +232,7 @@ pub enum HandlerEvent {
+         /// The error that happened.
+         error: HandlerQueryErr,
+         /// The user data passed to the query.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ 
+     /// The peer announced itself as a provider of a key.
+@@ -258,7 +258,7 @@ pub enum HandlerEvent {
+         /// Nodes closest to the key.
+         closer_peers: Vec<KadPeer>,
+         /// The user data passed to the `GetValue`.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ 
+     /// Request to put a value in the dht records
+@@ -275,7 +275,7 @@ pub enum HandlerEvent {
+         /// The value of the stored record.
+         value: Vec<u8>,
+         /// The user data passed to the `PutValue`.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ }
+ 
+@@ -334,7 +334,7 @@ pub enum HandlerIn {
+         /// Identifier of the node.
+         key: Vec<u8>,
+         /// ID of the query that generated this request.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ 
+     /// Response to a `FindNodeReq`.
+@@ -353,7 +353,7 @@ pub enum HandlerIn {
+         /// Identifier being searched.
+         key: record::Key,
+         /// ID of the query that generated this request.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ 
+     /// Response to a `GetProvidersReq`.
+@@ -378,7 +378,7 @@ pub enum HandlerIn {
+         /// Known provider for this key.
+         provider: KadPeer,
+         /// ID of the query that generated this request.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ 
+     /// Request to retrieve a record from the DHT.
+@@ -386,7 +386,7 @@ pub enum HandlerIn {
+         /// The key of the record.
+         key: record::Key,
+         /// ID of the query that generated this request.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ 
+     /// Response to a `GetRecord` request.
+@@ -403,7 +403,7 @@ pub enum HandlerIn {
+     PutRecord {
+         record: Record,
+         /// ID of the query that generated this request.
+-        query_id: QueryId,
++        query_id: QueryPhaseId,
+     },
+ 
+     /// Response to a `PutRecord`.
+@@ -554,7 +554,7 @@ impl Handler {
+ 
+     /// Takes the given [`KadRequestMsg`] and composes it into an outbound request-response protocol
+     /// handshake using a [`oneshot::channel`].
+-    fn queue_new_stream(&mut self, id: QueryId, msg: KadRequestMsg) {
++    fn queue_new_stream(&mut self, id: QueryPhaseId, msg: KadRequestMsg) {
+         let (sender, receiver) = oneshot::channel();
+ 
+         self.pending_streams.push_back(sender);
+@@ -1013,7 +1013,7 @@ impl futures::Stream for InboundSubstreamState {
+ }
+ 
+ /// Process a Kademlia message that's supposed to be a response to one of our requests.
+-fn process_kad_response(event: KadResponseMsg, query_id: QueryId) -> HandlerEvent {
++fn process_kad_response(event: KadResponseMsg, query_id: QueryPhaseId) -> HandlerEvent {
+     // TODO: must check that the response corresponds to the request
+     match event {
+         KadResponseMsg::Pong => {
+diff --git a/protocols/kad/src/query.rs b/protocols/kad/src/query.rs
+index a006321f..a01cd1f0 100644
+--- a/protocols/kad/src/query.rs
++++ b/protocols/kad/src/query.rs
+@@ -101,21 +101,21 @@ impl QueryPool {
+         I: IntoIterator<Item = PeerId>,
+     {
+         let id = self.next_query_id();
+-        self.continue_fixed(id, peers, info);
++        self.continue_fixed(id, peers, info, 0);
+         id
+     }
+ 
+     /// Continues an earlier query with a fixed set of peers, reusing
+     /// the given query ID, which must be from a query that finished
+     /// earlier.
+-    pub(crate) fn continue_fixed<I>(&mut self, id: QueryId, peers: I, info: QueryInfo)
++    pub(crate) fn continue_fixed<I>(&mut self, id: QueryId, peers: I, info: QueryInfo, phase: usize)
+     where
+         I: IntoIterator<Item = PeerId>,
+     {
+         assert!(!self.queries.contains_key(&id));
+         let parallelism = self.config.replication_factor;
+         let peer_iter = QueryPeerIter::Fixed(FixedPeersIter::new(peers, parallelism));
+-        let query = Query::new(id, peer_iter, info);
++        let query = Query::new(id, phase, peer_iter, info);
+         self.queries.insert(id, query);
+     }
+ 
+@@ -126,7 +126,7 @@ impl QueryPool {
+         I: IntoIterator<Item = Key<PeerId>>,
+     {
+         let id = self.next_query_id();
+-        self.continue_iter_closest(id, target, peers, info);
++        self.continue_iter_closest(id, target, peers, info, 0);
+         id
+     }
+ 
+@@ -137,6 +137,7 @@ impl QueryPool {
+         target: T,
+         peers: I,
+         info: QueryInfo,
++        phase: usize,
+     ) where
+         T: Into<KeyBytes> + Clone,
+         I: IntoIterator<Item = Key<PeerId>>,
+@@ -163,7 +164,7 @@ impl QueryPool {
+             QueryPeerIter::Closest(ClosestPeersIter::with_config(cfg, target, peers))
+         };
+ 
+-        let query = Query::new(id, peer_iter, info);
++        let query = Query::new(id, phase, peer_iter, info);
+         self.queries.insert(id, query);
+     }
+ 
+@@ -246,6 +247,18 @@ impl std::fmt::Display for QueryId {
+     }
+ }
+ 
++/// The identifier a request carries through the handler, and the handler returns
++/// with the request's outcome: the query that sent the request and the phase of
++/// that query. The [`QueryId`] survives a query's continuations (a bootstrap's
++/// lookups, a publication's lookup and its store); the phase does not, so that the
++/// outcome of a request of a phase that has ended is told apart from an outcome
++/// for the current phase.
++#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
++pub struct QueryPhaseId {
++    pub(crate) query: QueryId,
++    pub(crate) phase: usize,
++}
++
+ /// The configuration for queries in a `QueryPool`.
+ #[derive(Debug, Clone)]
+ pub(crate) struct QueryConfig {
+@@ -282,6 +295,9 @@ impl Default for QueryConfig {
+ pub(crate) struct Query {
+     /// The unique ID of the query.
+     id: QueryId,
++    /// The phase of the query: 0 when it starts, one more at each continuation
++    /// under the same ID.
++    phase: usize,
+     /// The peer iterator that drives the query state.
+     pub(crate) peers: QueryPeers,
+     /// Execution statistics of the query.
+@@ -337,9 +353,10 @@ enum QueryPeerIter {
+ 
+ impl Query {
+     /// Creates a new query without starting it.
+-    fn new(id: QueryId, peer_iter: QueryPeerIter, info: QueryInfo) -> Self {
++    fn new(id: QueryId, phase: usize, peer_iter: QueryPeerIter, info: QueryInfo) -> Self {
+         Query {
+             id,
++            phase,
+             info,
+             peers: QueryPeers {
+                 addresses: Default::default(),
+@@ -355,6 +372,19 @@ impl Query {
+         self.id
+     }
+ 
++    /// Gets the identifier the query's requests carry: its ID and its phase.
++    pub(crate) fn request_id(&self) -> QueryPhaseId {
++        QueryPhaseId {
++            query: self.id,
++            phase: self.phase,
++        }
++    }
++
++    /// Gets the phase of a continuation of the query under the same ID.
++    pub(crate) fn next_phase(&self) -> usize {
++        self.phase + 1
++    }
++
+     /// Gets the current execution statistics of the query.
+     pub(crate) fn stats(&self) -> &QueryStats {
+         &self.stats
+@@ -375,7 +405,9 @@ impl Query {
+     /// Informs the query that the attempt to contact `peer` succeeded,
+     /// possibly resulting in new peers that should be incorporated into
+     /// the query, if applicable.
+-    pub(crate) fn on_success<I>(&mut self, peer: &PeerId, new_peers: I)
++    ///
++    /// Returns `true` if the query was waiting for `peer`.
++    pub(crate) fn on_success<I>(&mut self, peer: &PeerId, new_peers: I) -> bool
+     where
+         I: IntoIterator<Item = PeerId>,
+     {
+@@ -387,6 +419,7 @@ impl Query {
+         if updated {
+             self.stats.success += 1;
+         }
++        updated
+     }
+ 
+     /// Advances the state of the underlying peer iterator.

@@ -1,0 +1,47 @@
+diff --git a/lib/storage/src/content_manager/consensus_state_machine/state/plan.rs b/lib/storage/src/content_manager/consensus_state_machine/state/plan.rs
+index 50a89c141..bdec81b1a 100644
+--- a/lib/storage/src/content_manager/consensus_state_machine/state/plan.rs
++++ b/lib/storage/src/content_manager/consensus_state_machine/state/plan.rs
+@@ -1614,6 +1614,42 @@ impl ClusterState {
+                 return Ok(abort);
+             }
+ 
++            // The shard is gone and no resharding names it, but a transfer of this replica is
++            // still registered: a crash interrupted this operation after a transfer abort
++            // aborted a scale-up, which dropped the shard and cleared the resharding state.
++            // Finish the cleanup: abort what is left of the replica's transfers.
++            // The final `Dead` write is skipped, as it is when the shard is dropped below.
++            if new_state == ReplicaState::Dead {
++                let mut transfers: Vec<_> = state
++                    .transfers
++                    .iter()
++                    .filter(|transfer| transfer.is_source_or_target(peer_id, shard_id))
++                    .map(ShardTransfer::key)
++                    .collect();
++
++                if !transfers.is_empty() {
++                    transfers.sort_by_key(|&key| transfer_sort_key(key));
++
++                    let mut planned = self.clone();
++                    let mut actions = Actions::new();
++
++                    for key in transfers {
++                        let abort = planned.plan_abort_transfer_scoped(
++                            context,
++                            collection.clone(),
++                            key,
++                            AbortTransferScope {
++                                skip_replica: Some((shard_id, peer_id)),
++                            },
++                        )?;
++                        apply_actions(&mut planned, &abort);
++                        actions.extend(abort);
++                    }
++
++                    return Ok(actions);
++                }
++            }
++
+             return Err(StorageError::not_found(format!("shard {shard_id}")));
+         };
+ 

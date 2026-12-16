@@ -1,0 +1,34 @@
+diff --git a/protocols/kad/src/behaviour.rs b/protocols/kad/src/behaviour.rs
+index c1fa242..19d7de1 100644
+--- a/protocols/kad/src/behaviour.rs
++++ b/protocols/kad/src/behaviour.rs
+@@ -2652,6 +2652,29 @@ where
+                             query.on_success(&peer_id, vec![])
+                         }
+ 
++                        // Queue a provider announcement only while the local node
++                        // still provides the key, i.e. while its own provider record
++                        // is in the store. Announcements queued before
++                        // `stop_providing` (or parked for a dial) may still be
++                        // sent.
++                        let announces = match &query.info {
++                            QueryInfo::AddProvider {
++                                key,
++                                phase: AddProviderPhase::AddProvider { .. },
++                                ..
++                            } => {
++                                let local_id = self.kbuckets.local_key().preimage();
++                                self.store
++                                    .providers(key)
++                                    .iter()
++                                    .any(|p| &p.provider == local_id)
++                            }
++                            _ => true,
++                        };
++                        if !announces {
++                            continue;
++                        }
++
+                         if self.connected_peers.contains(&peer_id) {
+                             self.queued_events.push_back(ToSwarm::NotifyHandler {
+                                 peer_id,

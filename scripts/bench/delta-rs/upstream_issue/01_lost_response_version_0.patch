@@ -1,0 +1,30 @@
+diff --git a/crates/core/src/kernel/transaction/mod.rs b/crates/core/src/kernel/transaction/mod.rs
+index 14a319fa..8fc311a8 100644
+--- a/crates/core/src/kernel/transaction/mod.rs
++++ b/crates/core/src/kernel/transaction/mod.rs
+@@ -879,6 +879,25 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
+                         }
+                         Ok(CommitResponse::Conflict { .. })
+                         | Err(TransactionError::VersionAlreadyExists(_)) => {
++                            // A put can land even though its response is lost, so version 0 may
++                            // hold our own commit.
++                            if let CommitOrBytes::LogBytes(bytes) = &commit_or_bytes
++                                && log_store.read_commit_entry(0).await?.as_ref() == Some(bytes)
++                            {
++                                warn!(
++                                    version = 0,
++                                    "version holds our own commit, treating it as committed"
++                                );
++                                return Ok(PostCommit {
++                                    version: 0,
++                                    data,
++                                    create_checkpoint: false,
++                                    cleanup_expired_logs: None,
++                                    log_store,
++                                    table_data: None,
++                                    metrics: CommitMetrics { num_retries: 0 },
++                                });
++                            }
+                             // Table was created by another writer since the `table_data.is_none()`
+                             // check. Load the current table state and continue with the retry loop.
+                             debug!("version 0 already exists, loading table state for retry");

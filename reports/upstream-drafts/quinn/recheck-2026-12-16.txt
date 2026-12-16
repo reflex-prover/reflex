@@ -1,0 +1,246 @@
+# quinn-rs/quinn main c3adb769 (2026-12-15), run 2026-12-16, rustc 1.98.1; scripts/bench/quinn/upstream_issue/run_one.sh
+# 1. the existing issue tests (01-03) and the witnesses W6, W7 on main
+== c3adb769  shrink_then_grow (rustc 1.98.1 (48a229cea 2026-09-01))
+
+running 1 test
+observed: window 1048576 after 10 rounds of -524288 / +524288, nothing read: MAX_DATA advertised 6291456
+observed: peer sent 6291456 bytes on 6 streams, all accepted and unread
+
+thread 'connection::streams::state::tests::shrink_then_grow_receive_window' (4040552) panicked at quinn-proto/src/connection/streams/state.rs:2646:9:
+MAX_DATA passed the configured window with nothing read
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+connection::streams::state::tests::shrink_then_grow_receive_window --- FAILED
+
+failures:
+
+failures:
+    connection::streams::state::tests::shrink_then_grow_receive_window
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 374 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p quinn-proto --lib`
+== c3adb769  retransmitted_reset_stream (rustc 1.98.1 (48a229cea 2026-09-01))
+
+running 1 test
+observed: peer used 1049576 of the MAX_DATA advertised (1049576)
+observed: retransmitted RESET_STREAM on stream 0: Ok(())
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 374 filtered out; finished in 0.00s
+
+== c3adb769  fin_below (rustc 1.98.1 (48a229cea 2026-09-01))
+
+running 2 tests
+observed: FIN at 16 after 32 bytes: Err(FINAL_SIZE_ERROR)
+.observed: FIN at 16 after 32 bytes: Err(FINAL_SIZE_ERROR)
+observed: RESET_STREAM(final 16): Err(FINAL_SIZE_ERROR); data_recvd = 32, local_max_data = 1048576
+observed: then 1 MiB on each of two new streams (connection window 1 MiB): [Err(FLOW_CONTROL_ERROR), Err(FLOW_CONTROL_ERROR)]; data_recvd = 32
+.
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 375 filtered out; finished in 0.00s
+
+== c3adb769  received_data_counter (rustc 1.98.1 (48a229cea 2026-09-01))
+
+running 1 test
+observed: RESET_STREAM 0 (final 2^62-1): Ok(()); data_recvd = 4611686018427387903, local_max_data = 9223372036854775806
+observed: RESET_STREAM 1 (final 2^62-1): Ok(()); data_recvd = 9223372036854775806, local_max_data = 13835058055282163709
+observed: RESET_STREAM 2 (final 2^62-1): Ok(()); data_recvd = 13835058055282163709, local_max_data = 18446744073709551612
+observed: RESET_STREAM 3 (final 2^62-1): Ok(()); data_recvd = 18446744073709551612, local_max_data = 18446744073709551615
+
+thread 'connection::streams::state::tests::received_data_counter_overflow' (4046116) panicked at quinn-proto/src/connection/streams/recv.rs:238:50:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+observed: RESET_STREAM 4 (final 2^62-1): panicked
+
+thread 'connection::streams::state::tests::received_data_counter_overflow' (4046116) panicked at quinn-proto/src/connection/streams/state.rs:2715:9:
+the connection-level credit check overflowed
+connection::streams::state::tests::received_data_counter_overflow --- FAILED
+
+failures:
+
+failures:
+    connection::streams::state::tests::received_data_counter_overflow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 376 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p quinn-proto --lib`
+== c3adb769 --release received_data_counter (rustc 1.98.1 (48a229cea 2026-09-01))
+
+running 1 test
+observed: RESET_STREAM 0 (final 2^62-1): Ok(()); data_recvd = 4611686018427387903, local_max_data = 9223372036854775806
+observed: RESET_STREAM 1 (final 2^62-1): Ok(()); data_recvd = 9223372036854775806, local_max_data = 13835058055282163709
+observed: RESET_STREAM 2 (final 2^62-1): Ok(()); data_recvd = 13835058055282163709, local_max_data = 18446744073709551612
+observed: RESET_STREAM 3 (final 2^62-1): Ok(()); data_recvd = 18446744073709551612, local_max_data = 18446744073709551615
+observed: RESET_STREAM 4 (final 2^62-1): Ok(()); data_recvd = 18446744073709551615, local_max_data = 18446744073709551615
+observed: RESET_STREAM 5 (final 2^62-1): Ok(()); data_recvd = 18446744073709551615, local_max_data = 18446744073709551615
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 375 filtered out; finished in 0.00s
+
+== c3adb769  w6_finish (rustc 1.98.1 (48a229cea 2026-09-01))
+
+running 1 test
+W6 before: send_streams = 0
+W6 finish on the unaccepted stream: Ok(())
+W6 STREAM frames written: 1
+
+thread 'connection::streams::state::tests::w6_finish_unaccepted' (4059544) panicked at quinn-proto/src/connection/streams/state.rs:1025:13:
+attempt to subtract with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+W6 ack of the FIN: panicked
+
+thread 'connection::streams::state::tests::w6_finish_unaccepted' (4059544) panicked at quinn-proto/src/connection/streams/state.rs:2638:17:
+no-panic: send_streams underflow
+connection::streams::state::tests::w6_finish_unaccepted --- FAILED
+
+failures:
+
+failures:
+    connection::streams::state::tests::w6_finish_unaccepted
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 374 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p quinn-proto --lib`
+== c3adb769 --release w6_finish (rustc 1.98.1 (48a229cea 2026-09-01))
+
+running 1 test
+W6 before: send_streams = 0
+W6 finish on the unaccepted stream: Ok(())
+W6 STREAM frames written: 1
+W6 ack of the FIN: ok; send_streams = 18446744073709551615
+
+thread 'connection::streams::state::tests::w6_finish_unaccepted' (4064201) panicked at quinn-proto/src/connection/streams/state.rs:2642:9:
+assertion `left == right` failed: send_streams wrapped
+  left: 18446744073709551615
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+connection::streams::state::tests::w6_finish_unaccepted --- FAILED
+
+failures:
+
+failures:
+    connection::streams::state::tests::w6_finish_unaccepted
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 373 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p quinn-proto --lib`
+== c3adb769  w7_internal (rustc 1.98.1 (48a229cea 2026-09-01))
+     |
+2642 | /         client
+2643 | |             .received_reset(frame::ResetStream { id: s0, error_code: 0u32.into(), final_offset: 8u32.into() })
+2644 | |             .unwrap();
+     | |_____________________^
+     |
+     = note: A frame might need to be enqueued
+help: use `let _ = ...` to ignore the resulting value
+     |
+2642 |         let _ = client
+     |         +++++++
+
+
+running 1 test
+W7a peer total 1048577 bytes vs MAX_DATA advertised 1048576 (internal limit 1049576): Ok(())
+W7b stream index 128 vs MAX_STREAMS advertised 128 (internal limit 129): Ok(())
+
+thread 'connection::streams::state::tests::w7_internal_limits' (4072626) panicked at quinn-proto/src/connection/streams/state.rs:2651:9:
+P2: data past the advertised MAX_DATA accepted
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+connection::streams::state::tests::w7_internal_limits --- FAILED
+
+failures:
+
+failures:
+    connection::streams::state::tests::w7_internal_limits
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 374 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p quinn-proto --lib`
+
+# 2. draft 03's patch (scripts/bench/quinn/fixes/q9.patch) on main
+== c3adb769 + q9.patch  shrink_then_grow (rustc 1.98.1 (48a229cea 2026-09-01))
+
+running 1 test
+observed: window 1048576 after 10 rounds of -524288 / +524288, nothing read: MAX_DATA advertised 1048576
+observed: peer sent 1048576 bytes on 1 streams, all accepted and unread
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 374 filtered out; finished in 0.00s
+
+== c3adb769 + q9.patch  --all (rustc 1.98.1 (48a229cea 2026-09-01))
+test result: ok. 374 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+# 3. draft 04's tests and patch on main (--test-threads=1)
+== main c3adb769, debug
+running 2 tests
+observed: stream opened by the peer, not accepted: send_streams = 0
+observed: finish(): Ok(())
+thread 'connection::streams::state::tests::finish_before_accept' (4125956) panicked at quinn-proto/src/connection/streams/state.rs:1025:13:
+attempt to subtract with overflow
+observed: acknowledgement of the FIN: panicked
+thread 'connection::streams::state::tests::finish_before_accept' (4125956) panicked at quinn-proto/src/connection/streams/state.rs:2636:13:
+acknowledging the FIN panicked
+connection::streams::state::tests::finish_before_accept --- FAILED
+observed: event Opened { dir: Bi }
+observed: event Stopped { id: StreamId(0), error_code: 0 }
+observed: reset(): Ok(()); send_streams = 0
+thread 'connection::streams::state::tests::reset_on_stopped_before_accept' (4125976) panicked at quinn-proto/src/connection/streams/state.rs:1025:13:
+attempt to subtract with overflow
+observed: acknowledgement of the RESET_STREAM: panicked
+thread 'connection::streams::state::tests::reset_on_stopped_before_accept' (4125976) panicked at quinn-proto/src/connection/streams/state.rs:2669:13:
+acknowledging the RESET_STREAM panicked
+connection::streams::state::tests::reset_on_stopped_before_accept --- FAILED
+failures:
+failures:
+    connection::streams::state::tests::finish_before_accept
+    connection::streams::state::tests::reset_on_stopped_before_accept
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 374 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p quinn-proto --lib`
+== main c3adb769, --release
+running 2 tests
+observed: stream opened by the peer, not accepted: send_streams = 0
+observed: finish(): Ok(())
+observed: acknowledgement of the FIN: send_streams = 18446744073709551615
+thread 'connection::streams::state::tests::finish_before_accept' (4128680) panicked at quinn-proto/src/connection/streams/state.rs:2639:9:
+assertion `left == right` failed: send_streams wrapped
+  left: 18446744073709551615
+ right: 0
+connection::streams::state::tests::finish_before_accept --- FAILED
+observed: event Opened { dir: Bi }
+observed: event Stopped { id: StreamId(0), error_code: 0 }
+observed: reset(): Ok(()); send_streams = 0
+observed: acknowledgement of the RESET_STREAM: send_streams = 18446744073709551615
+thread 'connection::streams::state::tests::reset_on_stopped_before_accept' (4128681) panicked at quinn-proto/src/connection/streams/state.rs:2672:9:
+assertion `left == right` failed: send_streams wrapped
+  left: 18446744073709551615
+ right: 0
+connection::streams::state::tests::reset_on_stopped_before_accept --- FAILED
+failures:
+failures:
+    connection::streams::state::tests::finish_before_accept
+    connection::streams::state::tests::reset_on_stopped_before_accept
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 373 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p quinn-proto --lib`
+== main c3adb769 + patch, debug
+running 2 tests
+observed: stream opened by the peer, not accepted: send_streams = 0
+observed: finish(): Ok(())
+observed: acknowledgement of the FIN: send_streams = 0
+observed: accept(): Some(StreamId(0)); send_streams = 0
+.observed: event Opened { dir: Bi }
+observed: event Stopped { id: StreamId(0), error_code: 0 }
+observed: reset(): Ok(()); send_streams = 0
+observed: acknowledgement of the RESET_STREAM: send_streams = 0
+.
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 374 filtered out; finished in 0.00s
+== + patch, --release
+running 2 tests
+observed: stream opened by the peer, not accepted: send_streams = 0
+observed: finish(): Ok(())
+observed: acknowledgement of the FIN: send_streams = 0
+observed: accept(): Some(StreamId(0)); send_streams = 0
+.observed: event Opened { dir: Bi }
+observed: event Stopped { id: StreamId(0), error_code: 0 }
+observed: reset(): Ok(()); send_streams = 0
+observed: acknowledgement of the RESET_STREAM: send_streams = 0
+.
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 373 filtered out; finished in 0.00s
+== c3adb769 + 04_send_half_unaccepted.patch  --all (rustc 1.98.1 (48a229cea 2026-09-01))
+test result: ok. 374 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -1,0 +1,213 @@
+# delta-io/delta-rs re-check, run 2026-12-16 (cargo 1.96.0). Harness: scripts/bench/delta-rs/witness/run.sh and
+# scripts/bench/delta-rs/upstream_issue/run.sh. Witness tests assert the OLD (buggy) outcome unless FIXED=1: on a
+# fixed revision a witness FAILS.
+
+## 1. Witnesses W1-W8 on main 05b90103 (unmodified): W1-W4 (lost response) and W7-W8 fail = fixed upstream; W5-W6 (create race) pass = still present
+delta-rs @ 05b90103 (05b90103), cargo 1.96.0 (30a34c682 2026-05-25)
+test d1_w1_blind_append_commits_twice ...   [store] create-only PUT of _delta_log/00000000000000000001.json landed; the caller will see AlreadyExists
+  writer A was told: Ok(1)
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["f.parquet"] remove []
+WITNESS D1-W1: one append, reported Ok(1), its add is in versions [1]
+thread 'd1_w1_blind_append_commits_twice' (3875235) panicked at crates/core/tests/commit_witness.rs:341:9:
+assertion `left == right` failed
+test d1_w2_append_vs_optimize_duplicates_rows ...   [store] create-only PUT of _delta_log/00000000000000000003.json landed; the caller will see AlreadyExists
+  optimize B committed at v4
+  writer A was told: Ok(3)
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: WRITE    add ["g2.parquet"] remove []
+  log v3: WRITE    add ["f.parquet"] remove []
+  log v4: OPTIMIZE add ["c.parquet"] remove ["g1.parquet", "g2.parquet", "f.parquet"]
+WITNESS D1-W2: live files {"c.parquet"} (c holds f's rows; f is live again)
+thread 'd1_w2_append_vs_optimize_duplicates_rows' (3875244) panicked at crates/core/tests/commit_witness.rs:395:9:
+assertion `left == right` failed
+test d1_w3_append_vs_delete_resurrects_rows ...   [store] create-only PUT of _delta_log/00000000000000000002.json landed; the caller will see AlreadyExists
+  delete B committed at v3
+  writer A was told: Ok(2)
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: WRITE    add ["f.parquet"] remove []
+  log v3: DELETE   add ["f2.parquet"] remove ["f.parquet"]
+WITNESS D1-W3: live files {"f2.parquet", "g1.parquet"} (f2 is f without the deleted rows; f is live again)
+thread 'd1_w3_append_vs_delete_resurrects_rows' (3875248) panicked at crates/core/tests/commit_witness.rs:440:9:
+assertion `left == right` failed
+test d1_w4_landed_delete_reported_as_conflict ...   [store] create-only PUT of _delta_log/00000000000000000002.json landed; the caller will see AlreadyExists
+  writer A was told: Ok(2)
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: DELETE   add [] remove ["g1.parquet"]
+WITNESS D1-W4: reported Ok(2); v2 = (2, "DELETE", [], ["g1.parquet"]); live files {}
+thread 'd1_w4_landed_delete_reported_as_conflict' (3875252) panicked at crates/core/tests/commit_witness.rs:471:9:
+assertion failed: reported.is_err()
+test d2_w5_create_if_not_exists_replaces_table_metadata ...   [store] create-only PUT of _delta_log/00000000000000000000.json held before it reaches the store
+  creator A was told: Ok(Some(2))
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: CREATE TABLE add [] remove []
+WITNESS D2-W5: table was ("7b8efbf4-c83f-45bd-81a5-e199fbfa9224", ["name", "value"], Some("true"), (1, 2)), is now ("bac6e2a1-d619-4256-93b4-0d6382892e7b", ["id"], None, (1, 2)); live files {"g1.parquet"}
+test d2_w6_error_if_exists_succeeds_after_losing_the_race ...   [store] create-only PUT of _delta_log/00000000000000000000.json held before it reaches the store
+  creator A was told: Ok(Some(1))
+  log v0: CREATE TABLE add [] remove []
+  log v1: CREATE TABLE add [] remove []
+WITNESS D2-W6: ErrorIfExists returned Ok(Some(1)); the log has 2 versions
+test d3_w7_overwrite_vs_optimize_keeps_old_data ...   [store] create-only PUT of _delta_log/00000000000000000003.json held before it reaches the store
+  optimize B committed at v3
+  writer A was told: Err(Transaction { source: CommitConflict(ConcurrentAppend) })
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: WRITE    add ["g2.parquet"] remove []
+  log v3: OPTIMIZE add ["c.parquet"] remove ["g1.parquet", "g2.parquet"]
+WITNESS D3-W7: overwrite reported Err(Transaction { source: CommitConflict(ConcurrentAppend) }); live files {"c.parquet"} (c holds the old rows)
+thread 'd3_w7_overwrite_vs_optimize_keeps_old_data' (3875265) panicked at crates/core/tests/commit_witness.rs:642:29:
+test d3_w8_delete_all_vs_optimize_deletes_nothing ...   [store] create-only PUT of _delta_log/00000000000000000003.json held before it reaches the store
+  optimize B committed at v3
+  writer A was told: Err(Transaction { source: CommitConflict(ConcurrentAppend) })
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: WRITE    add ["g2.parquet"] remove []
+  log v3: OPTIMIZE add ["c.parquet"] remove ["g1.parquet", "g2.parquet"]
+WITNESS D3-W8: delete reported Err(Transaction { source: CommitConflict(ConcurrentAppend) }); live files {"c.parquet"}
+thread 'd3_w8_delete_all_vs_optimize_deletes_nothing' (3875269) panicked at crates/core/tests/commit_witness.rs:659:29:
+test result: FAILED. 2 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+error: test failed, to rerun pass `-p deltalake-core --test commit_witness`
+
+## 2. W9 (lost response on version 0) on main 05b90103: passes = present
+delta-rs @ 05b90103 (05b90103), cargo 1.96.0 (30a34c682 2026-05-25)
+test d1_w9_lost_response_on_version_0 ...   [store] create-only PUT of _delta_log/00000000000000000000.json landed; the caller will see AlreadyExists
+  the only creator was told: Ok(Some(1))
+  log v0: CREATE TABLE add [] remove []
+  log v1: CREATE TABLE add [] remove []
+WITNESS D1-W9: one create, reported Ok(Some(1)); the log has 2 versions
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.08s
+
+## 3. W1-W9 on PR #5140's head 81ae2b14 (unmodified): W5-W6 now fail = fixed by the PR; W9: the only creator gets an error
+delta-rs @ 81ae2b14 (pr5140), cargo 1.96.0 (30a34c682 2026-05-25)
+test d1_w1_blind_append_commits_twice ...   [store] create-only PUT of _delta_log/00000000000000000001.json landed; the caller will see AlreadyExists
+  writer A was told: Ok(1)
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["f.parquet"] remove []
+WITNESS D1-W1: one append, reported Ok(1), its add is in versions [1]
+thread 'd1_w1_blind_append_commits_twice' (3946843) panicked at crates/core/tests/commit_witness.rs:341:9:
+assertion `left == right` failed
+test d1_w2_append_vs_optimize_duplicates_rows ...   [store] create-only PUT of _delta_log/00000000000000000003.json landed; the caller will see AlreadyExists
+  optimize B committed at v4
+  writer A was told: Ok(3)
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: WRITE    add ["g2.parquet"] remove []
+  log v3: WRITE    add ["f.parquet"] remove []
+  log v4: OPTIMIZE add ["c.parquet"] remove ["g1.parquet", "g2.parquet", "f.parquet"]
+WITNESS D1-W2: live files {"c.parquet"} (c holds f's rows; f is live again)
+thread 'd1_w2_append_vs_optimize_duplicates_rows' (3946885) panicked at crates/core/tests/commit_witness.rs:395:9:
+assertion `left == right` failed
+test d1_w3_append_vs_delete_resurrects_rows ...   [store] create-only PUT of _delta_log/00000000000000000002.json landed; the caller will see AlreadyExists
+  delete B committed at v3
+  writer A was told: Ok(2)
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: WRITE    add ["f.parquet"] remove []
+  log v3: DELETE   add ["f2.parquet"] remove ["f.parquet"]
+WITNESS D1-W3: live files {"f2.parquet", "g1.parquet"} (f2 is f without the deleted rows; f is live again)
+thread 'd1_w3_append_vs_delete_resurrects_rows' (3946930) panicked at crates/core/tests/commit_witness.rs:440:9:
+assertion `left == right` failed
+test d1_w4_landed_delete_reported_as_conflict ...   [store] create-only PUT of _delta_log/00000000000000000002.json landed; the caller will see AlreadyExists
+  writer A was told: Ok(2)
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: DELETE   add [] remove ["g1.parquet"]
+WITNESS D1-W4: reported Ok(2); v2 = (2, "DELETE", [], ["g1.parquet"]); live files {}
+thread 'd1_w4_landed_delete_reported_as_conflict' (3946966) panicked at crates/core/tests/commit_witness.rs:471:9:
+assertion failed: reported.is_err()
+test d1_w9_lost_response_on_version_0 ...   [store] create-only PUT of _delta_log/00000000000000000000.json landed; the caller will see AlreadyExists
+  the only creator was told: Err("Generic DeltaTable error: A Delta table was created concurrently at this location; refusing to commit table initialization over it")
+  log v0: CREATE TABLE add [] remove []
+WITNESS D1-W9: one create, reported Err("Generic DeltaTable error: A Delta table was created concurrently at this location; refusing to commit table initialization over it"); the log has 1 versions
+thread 'd1_w9_lost_response_on_version_0' (3946993) panicked at crates/core/tests/commit_witness.rs:685:9:
+assertion `left == right` failed
+test d2_w5_create_if_not_exists_replaces_table_metadata ...   [store] create-only PUT of _delta_log/00000000000000000000.json held before it reaches the store
+  creator A was told: Ok(Some(1))
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+WITNESS D2-W5: table was ("b8e9b2f9-4e21-417e-b12f-ea4dc361e315", ["name", "value"], Some("true"), (1, 2)), is now ("b8e9b2f9-4e21-417e-b12f-ea4dc361e315", ["name", "value"], Some("true"), (1, 2)); live files {"g1.parquet"}
+thread 'd2_w5_create_if_not_exists_replaces_table_metadata' (3947000) panicked at crates/core/tests/commit_witness.rs:547:5:
+assertion `left != right` failed: table id changed
+test d2_w6_error_if_exists_succeeds_after_losing_the_race ...   [store] create-only PUT of _delta_log/00000000000000000000.json held before it reaches the store
+  creator A was told: Err(Generic("A Delta table was created concurrently at this location; refusing to commit table initialization over it"))
+  log v0: CREATE TABLE add [] remove []
+WITNESS D2-W6: ErrorIfExists returned Err(Generic("A Delta table was created concurrently at this location; refusing to commit table initialization over it")); the log has 1 versions
+thread 'd2_w6_error_if_exists_succeeds_after_losing_the_race' (3947031) panicked at crates/core/tests/commit_witness.rs:586:9:
+assertion failed: a.is_ok()
+test d3_w7_overwrite_vs_optimize_keeps_old_data ...   [store] create-only PUT of _delta_log/00000000000000000003.json held before it reaches the store
+  optimize B committed at v3
+  writer A was told: Err(Transaction { source: CommitConflict(ConcurrentDeleteDelete) })
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: WRITE    add ["g2.parquet"] remove []
+  log v3: OPTIMIZE add ["c.parquet"] remove ["g1.parquet", "g2.parquet"]
+WITNESS D3-W7: overwrite reported Err(Transaction { source: CommitConflict(ConcurrentDeleteDelete) }); live files {"c.parquet"} (c holds the old rows)
+thread 'd3_w7_overwrite_vs_optimize_keeps_old_data' (3947052) panicked at crates/core/tests/commit_witness.rs:642:29:
+test d3_w8_delete_all_vs_optimize_deletes_nothing ...   [store] create-only PUT of _delta_log/00000000000000000003.json held before it reaches the store
+  optimize B committed at v3
+  writer A was told: Err(Transaction { source: CommitConflict(ConcurrentAppend) })
+  log v0: CREATE TABLE add [] remove []
+  log v1: WRITE    add ["g1.parquet"] remove []
+  log v2: WRITE    add ["g2.parquet"] remove []
+  log v3: OPTIMIZE add ["c.parquet"] remove ["g1.parquet", "g2.parquet"]
+WITNESS D3-W8: delete reported Err(Transaction { source: CommitConflict(ConcurrentAppend) }); live files {"c.parquet"}
+thread 'd3_w8_delete_all_vs_optimize_deletes_nothing' (3947095) panicked at crates/core/tests/commit_witness.rs:659:29:
+test result: FAILED. 0 passed; 9 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+error: test failed, to rerun pass `-p deltalake-core --test commit_witness`
+
+## 4. Draft 01's test in deltalake-core's own test module (--features datafusion), main 05b90103
+delta-rs @ 05b90103, cargo 1.96.0 (30a34c682 2026-05-25)
+running 4 tests
+test kernel::transaction::tests::append_with_lost_commit_response_commits_once ... ok
+test kernel::transaction::tests::delete_with_lost_commit_response_succeeds ... ok
+test kernel::transaction::tests::first_write_with_lost_commit_response_commits_once ... observed: the write reported Ok(Some(1))
+observed: v0 metaData id 84a033d5-15da-441c-9a25-fd7aa8262f8c
+observed: v0 add part-00000-81e8fc93-48ad-439d-93b9-1a58d8d8b003-c000.snappy.parquet
+observed: v1 metaData id 84a033d5-15da-441c-9a25-fd7aa8262f8c
+observed: v1 add part-00000-81e8fc93-48ad-439d-93b9-1a58d8d8b003-c000.snappy.parquet
+thread 'kernel::transaction::tests::first_write_with_lost_commit_response_commits_once' (4127136) panicked at crates/core/src/kernel/transaction/mod.rs:1941:9:
+assertion `left == right` failed
+test kernel::transaction::tests::lost_commit_response_on_last_attempt_succeeds ... ok
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1548 filtered out; finished in 0.38s
+error: test failed, to rerun pass `-p deltalake-core --lib`
+
+## 5. The same with draft 01's patch
+delta-rs @ 05b90103, cargo 1.96.0 (30a34c682 2026-05-25)
+running 4 tests
+test kernel::transaction::tests::append_with_lost_commit_response_commits_once ... ok
+test kernel::transaction::tests::delete_with_lost_commit_response_succeeds ... ok
+test kernel::transaction::tests::first_write_with_lost_commit_response_commits_once ... observed: the write reported Ok(Some(0))
+observed: v0 metaData id 7c365b58-11dd-4ef9-9d76-eb4fc9b39e40
+observed: v0 add part-00000-be434b75-3c23-424a-8e7d-9ccbffce9bf5-c000.snappy.parquet
+observed: v1 absent
+test kernel::transaction::tests::lost_commit_response_on_last_attempt_succeeds ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1548 filtered out; finished in 0.33s
+
+## 6. kernel::transaction lib tests, main 05b90103 + the test: without / with the patch
+issue01-main-patched-txn.log:test result: ok. 70 passed; 0 failed; 0 ignored; 0 measured; 1482 filtered out; finished in 2.42s
+issue01-main-txn.log:test result: FAILED. 69 passed; 1 failed; 0 ignored; 0 measured; 1482 filtered out; finished in 2.13s
+
+## 7. W1-W9 with FIXED=1 (assert the correct outcome) on main 05b90103 + draft 01's patch: only W5-W6 (the create race, PR #5140) fail
+test d1_w1_blind_append_commits_twice ...   [store] create-only PUT of _delta_log/00000000000000000001.json landed; the caller will see AlreadyExists
+  writer A was told: Ok(1)
+test d1_w2_append_vs_optimize_duplicates_rows ...   [store] create-only PUT of _delta_log/00000000000000000003.json landed; the caller will see AlreadyExists
+  writer A was told: Ok(3)
+test d1_w3_append_vs_delete_resurrects_rows ...   [store] create-only PUT of _delta_log/00000000000000000002.json landed; the caller will see AlreadyExists
+  writer A was told: Ok(2)
+test d1_w4_landed_delete_reported_as_conflict ...   [store] create-only PUT of _delta_log/00000000000000000002.json landed; the caller will see AlreadyExists
+  writer A was told: Ok(2)
+test d1_w9_lost_response_on_version_0 ...   [store] create-only PUT of _delta_log/00000000000000000000.json landed; the caller will see AlreadyExists
+  the only creator was told: Ok(Some(0))
+test d2_w5_create_if_not_exists_replaces_table_metadata ...   [store] create-only PUT of _delta_log/00000000000000000000.json held before it reaches the store
+  creator A was told: Ok(Some(2))
+test d2_w6_error_if_exists_succeeds_after_losing_the_race ...   [store] create-only PUT of _delta_log/00000000000000000000.json held before it reaches the store
+  creator A was told: Ok(Some(1))
+test d3_w7_overwrite_vs_optimize_keeps_old_data ...   [store] create-only PUT of _delta_log/00000000000000000003.json held before it reaches the store
+  writer A was told: Err(Transaction { source: CommitConflict(ConcurrentAppend) })
+test d3_w8_delete_all_vs_optimize_deletes_nothing ...   [store] create-only PUT of _delta_log/00000000000000000003.json held before it reaches the store
+  writer A was told: Err(Transaction { source: CommitConflict(ConcurrentAppend) })
+test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s

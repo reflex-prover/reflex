@@ -1,0 +1,122 @@
+diff --git a/protocols/kad/src/behaviour.rs b/protocols/kad/src/behaviour.rs
+index c1fa242d0..0f4221302 100644
+--- a/protocols/kad/src/behaviour.rs
++++ b/protocols/kad/src/behaviour.rs
+@@ -217,6 +217,33 @@ pub enum Caching {
+     Enabled { max_peers: u16 },
+ }
+ 
++/// The longest duration a [`Config`] setter keeps: 100 years of 365 days.
++///
++/// The behaviour adds the configured durations to clock readings (`Instant + Duration`),
++/// which panics on overflow. A longer duration is capped to this one: std documents
++/// durations of up to around one hundred years as safe to add on every platform.
++const MAX_CONFIG_DURATION: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
++
++/// Caps a duration at [`MAX_CONFIG_DURATION`]. A shorter duration is kept as it is.
++fn cap_duration(duration: Duration) -> Duration {
++    if duration > MAX_CONFIG_DURATION {
++        MAX_CONFIG_DURATION
++    } else {
++        duration
++    }
++}
++
++/// A periodic job's interval: capped, and a zero interval disables the job, as `None` does.
++/// A job cannot run every zero seconds: its `poll` asserts that the next run lies ahead.
++fn job_interval(interval: Option<Duration>) -> Option<Duration> {
++    let interval = cap_duration(interval?);
++    if interval.is_zero() {
++        None
++    } else {
++        Some(interval)
++    }
++}
++
+ impl Config {
+     /// Builds a new `Config` with the given protocol name.
+     pub fn new(protocol_name: StreamProtocol) -> Self {
+@@ -293,11 +320,11 @@ impl Config {
+     /// interval, to avoid premature expiration of records. The default is 36
+     /// hours.
+     ///
+-    /// `None` means records never expire.
++    /// `None` means records never expire. A TTL above 100 years is capped to it.
+     ///
+     /// Does not apply to provider records.
+     pub fn set_record_ttl(&mut self, record_ttl: Option<Duration>) -> &mut Self {
+-        self.record_ttl = record_ttl;
++        self.record_ttl = record_ttl.map(cap_duration);
+         self
+     }
+ 
+@@ -324,11 +351,12 @@ impl Config {
+     /// interval, to ensure persistence between re-publications. The default
+     /// is 1 hour.
+     ///
+-    /// `None` means that stored records are never re-replicated.
++    /// `None` means that stored records are never re-replicated, and so does a zero interval.
++    /// An interval above 100 years is capped to it.
+     ///
+     /// Does not apply to provider records.
+     pub fn set_replication_interval(&mut self, interval: Option<Duration>) -> &mut Self {
+-        self.record_replication_interval = interval;
++        self.record_replication_interval = job_interval(interval);
+         self
+     }
+ 
+@@ -342,21 +370,23 @@ impl Config {
+     /// This interval should be significantly shorter than the record TTL, to
+     /// ensure records do not expire prematurely. The default is 24 hours.
+     ///
+-    /// `None` means that stored records are never automatically re-published.
++    /// `None` means that stored records are never automatically re-published, and so does a
++    /// zero interval. An interval above 100 years is capped to it.
+     ///
+     /// Does not apply to provider records.
+     pub fn set_publication_interval(&mut self, interval: Option<Duration>) -> &mut Self {
+-        self.record_publication_interval = interval;
++        self.record_publication_interval = job_interval(interval);
+         self
+     }
+ 
+     /// Sets the TTL for provider records.
+     ///
+-    /// `None` means that stored provider records never expire.
++    /// `None` means that stored provider records never expire. A TTL above 100 years is
++    /// capped to it.
+     ///
+     /// Must be significantly larger than the provider publication interval.
+     pub fn set_provider_record_ttl(&mut self, ttl: Option<Duration>) -> &mut Self {
+-        self.provider_record_ttl = ttl;
++        self.provider_record_ttl = ttl.map(cap_duration);
+         self
+     }
+ 
+@@ -364,11 +394,12 @@ impl Config {
+     /// by the local node are re-published.
+     ///
+     /// `None` means that stored provider records are never automatically
+-    /// re-published.
++    /// re-published, and so does a zero interval. An interval above 100 years is capped to
++    /// it.
+     ///
+     /// Must be significantly less than the provider record TTL.
+     pub fn set_provider_publication_interval(&mut self, interval: Option<Duration>) -> &mut Self {
+-        self.provider_publication_interval = interval;
++        self.provider_publication_interval = job_interval(interval);
+         self
+     }
+ 
+@@ -431,8 +462,10 @@ impl Config {
+     /// least-recently (dis)connected node.
+     ///
+     /// * Default to `60` s.
++    /// * A timeout above 100 years is capped to it.
+     pub fn set_kbucket_pending_timeout(&mut self, timeout: Duration) -> &mut Self {
+-        self.kbucket_config.set_pending_timeout(timeout);
++        self.kbucket_config
++            .set_pending_timeout(cap_duration(timeout));
+         self
+     }
+ 

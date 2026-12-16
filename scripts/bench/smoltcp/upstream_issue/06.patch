@@ -1,0 +1,36 @@
+diff --git a/src/socket/tcp.rs b/src/socket/tcp.rs
+index 2b86f74..fd7a010 100644
+--- a/src/socket/tcp.rs
++++ b/src/socket/tcp.rs
+@@ -615,6 +615,12 @@ impl<'a> Socket<'a> {
+         if rx_capacity > (1 << 30) {
+             panic!("receiving buffer too large, cannot exceed 1 GiB")
+         }
++        // Sequence numbers are compared and advanced in `i32`, so the octets queued for
++        // transmission must stay well below 2**31.
++        #[cfg(not(target_pointer_width = "16"))] // Prevent overflow
++        if tx_buffer.capacity() > (1 << 30) {
++            panic!("transmit buffer too large, cannot exceed 1 GiB")
++        }
+         let rx_cap_log2 = mem::size_of::<usize>() * 8 - rx_capacity.leading_zeros() as usize;
+ 
+         Socket {
+@@ -636,7 +642,8 @@ impl<'a> Socket<'a> {
+             remote_last_ack: None,
+             remote_last_win: 0,
+             remote_win_len: 0,
+-            remote_win_shift: rx_cap_log2.saturating_sub(16) as u8,
++            // A buffer of exactly 2**30 octets would give 15; RFC 7323 limits the shift to 14.
++            remote_win_shift: rx_cap_log2.saturating_sub(16).min(14) as u8,
+             remote_win_scale: None,
+             remote_has_sack: false,
+             remote_mss: DEFAULT_MSS,
+@@ -1006,7 +1013,7 @@ impl<'a> Socket<'a> {
+         self.remote_last_win = 0;
+         self.remote_win_len = 0;
+         self.remote_win_scale = None;
+-        self.remote_win_shift = rx_cap_log2.saturating_sub(16) as u8;
++        self.remote_win_shift = rx_cap_log2.saturating_sub(16).min(14) as u8;
+         self.remote_mss = DEFAULT_MSS;
+         self.remote_last_ts = None;
+         self.ack_delay_timer = AckDelayTimer::Idle;
