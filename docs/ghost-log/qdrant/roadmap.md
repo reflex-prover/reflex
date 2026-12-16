@@ -948,3 +948,93 @@ fail. `qd9-vacuity` (`assert(false)` at the end of `theorem_exec_qdrant`) fails 
 not by a failed assertion, so it is weaker evidence than the others; `qd18-vacuity` fails by a failed assertion.
 The other controls of the script were not rerun; `qd12-vacuity` and `qd12-mv-vacuity` had lost their anchors in
 `plan.rs` before this step.
+
+## 19. QD19: the shard-key and peer operations (2026-12-15/16, the user: bring the five trusted plans in)
+
+Five plans were trusted since QD2-c and outside every theorem: `plan_create_shard_key`, `plan_drop_shard_key`,
+`plan_add_peer`, `plan_remove_peer`, `plan_remove_peer_from_collection`. QD19 gives the model their four
+operations (approved by the user; `spec.md` §6), verifies the five plans, and proves for each that an accepted plan
+is the model's step under stated premises, and so keeps P2. It does not bring them into the run of
+`theorem_exec_qdrant`.
+
+**Step 1: what Qdrant checks** (`findings.md`, "Findings from the shard-key and peer operations"). Read at the pin
+and probed with two tests on the unmodified pin (W16, W17; both fail on their intended P2 assertion):
+
+- `RemovePeer` removes the peer's replicas with no check for a shard's last source of truth (K6, witnessed at the
+  CSM level). The API handler refuses a peer that holds shards unless `force` is given, and `force` is documented
+  to do this: an observation, not a bug. A race between that check and the apply was read, not witnessed.
+- `DropShardKey` leaves the ordinary transfers of the dropped shards registered (K7, witnessed at the CSM level;
+  the proposer does not check it either). K3's shape.
+- `CreateShardKey` accepts an empty replica list (L15; Qdrant's TODO; the proposer never builds one), replicas in
+  `Partial` (L16; intended), and picks ids from the keys' lists, not from the shards (L17; shown on a constructed
+  state).
+
+**The model** (`model.rs`, `actions.rs`, `p2.rs`; `spec.md` §6). `CreateShardKey`, `DropShardKey`, `AddPeer`,
+`RemovePeer`, each with the guard P2 needs (new ids, non-empty lists and a source-giving state; no transfer names a
+dropped shard; no shard loses its last source). Four storage actions were added to the action alphabet
+(`PutShards`, `RemoveKey`, `AddPeer`, `RemovePeer`), and `op_coll` covers the two peer operations. No existing
+operation, guard or invariant changed, and no state field was added. `theorem_p2_step` covers the four.
+
+**The coupling** (`couple.rs`). `CreateAndRegisterShards` with any number of shards and `RemoveShardKey` are now
+read as model actions (`PutShards`, `RemoveKey`; before, the first was read only with one shard and the second not
+at all). `AddPeer` and `RemovePeer` change the peers, which the compared part keeps as addresses that `hstep`
+leaves alone; so they are read at a level of their own (`act_view_p`, `refines_p`, `theorem_plan_keeps_p2_p`) and
+the `_w` names and the compared-part machinery keep their meaning. `apply_action` proves the view after each of
+the four actions (a new postcondition for the peers' reading; proof text in the arms of `CreateAndRegisterShards`,
+`RemoveShardKey`, `AddPeer`, `RemovePeer`; no executable line changed).
+
+**The plans** (`csm/state/plan.rs`, `keys.rs`, `iter_chains.rs`; rewrites in `port-audit.md`, QD19). All five are
+verified at the default resource limit, with no `assume`, no `admit` and no resource-limit attribute. Eight
+trusted helpers were added (`port-audit.md`): five error constructors, the URI parse, the comparison of two shard
+keys, and `shard_id_add` for Qdrant's unchecked sum of shard ids.
+
+| plan | contract | premises of the refinement |
+|---|---|---|
+| `plan_add_peer` | an accepted plan refines `AddPeer` (`refines_p`); it is empty or one `AddPeer`; an error is a service error | none |
+| `plan_create_shard_key` | an accepted plan is one `CreateAndRegisterShards` and refines `CreateShardKey` as `create_key_view` reads it (the collection resolved, the ids from `key_base`, the default state from the node's `is_distributed` and the peers' versions) | `create_key_pre`: the ids fit `u32`; every placement entry lists a peer (L15); the state is a source of truth (L16); no shard has one of the new ids (L17) |
+| `plan_drop_shard_key` | an accepted plan refines `DropShardKey`; its actions create and drop no collection | `gate_w` and `drop_key_pre`: no resharding of the key's ring in progress; no transfer or move names a shard of the key (K7) |
+| `plan_remove_peer_from_collection` | with the peer idle in the collection, the actions are in the scope and lead to the model's `without_peer`; they create and drop no collection | `gate_w` and `peer_idle` |
+| `plan_remove_peer` | an accepted plan refines `RemovePeer` (`refines_p`) and ends with the `RemovePeer` action | `gate_w` and `remove_peer_pre`: in every collection the peer is idle and no shard loses its last source (K6) |
+
+`ConsensusStateMachine::plan` states them together (`keys::keys_refines`), and `keys::theorem_keys_p2` concludes
+P2 for one plan: from a state that satisfies the invariant, under the premises, the plan's actions lead to a state
+that satisfies it.
+
+**Not done, and why.**
+
+- *The run theorem.* The four operations are not in `m_pre` / `m_scoped`, `p3_scope` or the P1 scopes, so
+  `theorem_exec_qdrant` says nothing of a run that applies one (a peer's reading ends there, as before). For the
+  peer operations this is structural: Qdrant applies them through configuration-change entries only, the port's
+  handler of those is trusted, and the run excludes them (`no_conf_changes`). For the shard-key operations three
+  things are missing: the model's reading of `CreateShardKey` depends on the node's `is_distributed`, which
+  `op_view_w(s, o)` and `m_pre` do not carry; `p3_next` (the compared part after the operation, as a function) is
+  not defined for them; and the compared-part step `hstep` would have to be checked for `PutShards` and
+  `RemoveKey` along P3's proof.
+- *P1* (a replay after a crash) for the four operations: not attempted. `CreateShardKey` replayed after its one
+  action finds the key present and is rejected with a bad request (read in the plan, not run), which a replay
+  would have to read as done; that reading was not built.
+- *Forced aborts.* `DropShardKey` with a resharding of the key's ring in progress, and `RemovePeer` of a peer that
+  drives a resharding, call `plan_abort_resharding` with `force`, for which that function has no contract. The
+  plans' bodies are verified on those paths; their refinement is not. The model has the forced abort
+  (`abort_resharding_forced`) and P2 is proved for it.
+- *A peer in transfers or moves.* The model's `RemovePeer` aborts them; the plan's loop over the peer's transfers
+  is verified to run but not proved to refine the model (the premise `peer_idle` excludes it).
+- The witnesses are at the CSM level; none was run on a cluster or through the API. K6's race was not witnessed.
+- The VIR dump behind two figures of `verification-summary.md` was not redone (§5 there).
+
+**Controls** (`scripts/qdrant/negative_controls.py`, eight `qd19-*`): the model's P2 proof fails without each of
+the four guards in bold in `spec.md` §6 (empty replica list, state, a named shard, the last source); the
+refinements fail without the premises on new ids, on named shards and on the last source; `assert(false)` at the
+end of `RemovePeer`'s refinement lemma fails.
+
+**What ran (2026-12-16).** Code of commit `a40d2347` (branch `qdrant-ops`, with `origin/main` 14e50287 merged in),
+Verus 0.2026.12.11 with `--cfg vstd_hash_wf`, default resource limit, whole crate
+(`verus --crate-type=dylib --expand-errors --cfg vstd_hash_wf src/lib.rs`): 13,482 verified, 0 errors, exit 0, no
+trigger notes (14e50287 alone: 13,435). The four lints and `trust_loc.py qdrant --groups` exit 0. The eight
+`qd19-*` controls were run on `a40d2347` (module runs) and all fail, seven by a failed assertion or precondition
+at the place the mutation aims at (`evidence/qd19-controls.txt`). In the run of `qd19-drop-pre` the intended
+assertion in `plan_drop_shard_key` fails, and `plan_set_shard_replica_state`, which the mutation does not touch,
+also exceeded the resource limit once; it verifies on the unmutated tree (three runs: one module run, two
+whole-crate runs), so its margin under the default limit is small. The other controls of the script were not
+rerun.
+

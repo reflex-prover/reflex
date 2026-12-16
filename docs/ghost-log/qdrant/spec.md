@@ -147,3 +147,29 @@ in progress (`touch_related`).
 **Not yet.** A deactivated replica in a resharding state that also takes part in a move of an earlier resharding; P1 for the five operations and
 the moves, and for a deactivation that aborts a resharding (P1's scope for `SetShardReplicaState` is
 "no resharding in progress when a replica is deactivated", `quiet_for`).
+
+## 6. Shard keys and peers (QD19, 2026-12-15)
+
+Four operations, approved by the user. No field was added to the state (`CState.peers`, `Coll.keys` were there).
+
+| Operation | Accepted when | Effect |
+|---|---|---|
+| `CreateShardKey(c, key, shards, state)` | the collection uses custom sharding (`!auto`); the key is new; `shards` lists at least one shard; every listed shard is new, lists at least one peer and known peers only; **`state` makes a replica a source of truth** (`active` or `founding`) | each listed shard is created with a replica in `state` on each of its peers; the key lists the shards (`add_key`) |
+| `DropShardKey(c, key)` | custom sharding; a resharding of the key's ring, if one is in progress, can be aborted (`key_aborted`: at any stage; a scale-up's new shard is named by no transfer); **no registered transfer or move names a shard of the key** (`key_unnamed`) | that resharding aborted; the key and the shards it lists removed (`remove_key`); an unknown key changes nothing more |
+| `AddPeer(peer)` | always | `peers` gains the peer |
+| `RemovePeer(peer)` | in every collection (`remove_peer_step`): the resharding the peer drives and the moves of the peer can be aborted, and **no shard loses its last source of truth** (`keeps_sources`) | per collection (`remove_peer_outcome`): the resharding the peer drives aborted at any stage; the peer's moves unregistered, the resharding in progress aborted with them; the peer's transfers aborted and its replicas removed (`without_peer`); then `peers` loses the peer |
+
+The guards in bold are the ones Qdrant's planner does not check (`findings.md`, K6, K7, L15, L16); they are
+premises of the plans' refinement, as S1 and R2 are for the earlier operations. `CreateShardKey` takes the new
+shards and their state as the operation's arguments: which ids the planner picks and which default state it
+takes are the code's, read by the coupling (`keys.rs`, `create_key_view`).
+
+What changed beside the four operations:
+
+- `actions.rs`: four storage actions, `PutShards` (several shards created and listed under a key at once, the
+  reading of `CreateAndRegisterShards` with more or fewer than one shard), `RemoveKey`, `AddPeer`, `RemovePeer`.
+  Qdrant has these actions; the model's action alphabet did not.
+- `model.rs`: `op_coll` gives the empty name for the two peer operations (they belong to no collection); `step`
+  handles them before the per-collection case. No existing operation, guard or invariant changed; `safety.rs`
+  (`inv`, `p2`) is as it was, and `p2.rs` gains the cases (`lemma_create_key`, `lemma_drop_key`,
+  `lemma_remove_peer` and their helpers).

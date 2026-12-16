@@ -1,0 +1,19 @@
+== qd19-create-empty (P2 in the model: a shard key created with a shard that lists no peer (L15: Qdrant's planner accepts it)): verification results:: 34 verified, 1 errors
+   assertion failed  @ src/protocol/Qdrant/p2.rs:678:20
+== qd19-create-state (P2 in the model: a shard key created with replicas in a state that is no source of truth (L16: `Partial`)): verification results:: 34 verified, 1 errors
+   assertion failed  @ src/protocol/Qdrant/p2.rs:674:17
+== qd19-create-fresh (the refinement: a new shard key's ids taken by shards under no key (L17: the plan replaces them)): verification results:: 9 verified, 1 errors
+   assertion failed  @ src/ports/qdrant/keys.rs:207:16
+== qd19-drop-named (P2 in the model: a shard key dropped while a registered transfer names one of its shards (K7)): verification results:: 34 verified, 1 errors
+   precondition not satisfied  @ src/protocol/Qdrant/p2.rs:806:5
+== qd19-drop-pre (the refinement: `plan_drop_shard_key` without the premise that no transfer names a shard of the key (K7)): verification results:: 74 verified, 2 errors
+   assertion failed  @ src/ports/qdrant/csm/state/plan.rs:1346:24
+   function body check: resource limit (rlimit) exceeded; consider rerunning with `--profile` for more details  @ src/ports/qdrant/csm/state/plan.rs:3709:5
+== qd19-remove-source (P2 in the model: a peer removed while it holds a shard's last source of truth (K6)): verification results:: 34 verified, 1 errors
+   precondition not satisfied  @ src/protocol/Qdrant/p2.rs:854:5
+== qd19-remove-pre (the refinement: `plan_remove_peer` without the premise that no shard loses its last source (K6)): verification results:: 9 verified, 1 errors
+   assertion failed  @ src/ports/qdrant/keys.rs:390:9
+== qd19-vacuity (vacuity: the premises of `RemovePeer`'s refinement do not prove false): verification results:: 9 verified, 1 errors
+   assertion failed  @ src/ports/qdrant/keys.rs:397:12
+all controls fail as expected
+EXIT 0
