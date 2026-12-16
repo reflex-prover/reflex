@@ -858,6 +858,30 @@ pub open spec fn set_op_view(s: ClusterState, op: SetShardReplicaState) -> qm::O
     }
 }
 
+/// [QD18] `plan_set_shard_replica_state`: the proof's ghost values that the abort loop leaves alone (`plan.rs`,
+/// `set_loop_inv`). `g0`, `cs` and `coll0` are the state's view, the collection and its view; `p4`, `quiet`, `slice`,
+/// `sr` and `w3d` name the scopes of the postcondition's clauses; `took`, `rs`, `tm` and `one4` say what the
+/// deactivation aborts first; `acts4` and `c4` are the actions before the loop and what they leave; `bst` and `a`
+/// are the collection the loop starts from and its view.
+pub ghost struct SetGhost {
+    pub g0: m::CState,
+    pub cs: String,
+    pub coll0: m::Coll,
+    pub p4: bool,
+    pub one4: bool,
+    pub acts4: Seq<Action>,
+    pub c4: m::Coll,
+    pub quiet: bool,
+    pub slice: bool,
+    pub sr: bool,
+    pub w3d: bool,
+    pub took: bool,
+    pub rs: bool,
+    pub tm: bool,
+    pub bst: State,
+    pub a: m::Coll,
+}
+
 /// A replica change of `UpdateCollection` (only removals exist).
 pub open spec fn change_shard(ch: Change) -> ShardId {
     ch->Remove_0

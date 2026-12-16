@@ -18,7 +18,7 @@ Everything here is read from the code at `241f1408` (2026-12-15): the trusted it
 |---|---:|
 | Specification | 794 |
 | Verified implementation | 3,537 |
-| Proof | 12,566 |
+| Proof | 12,794 |
 | Trusted code (§2, "Size in lines") | 430 |
 | To audit for I/O (message readings and wrapper clauses) | 171 |
 
@@ -27,7 +27,7 @@ non-proof lines of the cluster-metadata model and of the apply layer's distribut
 the model's safety proof (744 lines, `safety.rs` and `p2.rs`) is in no row. *Verified implementation*: the
 executable lines inside `verus!`, outside the unverified functions. *Proof*: the protocol-side log instance
 (493: `dist_log.rs` and `dist_compose.rs`, which also holds the apply layer's safety theorem) and the
-implementation side (12,073): every verification line in the ported code and the port's proof modules. The
+implementation side (12,301): every verification line in the ported code and the port's proof modules. The
 script's own "trusted" and "ported, unverified" columns (1,401 and 175) are counted by file and are not the
 "Trusted code" row, which is counted by item (§2).
 
@@ -160,8 +160,7 @@ filters of a replica's transfers, which decide what a deactivation aborts, among
 they are loops with the same result, verified against their contracts (`iter_chains.rs`, `plan.rs`;
 `port-audit.md`, QD18).
 
-Not in the count: the code outside the `verus!` blocks (175 lines by `paper_table.py`). One function verifies
-above Verus's default resource limit: `plan_set_shard_replica_state` (`rlimit(40)`).
+Not in the count: the code outside the `verus!` blocks (175 lines by `paper_table.py`).
 
 **Size in lines: 430.** The bodies of the port's own unverified functions that hold logic are 328 lines in 23
 functions: the groups of T5 (273, 41, 7, 7). The external APIs particular to this case are 102 lines in
@@ -252,7 +251,8 @@ Not assumptions: places the theorems do not reach.
 
 ## 5. Where the numbers come from
 
-All from the tree at `241f1408`.
+All from the tree at `241f1408`; the sizes from `c32873ab` (`plan_set_shard_replica_state` at the default
+resource limit: 228 more proof lines, no other figure moved).
 
 - The sizes: `python3 scripts/locality/paper_table.py`, the `qdrant` row.
 - The trusted items: `python3 scripts/locality/trust_loc.py qdrant` (149 items; `--items` lists them).
@@ -273,7 +273,7 @@ From reading, not from a tool: the statements of §1, the nine duties, the group
 Not done:
 
 - The negative controls were not rerun after the iterator chains were verified. (The whole crate, with QD18's
-  theorem and the verified chains together, on Verus 0.2026.12.11: 13,351 verified, 0 errors.)
+  theorem and the verified chains together, on Verus 0.2026.12.11: 13,353 verified, 0 errors.)
 - The unverified bodies were not compared with their contracts one by one.
 - Whether Qdrant's host as it is can meet D1 and D2 was not examined.
 - The witnesses of `findings.md` are at the CSM level; none was run on a cluster.

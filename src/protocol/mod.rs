@@ -57,3 +57,4 @@ pub mod ghost_log_tickets_env; // [T-env] one open action with the environment's
 // scripts/verify_tlaps_bench_manual.sh (default rlimit, zero trigger notes).
 // Keep this expensive benchmark out of the main crate so PR/push CI, daily
 // verification, and the Verita entry point do not run it.
+pub mod Pqsee;

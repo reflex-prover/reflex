@@ -23,7 +23,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORTS = os.path.join(HERE, '..', 'src', 'ports')
 
-CASES = ['raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -43,6 +43,9 @@ STRICT = {'raftrs': {'H', 'IO', 'K', 'MSG'}}
 
 # (case, file under the case's port, Struct.field) -> (kind, why)
 TABLE = {
+    ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
+    ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
+    ('pqsee', 'coupling.rs', 'Journal.log'): ('H', 'one closed capture log per observer epoch'),
     # raft-rs (A14 H: five fields since H3, the I/O record since A19)
     ('raftrs', 'raft.rs', 'Raft.log'): ('H', 'the ghost log'),
     ('raftrs', 'raft.rs', 'Raft.c'): ('K', 'the spec constants'),

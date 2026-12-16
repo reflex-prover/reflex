@@ -31,7 +31,7 @@ are correct, without rewriting them.
 * ReFlex makes formal proofs **auditable**. Only 2.2% of the proof needs a human to review (thanks to the refinement structure). 
 * ReFlex is **efficient**. Verifying real-world systems takes a few hours with one Claude subscription.
 
-We used ReFlex to verify nine open-source projects (see [Verified Systems](#verified-systems)):
+The original nine projects in [Verified Systems](#verified-systems) had these results.
 * Bugs found: 72 (53 were unknown)
 * Token cost: one person with one Claude subscription, 8 to 42 hours per system
 * Human effort: Review 2.2% of the proof
@@ -66,6 +66,7 @@ version.
 | [quinn](https://github.com/quinn-rs/quinn) | quinn-proto stream layer and flow control | RFC 9000 streams |
 | [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol |
 | [Qdrant](https://github.com/qdrant/qdrant) | ConsensusStateMachine (cluster metadata) | Metadata operations and the crash rule |
+| [PQSee](https://github.com/ncsa/pqsee) | [Corrected pqsee-rs capture port](docs/ghost-log/pqsee/verification-summary.md) | Passive TCP delivery, TLS framing and errors, QUIC CRYPTO overlap and first-handshake output |
 
 This [document](docs/verified-systems.md) provides detailed information of the verification results.
 

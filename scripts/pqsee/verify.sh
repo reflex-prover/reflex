@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Reproduce the case checks. The repository-wide scons and CI jobs are separate.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export VERUS_BIN=$(command -v "${VERUS_BIN:-verus}")
+VERUS_BIN=$(realpath "$VERUS_BIN")
+"$VERUS_BIN" --version
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Require every proof-bearing module and verify the top theorem directly.
+args=()
+modules=(protocol::Pqsee::{model,safety,compose}
+         ports::pqsee::{coupling,entries,record,trace,io,exec_bridge}
+         ports::pqsee::capture::{handshake,tcp,tls,udp,std_ops,ranges})
+for m in "${modules[@]}"; do
+    args+=(--verify-only-module "$m")
+done
+scripts/pqsee/check.sh "${args[@]}" 2>&1 | tee "$tmp/case"
+for m in "${modules[@]}"; do
+    grep -Fxq "note: verifying module $m" "$tmp/case"
+done
+grep -q 'verification results:: 81 verified, 0 errors' "$tmp/case"
+scripts/pqsee/check.sh --verify-only-module ports::pqsee::exec_bridge \
+    --verify-function theorem_exec_pqsee 2>&1 | tee "$tmp/top"
+grep -q 'verification results:: 1 verified, 0 errors' "$tmp/top"
+
+scripts/pqsee/steps.sh
+python3 scripts/statematch_lint.py
+python3 scripts/ghost_fields_lint.py
+python3 scripts/io_boundary_lint.py
+scripts/pqsee/differential.py
+scripts/pqsee/negative_controls.py
+
+# Test a fresh copy of the corrected Rust sources too.
+git -C third_party/pqsee archive HEAD src/pqsee-rs | tar -x -C "$tmp"
+patch="$PWD/third_party/pqsee-oversize.patch"
+(
+    cd "$tmp"
+    git apply "$patch"
+    cd src/pqsee-rs
+    ./verify-verus.sh "$VERUS_BIN"
+    rustup run 1.100.1 cargo test --locked
+)

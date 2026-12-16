@@ -1,0 +1,214 @@
+//! PQSee capture/tcp.rs, Apache-2.0. See port-audit.md.
+use super::std_ops::*;
+use std::collections::BTreeMap;
+use vstd::prelude::*;
+use vstd::std_specs::btree::btree_map_wf;
+use crate::protocol::Pqsee::model::*;
+
+verus! {
+broadcast use vstd::std_specs::btree::group_btree_axioms;
+
+const MAX_PENDING: usize = 4 << 20;
+
+pub struct Endpoint {
+    pub next_seq: Option<u32>,
+    pub next: u64,
+    pub pending: Blocks,
+    pub pending_bytes: usize,
+    pub lost: bool,
+    pub size: u64,
+}
+
+pub open spec fn weight(m: BlocksView) -> nat
+    decreases m.dom().len(),
+{
+    if m.dom().len() == 0 { 0 } else {
+        let k = m.dom().choose();
+        m[k]@.len() + weight(m.remove(k))
+    }
+}
+
+proof fn cut(m: BlocksView, k: u64)
+    requires m.contains_key(k),
+    ensures weight(m) == weight(m.remove(k)) + m[k]@.len(),
+    decreases m.dom().len(),
+{
+    let j = m.dom().choose();
+    assert(m.dom().len() > 0);
+    assert(m.contains_key(j));
+    if j != k {
+        cut(m.remove(j), k);
+        cut(m.remove(k), j);
+        assert(m.remove(j).remove(k) =~= m.remove(k).remove(j));
+    }
+}
+
+pub open spec fn chunk_views(v: Seq<Vec<u8>>) -> Seq<Bytes> {
+    v.map_values(|x: Vec<u8>| x@)
+}
+
+proof fn extend(pos: int, v: Seq<Vec<u8>>, x: Vec<u8>, obs: Set<Piece>, p: Piece)
+    requires
+        contiguous(pos,chunk_views(v),obs), obs.contains(p),
+        p.0 <= pos + span(chunk_views(v)) < p.0 + p.1.len(),
+        x@ == p.1.skip(pos + span(chunk_views(v)) - p.0),
+    ensures contiguous(pos,chunk_views(v.push(x)),obs), span(chunk_views(v.push(x))) == span(chunk_views(v)) + x@.len(),
+{
+    let xs = chunk_views(v.push(x));
+    assert(xs.drop_last() =~= chunk_views(v));
+    assert(xs.last() == x@);
+}
+
+impl Endpoint {
+    pub open spec fn well(&self, obs: Set<Piece>) -> bool {
+        &&& btree_map_wf(&self.pending)
+        &&& self.pending_bytes == weight(self.pending@)
+        &&& self.pending_bytes <= 4194304
+        &&& forall|k:u64| #[trigger] self.pending@.contains_key(k) ==>
+            obs.contains((k as int,self.pending@[k]@)) && self.pending@[k]@.len() > 0
+    }
+    pub open spec fn view_at(&self, obs: Set<Piece>) -> Tcp {
+        Tcp { pos: self.next as int, seq: self.next_seq, lost: self.lost, observed: obs }
+    }
+    pub fn new(seq: Option<u32>) -> (r: Self)
+        ensures r.well(Set::empty()), State::Tcp(r.view_at(Set::empty())) == start(Kind::Tcp(seq)),
+    {
+        Self { next_seq: seq, next: 0, pending: BTreeMap::new(), pending_bytes: 0, lost: false, size: 0 }
+    }
+
+    pub(in crate::ports::pqsee) fn accept(&mut self, seq: u32, data: &[u8], Ghost(obs): Ghost<Set<Piece>>) -> (r: Vec<Vec<u8>>)
+        requires old(self).well(obs), old(self).next <= 0x7fff_fffe_0000_0000int,
+            0 < data.len() <= 0xffff_ffffint,
+        ensures ({
+            let t = old(self).view_at(obs);
+            let seen = observe(t,seq,data@);
+            &&& self.well(seen)
+            &&& tcp_step(t,self.view_at(seen),seq,data@,chunk_views(r@))
+            &&& t.seq is Some && t.pos + delta(seq,t.seq.unwrap()) > t.pos &&
+                old(self).pending_bytes + data.len() > 4194304 ==> self.lost
+        }),
+    {
+        let ghost t = self.view_at(obs); let ghost original = data@;
+        let ghost seen = observe(t,seq,data@);
+        let Some(next_seq) = self.next_seq else {
+            return Vec::new();
+        };
+        let wrapped = seq.wrapping_sub(next_seq);
+        #[verifier::truncate]
+        let signed = wrapped as i32;
+        proof {
+            let d = seq as int - next_seq as int;
+            if seq < next_seq { assert(wrapped as int == d + 4294967296); }
+            else { assert(wrapped as int == d); }
+            if wrapped <= 2147483647 { assert(signed as int == wrapped as int); }
+            else {
+                assert((wrapped as i32) as i64 == wrapped as i64 - 4294967296i64)
+                    by (bit_vector) requires wrapped > 2147483647u32;
+            }
+            assert(signed as int == delta(seq,next_seq));
+        }
+        let offset = self.next as i64 + signed as i64;
+        let end = offset + data.len() as i64;
+        let ghost piece = (offset as int,data@);
+        proof {
+            assert(offset as int == t.pos + delta(seq,next_seq));
+            assert(seen.contains(piece));
+            assert(self.well(seen));
+        }
+        if end > 0 {
+            self.size = self.size.max(end as u64);
+        }
+        if self.lost || end <= self.next as i64 {
+            return Vec::new();
+        }
+        let (offset, data) = if offset < self.next as i64 {
+            (self.next, &data[(self.next as i64 - offset) as usize..])
+        } else {
+            (offset as u64, data)
+        };
+        if offset > self.next {
+            proof { assert(MAX_PENDING == 4194304) by (compute); assert(data@ == original); }
+            if self.pending_bytes + data.len() > MAX_PENDING {
+                self.lost = true;
+                self.pending.clear();
+                self.pending_bytes = 0;
+                proof { assert(self.pending@.dom().len() == 0); assert(self.well(seen)); }
+            } else if !self.pending.contains_key(&offset) {
+                let ghost was = self.pending@;
+                self.pending_bytes += data.len();
+                self.pending.insert(offset, copy_bytes(data));
+                proof {
+                    cut(self.pending@,offset);
+                    assert(self.pending@.remove(offset) =~= was);
+                    assert(self.pending@[offset]@ == piece.1);
+                    assert(self.pending_bytes == weight(self.pending@));
+                    assert forall|k:u64| #[trigger] self.pending@.contains_key(k) implies
+                        seen.contains((k as int,self.pending@[k]@)) && self.pending@[k]@.len() > 0 by {
+                        if k != offset { assert(was.contains_key(k)); }
+                    }
+                    assert(self.well(seen));
+                }
+            }
+            proof {
+                assert(self.well(seen));
+                assert(self.next_seq == shifted(t.seq,0));
+                assert(old(self).pending_bytes + original.len() > 4194304 ==> self.lost);
+                assert(chunk_views(seq![]) =~= seq![]);
+                assert(tcp_step(t,self.view_at(seen),seq,original,seq![]));
+            }
+            return Vec::new();
+        }
+        let mut chunks = Vec::new();
+        let head = copy_bytes(data);
+        proof {
+            assert(head@ =~= piece.1.skip(t.pos-piece.0));
+            extend(t.pos,chunks@,head,seen,piece);
+        }
+        chunks.push(head);
+        self.advance(data.len());
+        loop
+            invariant
+                self.well(seen), !self.lost, !t.lost,
+                t.seq == Some(next_seq), delta(seq,next_seq) <= 0,
+                seen == observe(t,seq,original),
+                contiguous(t.pos,chunk_views(chunks@),seen),
+                self.next == t.pos + span(chunk_views(chunks@)),
+                self.next_seq == shifted(t.seq,span(chunk_views(chunks@))),
+                self.next + self.pending_bytes <= u64::MAX,
+            decreases self.pending@.dom().len(),
+        {
+            let Some(at) = first(&self.pending) else { break };
+            if at > self.next {
+                break;
+            }
+            let ghost before = self.pending@;
+            proof { cut(before,at); }
+            let block = self.pending.remove(&at).expect("pending block");
+            self.pending_bytes -= block.len();
+            let skip = (self.next - at) as usize;
+            if skip < block.len() {
+                self.advance(block.len() - skip);
+                let x = copy_bytes(&block[skip..]);
+                proof {
+                    assert(x@ =~= block@.skip(skip as int));
+                    extend(t.pos,chunks@,x,seen,(at as int,block@));
+                }
+                chunks.push(x);
+            }
+        }
+        chunks
+    }
+
+    fn advance(&mut self, len: usize)
+        requires old(self).next + len <= u64::MAX, len <= u32::MAX,
+        ensures self.next == old(self).next + len,
+            self.next_seq == shifted(old(self).next_seq,len as int),
+            *self == (Self { next: self.next, next_seq: self.next_seq, ..*old(self) }),
+    {
+        self.next += len as u64;
+        self.next_seq = match self.next_seq {
+            Some(s) => Some(s.wrapping_add(len as u32)), None => None,
+        };
+    }
+}
+} // verus!
