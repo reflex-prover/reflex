@@ -15,6 +15,7 @@ stream layer (`connection/streams` and the assembler) with [Verus](https://githu
 model of RFC 9000's stream states and flow control (§2–4). For `stream_freed`, the verifier could not prove that
 `self.send_streams -= 1` does not underflow: nothing ties a freed send half to an earlier increment. The tests below
 reproduce it on main.
+The verified port and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/quinn`](https://github.com/reflex-prover/reflex/tree/main/src/ports/quinn), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/quinn/verification-summary.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
 **LLM disclosure:** LLM tools helped us write the proof annotations, the tests and this text. The finding itself
 comes from the verifier.
 

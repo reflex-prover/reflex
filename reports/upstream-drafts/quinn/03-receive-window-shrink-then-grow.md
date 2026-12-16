@@ -13,6 +13,7 @@ model of RFC 9000's stream states and flow control (§2–4). Its flow-control p
 exceeds the largest receive window configured plus the data consumed. For `StreamsState::set_receive_window`, the
 verifier could not prove this property. It failed only in the growing branch, and only while a shrink debt is
 outstanding. The test below reproduces the failure on main.
+The verified port and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/quinn`](https://github.com/reflex-prover/reflex/tree/main/src/ports/quinn), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/quinn/verification-summary.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
 **LLM disclosure:** LLM tools helped us write the proof annotations, the test and this text. The finding itself
 comes from the verifier.
 

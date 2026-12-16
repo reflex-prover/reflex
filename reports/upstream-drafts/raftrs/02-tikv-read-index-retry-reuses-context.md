@@ -10,6 +10,7 @@ against an abstract Raft specification with [Verus](https://github.com/verus-lan
 linearizable needs each read context to be used at most once per leader term, as raft-rs's `ReadState` docs also
 ask ("given a unique id as request_ctx"). Checking TiKV against that requirement found the retry below. The test
 below reproduces the stale read in TiKV's integration test framework.
+The verified port and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/raftrs`](https://github.com/reflex-prover/reflex/tree/main/src/ports/raftrs), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/raftrs/verification-summary.md) and [the record of the verified fixes](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/raftrs/fixes.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
 
 **LLM disclosure:** LLM tools helped us write the proof annotations, the test and this text. The finding itself
 comes from the verification.
