@@ -1,0 +1,8 @@
+TiKV master 83b716fd, cargo test -p tikv --lib storage:: -- --test-threads 16, 2026-12-16
+== p01 (the patch of draft 01) applied alone
+test storage::txn::actions::acquire_pessimistic_lock::tests::test_stale_lock_request_after_own_commit_is_refused ... ok
+test result: ok. 452 passed; 0 failed; 1 ignored; 0 measured; 355 filtered out; finished in 17.20s
+== p03 (the patch of draft 03) applied alone
+test storage::txn::actions::prewrite::tests::test_pessimistic_async_min_commit_ts_above_converted_lock ... ok
+test result: FAILED. 451 passed; 1 failed; 1 ignored; 0 measured; 355 filtered out; finished in 17.16s
+p03: one earlier run had 1 failure, storage::tests::test_write_admission_delay_past_deadline_is_not_scheduled (an elapsed-time assertion); it passed in the rerun of the suite and in 5 of 5 runs alone.

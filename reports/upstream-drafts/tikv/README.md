@@ -82,3 +82,10 @@ Not drafted:
   open without a maintainer's review. pingcap/tidb#43540, tikv/client-go#2062 and tikv/tikv#19891 are closed.
 - *What is left for us.* No draft should go out as a new issue. What the upstream issues lack and we have: the
   reproduction programs, and the verified patches with tests for #20498 (01) and #20499 (03).
+
+**Posted 2026-12-16** (the user's decision): two comments, `comment-20498.md` on tikv/tikv#20498 (draft 01's program
+and patch) and `comment-20499.md` on tikv/tikv#20499 (draft 03's). Each opens by saying that we found the same issue
+independently while verifying the transaction layer, and carries a **Verified version** paragraph that links the
+public port. Before posting, each patch was applied alone to master `83b716fd` and `cargo test -p tikv --lib storage::`
+was run (452 passed, 1 ignored; `patches/test-logs/master-83b716fd-2026-12-16.txt`). The client programs were not
+re-run; the comments say they ran on v8.5.8. Nothing was posted on #20497, #20500 or #20501.
