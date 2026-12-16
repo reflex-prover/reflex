@@ -11,10 +11,12 @@ against an abstract Raft specification with [Verus](https://github.com/verus-lan
 voter of its configuration start an election, and for `hup` the verifier could not prove that the node is one.
 The test below reproduces the panic on master.
 
+**Verified version.** The verified port of raft-rs and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/raftrs`](https://github.com/reflex-prover/reflex/tree/main/src/ports/raftrs), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/raftrs/verification-summary.md) and [the record of the verified fixes](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/raftrs/fixes.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
+
 **LLM disclosure:** LLM tools helped us write the proof annotations, the test and this text. The finding itself
 comes from the verifier.
 
-**Where.** `src/raft.rs` on master ad13f3d. `hup` (line 1539) checks only the leader role and unapplied
+**Where.** `src/raft.rs` on master b7a2521a. `hup` (line 1622) checks only the leader role and unapplied
 configuration changes before campaigning:
 
 ```rust
@@ -34,7 +36,7 @@ fn hup(&mut self, transfer_leader: bool) {
 }
 ```
 
-`become_leader`, line 1256:
+`become_leader`, line 1339:
 
 ```rust
 let id = self.id;
@@ -48,7 +50,7 @@ self.mut_prs().get_mut(id).unwrap().become_replicate();
    elects node 1, which panics:
 
 ```
-thread 'removed_node_asked_to_campaign_aborts_on_winning' (2840675) panicked at src/raft.rs:1256:36:
+thread 'removed_node_asked_to_campaign_aborts_on_winning' (2840675) panicked at src/raft.rs:1339:36:
 called `Option::unwrap()` on a `None` value
 ```
 
@@ -203,7 +205,7 @@ configuration). We have not verified the narrower check. Our specification lets 
 a learner's campaign is outside it. Its effect on the panic is direct, though: it requires the progress that
 `become_leader` unwraps.
 
-On master ad13f3d with either patch, raft-rs's own tests pass (`cargo test --all`, 271 tests). The reproduction
+On master b7a2521a with either patch, raft-rs's own tests pass (`cargo test --all`, 282 tests). The reproduction
 above expects the panic, so with a patch it fails, as it should: node 1 stays a follower. The regression test below
 asserts the fixed behaviour: node 1 stays a follower after `campaign()`, starts no election, and node 2 stays
 leader. It passes with either patch:
@@ -308,12 +310,12 @@ fn removed_node_asked_to_campaign_stays_follower() {
 
 </details>
 
-<details><summary>Patch against master ad13f3d (the narrower check)</summary>
+<details><summary>Patch against master b7a2521a (the narrower check)</summary>
 
 ```diff
 --- a/src/raft.rs
 +++ b/src/raft.rs
-@@ -1545,6 +1545,13 @@
+@@ -1628,6 +1628,13 @@
              return;
          }
  
@@ -331,12 +333,12 @@ fn removed_node_asked_to_campaign_stays_follower() {
 
 </details>
 
-<details><summary>Patch against master ad13f3d (etcd's check, the one we verified)</summary>
+<details><summary>Patch against master b7a2521a (etcd's check, the one we verified)</summary>
 
 ```diff
 --- a/src/raft.rs
 +++ b/src/raft.rs
-@@ -1545,6 +1545,11 @@
+@@ -1628,6 +1628,11 @@
              return;
          }
  

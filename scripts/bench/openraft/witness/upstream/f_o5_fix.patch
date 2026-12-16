@@ -1,20 +1,8 @@
---- a/openraft/src/engine/log_id_list.rs
-+++ b/openraft/src/engine/log_id_list.rs
-@@ -279,8 +279,10 @@
-         let upto_index = upto.index();
- 
-         // When installing snapshot it may need to purge across the `last_log_id`.
-+        //
-+        // `upto` may be smaller than the last log id: a snapshot whose last included entry belongs to an
-+        // older term can reach past uncommitted entries of a newer term, which it replaces.
-         if upto_index >= self.last().next_index() {
--            debug_assert!(Some(upto) > self.last());
-             self.purged = Some(upto.clone());
-             self.key_log_ids.clear();
-             return;
+diff --git a/openraft/src/engine/handler/following_handler/install_snapshot_test.rs b/openraft/src/engine/handler/following_handler/install_snapshot_test.rs
+index 6ceffb86..766d9da6 100644
 --- a/openraft/src/engine/handler/following_handler/install_snapshot_test.rs
 +++ b/openraft/src/engine/handler/following_handler/install_snapshot_test.rs
-@@ -526,3 +526,70 @@
+@@ -781,3 +781,70 @@ fn test_install_snapshot_conflict_at_committed_index() {
          snapshot: (),
      });
  }
@@ -85,3 +73,19 @@
 +
 +    Ok(())
 +}
+diff --git a/openraft/src/engine/log_id_list.rs b/openraft/src/engine/log_id_list.rs
+index 86a66913..5c6f8640 100644
+--- a/openraft/src/engine/log_id_list.rs
++++ b/openraft/src/engine/log_id_list.rs
+@@ -283,8 +283,10 @@ where CLID: RaftCommittedLeaderId
+         let upto_index = upto.index();
+ 
+         // When installing snapshot it may need to purge across the `last_log_id`.
++        //
++        // `upto` may be smaller than the last log id: a snapshot whose last included entry belongs to an
++        // older term can reach past uncommitted entries of a newer term, which it replaces.
+         if self.last().is_none_or(|last| upto_index > last.index()) {
+-            debug_assert!(Some(upto) > self.last());
+             self.purged = Some(upto.clone());
+             self.key_log_ids.clear();
+             return;

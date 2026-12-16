@@ -2,7 +2,7 @@ diff --git a/quinn-proto/src/connection/streams/state.rs b/quinn-proto/src/conne
 index 4795a9cb..9f520297 100644
 --- a/quinn-proto/src/connection/streams/state.rs
 +++ b/quinn-proto/src/connection/streams/state.rs
-@@ -920,9 +920,17 @@ impl StreamsState {
+@@ -929,9 +929,17 @@ impl StreamsState {
          let receive_window = receive_window.into();
          let mut expanded = false;
          if receive_window > self.receive_window {

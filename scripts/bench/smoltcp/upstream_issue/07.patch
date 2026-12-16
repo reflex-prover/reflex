@@ -1,0 +1,18 @@
+diff --git a/src/socket/tcp.rs b/src/socket/tcp.rs
+index 2b86f74..642000e 100644
+--- a/src/socket/tcp.rs
++++ b/src/socket/tcp.rs
+@@ -270,7 +270,12 @@ impl RttEstimator {
+         if let Some((sent_timestamp, sent_seq)) = self.timestamp
+             && seq >= sent_seq
+         {
+-            self.sample((timestamp - sent_timestamp).total_millis() as u32);
++            // An RTO is at most RTTE_MAX_RTO, so a longer sample carries no more information;
++            // bounding it also keeps the arithmetic in `sample` within `u32`.
++            let rtt = (timestamp - sent_timestamp)
++                .total_millis()
++                .min(RTTE_MAX_RTO as u64);
++            self.sample(rtt as u32);
+             self.timestamp = None;
+         }
+     }

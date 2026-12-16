@@ -31,3 +31,24 @@ Not drafted:
   a committed blank log to change membership" (2026-10-20), whose rationale is the same scenario (two children
   of a committed joint `[c0, c1]` with disjoint quorums); no issue was filed for it. Our witness (`run_f_o4.sh`,
   20/20 on the pin) is against the pre-fix code.
+
+**Re-checked 2026-12-16** (03 still not posted; the draft is unchanged).
+- *#2245 and #2246.* Both were answered and closed by the maintainer within two days: #2245 fixed by #2253 (our
+  proposed change) and #2254 (a follower-side check), #2246 by #2251 (a conservative sending-time bound, not our
+  per-response attribution). The reply thanked for the reproducer, the fix and the use of formal verification.
+- *03.* Upstream `main` is `a7aae613` (2026-12-16), 617 commits after `1aa68b0`. The assertion is still there, now
+  at `openraft/src/engine/log_id_list.rs:287`; the branch condition above it was rewritten with the same meaning
+  (`if self.last().is_none_or(|last| upto_index > last.index())`). `install_full_snapshot` changed around this path,
+  but still truncates nothing when the local log has no entry at the snapshot's index. Run on
+  `a7aae613` (rustc 1.100.1) with `n1_install_snapshot_test.patch`, which applies with an offset: the debug build
+  panics at `log_id_list.rs:287:13` (`assertion failed: Some(upto) > self.last()`), the release build passes.
+  `f_o5_fix.patch` no longer applies (the rewritten condition is in its context); `make verify` with a rebased
+  patch was not run. No upstream issue or PR mentions the assertion.
+- *Before posting 03.* Give the new commit, line and code quote, rebase the patch, re-run `make verify` for the
+  test count (677 is from October), and name a current release in place of v0.10.0-alpha.37. The draft says
+  `b49795b7` where this file says `1aa68b0`; the code was the same at both.
+
+**Draft 03 brought to main a7aae613 (2026-12-16).** The code quote, the panic line (287) and the patch are
+updated; `f_o5_fix.patch` is rebased. Run that day on a7aae613 (rustc 1.100.1): the test panics in a debug build
+without the fix; with it, `cargo test -p openraft --lib` passes (1057 tests) and the test passes in a release build.
+`make verify`'s format and clippy steps were not run.

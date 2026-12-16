@@ -660,3 +660,29 @@ async fn d3_w8_delete_all_vs_optimize_deletes_nothing() {
     }
     assert!(live.contains("c.parquet"));
 }
+
+/// W9 (added 2026-12-16, for the re-check on upstream main). D1 at version 0, in the arm D2 lives in. One creator,
+/// no other writer: its PUT of v0 lands and the answer is AlreadyExists. Expected: the create reports version 0 and
+/// the log has one version. Observed on main 05b90103 (after #5094, which covers versions above 0 only): the creator
+/// takes the "another writer created the table" arm, loads its own v0 and commits its table definition again at v1.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn d1_w9_lost_response_on_version_0() {
+    let (store, log_store) = storage();
+    store.arm(0, None);
+    let a = CreateBuilder::new()
+        .with_log_store(log_store.clone())
+        .with_columns([long("id")])
+        .with_save_mode(SaveMode::ErrorIfExists)
+        .await;
+    let told = a.as_ref().map(|t| t.version()).map_err(|e| e.to_string());
+    eprintln!("  the only creator was told: {told:?}");
+    let log = dump_log(&log_store).await;
+    eprintln!("WITNESS D1-W9: one create, reported {told:?}; the log has {} versions", log.len());
+    if fixed() {
+        assert_eq!(told, Ok(Some(0)));
+        assert_eq!(log.len(), 1);
+    } else {
+        assert_eq!(told, Ok(Some(1)));
+        assert_eq!(log.len(), 2);
+    }
+}

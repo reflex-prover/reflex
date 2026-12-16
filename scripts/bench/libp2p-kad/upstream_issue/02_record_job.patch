@@ -1,0 +1,53 @@
+diff --git a/protocols/kad/src/jobs.rs b/protocols/kad/src/jobs.rs
+index 21dfa45d..aecc10c6 100644
+--- a/protocols/kad/src/jobs.rs
++++ b/protocols/kad/src/jobs.rs
+@@ -58,6 +58,8 @@
+ //! > for the worst case, it temporarily requires additional memory proportional
+ //! > to the size of all stored records. As a job runs, the records are moved
+ //! > out of the job to the consumer, where they can be dropped after being sent.
++//! > Since the store may change while a job runs, the record job checks each
++//! > record of its snapshot against the store again when the record's turn comes.
+ 
+ use std::{
+     collections::HashSet,
+@@ -238,8 +240,14 @@ impl PutRecordJob {
+         if let PeriodicJobState::Running(records) = &mut self.inner.state {
+             for r in records {
+                 if r.is_expired(now) {
+-                    store.remove(&r.key)
+-                } else {
++                    // Remove the key only if the record stored under it now has
++                    // expired too: a record stored after the snapshot stays.
++                    if store.get(&r.key).is_some_and(|cur| cur.is_expired(now)) {
++                        store.remove(&r.key)
++                    }
++                } else if is_still_stored(store, &r) {
++                    // Hand out the copy only if it is still the stored record: a
++                    // record replaced or removed since the snapshot is not sent.
+                     return Poll::Ready(r);
+                 }
+             }
+@@ -255,6 +263,22 @@ impl PutRecordJob {
+     }
+ }
+ 
++/// Whether `copy`, a record of the job's snapshot, is still the record stored under its key:
++/// the same value and publisher, and an expiry no later than the stored record's. (A publication
++/// run gives a copy without an expiry the configured record TTL, while the stored record keeps
++/// none.)
++fn is_still_stored<T: RecordStore>(store: &T, copy: &Record) -> bool {
++    store.get(&copy.key).is_some_and(|cur| {
++        cur.value == copy.value
++            && cur.publisher == copy.publisher
++            && match (copy.expires, cur.expires) {
++                (_, None) => true,
++                (None, Some(_)) => false,
++                (Some(copy_expires), Some(cur_expires)) => copy_expires <= cur_expires,
++            }
++    })
++}
++
+ //////////////////////////////////////////////////////////////////////////////
+ // AddProviderJob
+ 

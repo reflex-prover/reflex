@@ -1,0 +1,21 @@
+# Rerun before posting: qdrant/qdrant dev 8c84cd48c (2026-12-16), rustc 1.100.1, scripts/bench/qdrant/upstream_issue/run_all.sh
+== dev (qdrant 8c84cd48c)
+deactivating_transfer_destination_is_replay_safe: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+removing_transfer_source_keeps_an_active_replica: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+deactivating_transfer_source_keeps_an_active_replica: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+aborting_transfer_keeps_an_active_replica: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+second_start_under_registered_name_is_one_record: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.01s
+deactivating_transfer_source_is_replay_safe: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+start_to_destination_in_transfer_state_is_replay_safe: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+dropping_shard_key_leaves_no_transfer_of_its_shards: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+aborting_transfer_of_dropped_shard_leaves_new_shard_alone: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+finishing_scale_down_leaves_no_transfer_of_its_shard: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+aborting_scale_up_leaves_no_transfer_of_its_shard: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+deactivating_scale_up_target_replica_in_transfer_is_replay_safe: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.01s
+resharding_transfer_into_other_shard_keeps_it_active: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+finishing_scale_up_leaves_new_shard_active: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.00s
+consensus_state_machine: test result: ok. 154 passed; 0 failed; 0 ignored; 0 measured; 149 filtered out; finished in 0.26s
+== dev + e1c.patch: the patch does not apply to 8c84cd48c
+== dev + 05_candidate.patch (qdrant 8c84cd48c)
+deactivating_scale_up_target_replica_in_transfer_is_replay_safe: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.01s
+consensus_state_machine: test result: ok. 154 passed; 0 failed; 0 ignored; 0 measured; 149 filtered out; finished in 0.25s

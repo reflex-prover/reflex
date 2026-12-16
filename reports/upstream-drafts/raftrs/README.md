@@ -69,3 +69,43 @@ Not drafted:
   (2026-09-28, by N0zoM1z0), with fix PR #596 open.
 - Finding 3 (a term-0 node that refuses a lower-priority pre-vote panics) is issue #511 (2023, open).
 - Finding 4 is not a defect: the specification is stricter than needed.
+
+**Re-checked 2026-12-16** (nothing posted; the drafts are unchanged and still cite `ad13f3d`).
+- *Upstream.* raft-rs master is `b7a2521a` (2026-12-08), three commits after `ad13f3d`: #606 (Clippy), #604 (a
+  leader that has not committed in its term keeps forwarded `MsgReadIndex` messages instead of dropping them) and
+  #603 (Prost 0.14). #604 rewrote the `MsgReadIndex` arm of `step_leader` and added code above the sites the drafts
+  cite, so `src/raft.rs` line numbers moved: `Raft::new`'s `applied` block 384–388 → 395–399, `maybe_commit`'s
+  unwrap 945 → 960, `on_persist_entries`' unwrap 1077 → 1160, `become_leader`'s unwrap 1256 → 1339, `hup`
+  1539 → 1622, `has_unapplied_conf_changes` 1583 → 1666 and its `fatal!` 1606 → 1689. `src/raw_node.rs` and
+  `applied_to` in `src/raft_log.rs` are unchanged. The logic at every cited site is the same.
+- *Run.* The five test modules (the nine tests of `run.sh`'s 2026-11-01 run) were run on a fresh checkout of
+  `b7a2521a` with rustc 1.98.1: all nine pass, so every faulty behaviour still reproduces (panics at
+  `src/raft.rs:1339:36`, `1689:13`, `960:18`, `1160:54` and `src/raft_log.rs:329:13`). The patches of 03, 04 and 05
+  (`f7-*`, `f8-*`, `f5-f6-*`, both variants) apply to `b7a2521a` with offsets; with each, `cargo test --all`
+  passes (282 tests now, not 271) and the draft's regression tests pass; without a patch the regression tests fail.
+  `run.sh` and `run_fix.sh` still pin `ad13f3d`; the runs used copies of their steps. `f9-*` (01's patch, in #600)
+  and `f2-*` no longer apply: #604 moved the code they change into `handle_read_index`. `f1-*` (06) applies with an
+  offset and was not run. The TiKV test of 02 was not re-run.
+- *02's TiKV side.* TiKV master is `83b716fd` (2026-12-16). `retry_pending_reads` is unchanged and now at
+  `peer.rs:4425`. tikv/tikv#20447 (merged 2026-12-11, closing #20448) changed the same file: a replica read left
+  without a read index is now re-proposed instead of hitting an assert, and TiKV's raft-rs moved to `975ce71`
+  (#604 included). 02's "unchanged since c61d92c2" no longer holds for the file, only for the function.
+- *Reports.* No issue or PR on tikv/raft-rs or tikv/tikv reports 02, 03, 04 or 06 (searched by the panic messages,
+  function names and keywords). #600 has no maintainer reply; on 2026-11-14 a third party offered a PR porting
+  etcd-io/raft#397 and asked whether we plan one (unanswered); #604's description calls #600 independent. #584 is
+  open, still at `186842e4`, with the maintainer's request to port etcd-io/raft#79 unaddressed in the diff; #594
+  (open) carries the same step-down. #595 and #596 are open, #596 without a maintainer's review; #511 is open. #593 (open,
+  `commit_since_index` and a lower snapshot after restart) met a maintainer's doubt about the host-side state, which
+  is the likely answer to 06.
+- *Before posting.* 03, 04, 05 and 06 need the new commit, line numbers, panic locations and test count (and the
+  patches' hunk headers); 02 needs the new TiKV commit and line, a sentence on #20447, and its test re-run on a
+  TiKV that carries raft-rs #604, or a statement that it was not.
+
+**Posted 2026-12-16.** 03 as tikv/raft-rs#609, 04 as #610, and 05 as #611. 05 was rewritten from a comment on
+PR #584 into an issue of its own that links #584 and #594, because the PR has been idle since March. All three
+were brought to master b7a2521a first (line numbers, panic locations, patches; `cargo test --all` is 282 tests
+there), with the reproduction and regression runs of that day. 02 and 06 are not posted.
+
+**02 posted 2026-12-16** as tikv/tikv#20507. Before posting, its integration test was built and run on TiKV master
+83b716fd (raft-rs 975ce71; `tikv_witness/run.sh` with that commit): the stale read in 3 of 3 runs, the control in
+3 of 3. The draft carries that run, the new line number (4425) and the earlier runs on c61d92c2. 06 is not posted.

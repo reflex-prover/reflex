@@ -1,0 +1,32 @@
+diff --git a/protocols/kad/src/record/store.rs b/protocols/kad/src/record/store.rs
+index ee40f56..82dde16 100644
+--- a/protocols/kad/src/record/store.rs
++++ b/protocols/kad/src/record/store.rs
+@@ -45,6 +45,10 @@ pub enum Error {
+     /// The store cannot store this value because it is too large.
+     #[error("the value is too large to be stored")]
+     ValueTooLarge,
++
++    /// The key's provider list is full and cannot take the local node's own provider record.
++    #[error("the key's provider list cannot hold the local provider")]
++    MaxProvidersPerKey,
+ }
+ 
+ /// Trait for types implementing a record store.
+diff --git a/protocols/kad/src/record/store/memory.rs b/protocols/kad/src/record/store/memory.rs
+index 074c49d..8a89d48 100644
+--- a/protocols/kad/src/record/store/memory.rs
++++ b/protocols/kad/src/record/store/memory.rs
+@@ -171,6 +171,12 @@ impl RecordStore for MemoryStore {
+         // This strategy can mitigate Sybil attacks, in which an attacker
+         // floods the network with fake provider records.
+         if providers.len() == self.config.max_providers_per_key {
++            // The local node's own record is not ignored silently: `start_providing`
++            // would report success while the store keeps no record of the node
++            // providing the key.
++            if self.local_key.preimage() == &record.provider {
++                return Err(Error::MaxProvidersPerKey);
++            }
+             return Ok(());
+         }
+ 

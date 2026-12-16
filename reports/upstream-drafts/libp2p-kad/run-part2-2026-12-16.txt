@@ -1,0 +1,74 @@
+# libp2p-kad drafts 11 to 14 (and the test of one finding without a draft, 15): runs of
+# scripts/bench/libp2p-kad/upstream_issue/run_part2.sh, 2026-12-16
+# baseline (unmodified master, cargo test -p libp2p-kad): test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 50.52s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s 
+rust-libp2p 7105dc916, rustc 1.98.1 (48a229cea 2026-09-01)
+11 unmodified: exit 101, test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 73 filtered out; finished in 10.01s 
+11 patched:    exit 0, test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.41s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s 
+12 unmodified: exit 101, test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 38.73s 
+12 patched:    exit 0, test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 58.18s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.70s 
+14 unmodified: exit 101, test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 73 filtered out; finished in 10.33s 
+14 patched:    exit 0, test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 55.16s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s 
+15 unmodified: exit 101, test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.63s 
+
+# draft 13 again, after the two futures-timer tests were dropped (they pass on master) and the patch was cut to the six setters
+13 unmodified: exit 101, test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.03s 
+13 patched:    exit 0, test result: ok. 79 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 60.08s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s 
+
+# observed lines, unmodified master
+observed: requests 3, answered 3, successes counted 2, failures 0
+observed: 6 FIND_NODE requests, all 6 answered; lookup ended with None
+observed: 10 s later the lookup ends with ["P1", "P2", "P4", "P5"]
+without identify: RoutingUpdated for C = true, C in X's table = Some("Connected"); X's next lookup: 0 peers, 1 failed request(s)
+with identify, C looks up at once: RoutingUpdated for C in 15/15 runs, C in X's table afterwards: [Some("Disconnected")], X's next lookup failed at C in 15/15 runs
+with identify, C looks up after 500 ms: RoutingUpdated for C in 0/15 runs, C in X's table afterwards: [None], X's next lookup failed at C in 0/15 runs
+observed: X called start_providing(key) and then stop_providing(&key): X still provides the key = false, the publication finished = true, Y received ADD_PROVIDER = true, Y stores X as a provider = true
+observed: 2 initial publications ended; the job's run started 1 republication; X stopped providing both keys (X still provides 0 keys); ADD_PROVIDERs Y received after the stop: from the started republication = 1, from the key left in the job's snapshot = 1
+observed: a dial to Y failed while Y's request was in flight; FoundRecord from Y reported, with the query's (requests, successes, failures) = Some((2, 0, 1))
+observed: kbucket_pending_timeout = Duration::MAX: X panicked when B met its full bucket = true (X's task ended by a panic)
+observed: provider_record_ttl = Duration::MAX: X panicked on a peer's ADD_PROVIDER = true (X's task ended by a panic)
+observed: record_ttl = Duration::MAX: X panicked on a peer's PUT_VALUE = true (X's task ended by a panic)
+observed: record_ttl = Duration::MAX: put_record panicked = true
+observed: replication interval Duration::MAX: with_config panicked = true
+observed: replication interval Duration::ZERO: the first poll panicked = true
+
+# observed lines, with each draft's patch
+observed: requests 3, answered 3, successes counted 3, failures 0
+observed: 6 FIND_NODE requests, all 6 answered; lookup ended with Some(["P1", "P2", "P3", "P4"])
+without identify: RoutingUpdated for C = false, C in X's table = None; X's next lookup: 0 peers, 0 failed request(s)
+with identify, C looks up at once: RoutingUpdated for C in 0/15 runs, C in X's table afterwards: [None], X's next lookup failed at C in 0/15 runs
+with identify, C looks up after 500 ms: RoutingUpdated for C in 0/15 runs, C in X's table afterwards: [None], X's next lookup failed at C in 0/15 runs
+observed: X called start_providing(key) and then stop_providing(&key): X still provides the key = false, the publication finished = true, Y received ADD_PROVIDER = false, Y stores X as a provider = false
+observed: 2 initial publications ended; the job's run started 1 republication; X stopped providing both keys (X still provides 0 keys); ADD_PROVIDERs Y received after the stop: from the started republication = 0, from the key left in the job's snapshot = 0
+observed: replication interval Duration::ZERO: the first poll panicked = false
+observed: record_ttl = Duration::MAX: put_record panicked = false
+observed: replication interval Duration::MAX: with_config panicked = false
+observed: provider_record_ttl = Duration::MAX: X panicked on a peer's ADD_PROVIDER = false (X processed the request)
+observed: kbucket_pending_timeout = Duration::MAX: X panicked when B met its full bucket = false (X made B the bucket's pending node)
+observed: record_ttl = Duration::MAX: X panicked on a peer's PUT_VALUE = false (X processed the request)
+
+# draft 11's example (protocols/kad/examples/disjoint_lookups.rs, cargo run --release, 10 runs of 60 lookups)
+## unmodified master
+run 0: 0 of 60 lookups took 10 s or more
+run 1: 2 of 60 lookups took 10 s or more
+run 2: 0 of 60 lookups took 10 s or more
+run 3: 0 of 60 lookups took 10 s or more
+run 4: 0 of 60 lookups took 10 s or more
+run 5: 0 of 60 lookups took 10 s or more
+run 6: 4 of 60 lookups took 10 s or more
+run 7: 3 of 60 lookups took 10 s or more
+run 8: 0 of 60 lookups took 10 s or more
+run 9: 2 of 60 lookups took 10 s or more
+total: 11 of 600 lookups took 10 s or more
+## with p2_11_disjoint_outcome.patch
+total: 0 of 600 lookups took 10 s or more
+
+# draft 12's patch together with open PR #6649 (source and test changes, fetched 2026-12-16), cargo test -p libp2p-kad
+     Running unittests src/lib.rs
+test result: ok. 74 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 50.92s
+     Running tests/client_mode.rs
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/client_mode_dialed.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.70s
+     Running tests/protocol_confirmation.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

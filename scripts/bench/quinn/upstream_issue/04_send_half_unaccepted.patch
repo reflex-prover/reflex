@@ -1,0 +1,39 @@
+diff --git a/quinn-proto/src/connection/streams/mod.rs b/quinn-proto/src/connection/streams/mod.rs
+index c12f1465..019f8f44 100644
+--- a/quinn-proto/src/connection/streams/mod.rs
++++ b/quinn-proto/src/connection/streams/mod.rs
+@@ -67,11 +67,14 @@ impl<'a> Streams<'a> {
+ 
+         let x = self.state.next_reported_remote[dir as usize];
+         self.state.next_reported_remote[dir as usize] = x + 1;
+-        if dir == Dir::Bi {
++        let id = StreamId::new(!self.state.side, dir, x);
++        // Count the send half unless it was already freed: it can be finished or reset, and
++        // acknowledged, before the stream is accepted
++        if dir == Dir::Bi && self.state.send.contains_key(&id) {
+             self.state.send_streams += 1;
+         }
+ 
+-        Some(StreamId::new(!self.state.side, dir, x))
++        Some(id)
+     }
+ 
+     #[cfg(fuzzing)]
+diff --git a/quinn-proto/src/connection/streams/state.rs b/quinn-proto/src/connection/streams/state.rs
+index a1150a55..aadcdbfd 100644
+--- a/quinn-proto/src/connection/streams/state.rs
++++ b/quinn-proto/src/connection/streams/state.rs
+@@ -1021,7 +1021,12 @@ impl StreamsState {
+                 self.ensure_remote_streams(id.dir());
+             }
+         }
+-        if half == StreamHalf::Send {
++        // `send_streams` counts the send halves of streams that were opened locally or accepted. The
++        // send half of a peer's stream can be freed before the application accepts the stream
++        if half == StreamHalf::Send
++            && (id.initiator() == self.side
++                || id.index() < self.next_reported_remote[id.dir() as usize])
++        {
+             self.send_streams -= 1;
+         }
+     }
