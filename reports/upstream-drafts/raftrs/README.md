@@ -100,3 +100,8 @@ Not drafted:
 - *Before posting.* 03, 04, 05 and 06 need the new commit, line numbers, panic locations and test count (and the
   patches' hunk headers); 02 needs the new TiKV commit and line, a sentence on #20447, and its test re-run on a
   TiKV that carries raft-rs #604, or a statement that it was not.
+
+**Posted 2026-12-16.** 03 as tikv/raft-rs#609, 04 as #610, and 05 as #611. 05 was rewritten from a comment on
+PR #584 into an issue of its own that links #584 and #594, because the PR has been idle since March. All three
+were brought to master b7a2521a first (line numbers, panic locations, patches; `cargo test --all` is 282 tests
+there), with the reproduction and regression runs of that day. 02 and 06 are not posted.

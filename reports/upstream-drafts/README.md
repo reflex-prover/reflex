@@ -23,9 +23,9 @@ A draft says "reproduces on <branch> <commit>" only where its test was run on th
 
 | System | Draft | Bugs | Priority | Before posting |
 |---|---|---|---|---|
-| raft-rs | `raftrs/03-removed-node-campaign-aborts.md` | R-07 | medium | new line numbers (README) |
-| raft-rs | `raftrs/04-campaign-after-unapplied-snapshot.md` | R-08 | medium | new line numbers |
-| raft-rs | `raftrs/05-comment-584-removed-leader-aborts.md` | R-05 (comment on PR #584) | medium | new line numbers; the PR has been idle for nine months, so an issue that links it may be seen sooner |
+| raft-rs | `raftrs/03-removed-node-campaign-aborts.md` | R-07 | medium | **posted 2026-12-16: tikv/raft-rs#609** |
+| raft-rs | `raftrs/04-campaign-after-unapplied-snapshot.md` | R-08 | medium | **posted 2026-12-16: tikv/raft-rs#610** |
+| raft-rs | `raftrs/05-removed-leader-aborts.md` | R-05 | medium | **posted 2026-12-16: tikv/raft-rs#611** (an issue that links PR #584) |
 | raft-rs | `raftrs/02-tikv-read-index-retry-reuses-context.md` | R-01, TiKV's side | medium | new line numbers; the test was not rerun on TiKV master |
 | raft-rs | `raftrs/06-restart-applied-ahead-of-commit.md` | R-02 | low, optional | new line numbers |
 | OpenRaft | `openraft/03-snapshot-below-uncommitted-tail.md` | OR-04 | medium | rebase the patch; new code quote and line |
