@@ -1043,6 +1043,12 @@ pub proof fn lemma_frame_resharding(s: m::CState, acts: Seq<qa::Act>, c: m::CId)
     if acts.len() > 0 {
         lemma_frame_resharding(s, acts.drop_last(), c);
         assert(keeps_resharding(acts[acts.len() - 1]));
+        match acts[acts.len() - 1] { // [QD19] several shards put: the closed form
+            qa::Act::PutShards { c: x, shards, key } => {
+                if qa::apply_all(s, acts.drop_last()).collections.contains_key(x) { lemma_put_shards(qa::apply_all(s, acts.drop_last()).collections[x], shards, key); }
+            },
+            _ => {},
+        }
     }
 }
 
@@ -1776,6 +1782,12 @@ pub proof fn lemma_calm_apply(s: m::CState, acts: Seq<qa::Act>)
         let a = acts[acts.len() - 1];
         assert(calm_act(a));
         let t = qa::apply(u, a);
+        match a { // [QD19] several shards put: the closed form
+            qa::Act::PutShards { c: x, shards, key } => {
+                if u.collections.contains_key(x) { lemma_put_shards(u.collections[x], shards, key); }
+            },
+            _ => {},
+        }
         assert forall|c: m::CId| #![trigger t.collections[c]] t.collections.contains_key(c)
             implies t.collections[c].moves == Set::<m::Move>::empty() by {
             if u.collections.contains_key(c) { assert(u.collections[c].moves == Set::<m::Move>::empty()); }
