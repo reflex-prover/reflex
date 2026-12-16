@@ -14,8 +14,8 @@ below reproduces the stale read in TiKV's integration test framework.
 **LLM disclosure:** LLM tools helped us write the proof annotations, the test and this text. The finding itself
 comes from the verification.
 
-**Where.** `components/raftstore/src/store/peer.rs`, `retry_pending_reads` (line 4292 on master 2ee9caf3;
-unchanged since c61d92c2, where the test ran):
+**Where.** `components/raftstore/src/store/peer.rs`, `retry_pending_reads` (line 4425 on master 83b716fd,
+2026-12-16):
 
 ```rust
 let read = self.pending_reads.back_mut().unwrap();
@@ -54,9 +54,10 @@ stores, 50 ms ticks, a 2 s election timeout, a 1.95 s lease, hibernation and `ch
 4. A read-index `Get(k1)` Y goes to store 1, which still reports itself leader. Y stays pending.
 5. The held retry is released and queued after Y, then store 3's held echo for U.
 
-In 12 of 12 runs on c61d92c2, Y returned `v1` about 150 ms after `v2` was acknowledged, and a lease read at store
-1 right after also returned `v1`. The control `test_without_stale_echo_deposed_leader_answers_no_read` withholds
-the echo; Y stayed unanswered in 6 of 6 runs.
+In 3 of 3 runs on master 83b716fd (which builds raft-rs 975ce71), Y returned `v1` about 150 ms after `v2` was
+acknowledged, and a lease read at store 1 right after also returned `v1`. The control
+`test_without_stale_echo_deposed_leader_answers_no_read` withholds the echo; Y stayed unanswered in 3 of 3 runs.
+An earlier 12 runs on c61d92c2, and 6 of the control, gave the same.
 
 This run is controlled: it shows the mechanism, not that a natural partition produces this timeline. Without the
 forced election, store 3 is elected only after one to two election timeouts of silence, and store 1 steps down

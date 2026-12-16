@@ -105,3 +105,7 @@ Not drafted:
 PR #584 into an issue of its own that links #584 and #594, because the PR has been idle since March. All three
 were brought to master b7a2521a first (line numbers, panic locations, patches; `cargo test --all` is 282 tests
 there), with the reproduction and regression runs of that day. 02 and 06 are not posted.
+
+**02 posted 2026-12-16** as tikv/tikv#20507. Before posting, its integration test was built and run on TiKV master
+83b716fd (raft-rs 975ce71; `tikv_witness/run.sh` with that commit): the stale read in 3 of 3 runs, the control in
+3 of 3. The draft carries that run, the new line number (4425) and the earlier runs on c61d92c2. 06 is not posted.
