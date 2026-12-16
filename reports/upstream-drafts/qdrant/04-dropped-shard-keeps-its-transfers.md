@@ -28,10 +28,13 @@ model of the cluster metadata. The model keeps the rule that every registered tr
 proof that these three plans refine the model went through only with the premise that no transfer names the shard
 being dropped; without the premise the verifier fails at each plan's last step. The tests below reproduce it on
 `dev`.
+
+**Verified version.** The verified port of Qdrant's consensus state machine and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/qdrant`](https://github.com/reflex-prover/reflex/tree/main/src/ports/qdrant), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/qdrant/verification-summary.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
+
 **LLM disclosure:** LLM tools helped us write the proof annotations, the tests and this text. The findings come from
 the verifier.
 
-**Where.** `dev` 826386851 (2026-12-16). `master` f3b7a4fba (1.20.4) has the same code in these functions (read,
+**Where.** `dev` 8c84cd48c (2026-12-16). `master` f3b7a4fba (1.20.4) has the same code in these functions (read,
 not run). All in `lib/storage/src/content_manager/consensus_state_machine/state/plan.rs`:
 
 - `plan_drop_shard_key` (line 526): aborts a resharding of the key, then emits `RemoveShardKey` and one `DropShard`
@@ -42,8 +45,8 @@ not run). All in `lib/storage/src/content_manager/consensus_state_machine/state/
   It unregisters no transfer, neither ordinary ones nor the resharding's own.
 - `plan_abort_resharding` (line 871) unregisters the transfers for which `is_related_to_resharding` holds (line 926),
   which are resharding transfers only; `plan_abort_resharding_up` (line 1018) drops the new shard.
-- `plan_finish_transfer` (line 1311), lines 1345–1350: `None => ReplicaState::Dead`.
-- `plan_abort_transfer_record` (line 1512), lines 1542–1567: the destination is marked `Dead` or removed if the
+- `plan_finish_transfer` (line 1311), lines 1338–1343: `None => ReplicaState::Dead`.
+- `plan_abort_transfer_record` (line 1505), lines 1528–1553: the destination is marked `Dead` or removed if the
   destination shard exists and has a replica on that peer. The record carries nothing that tells the new shard from
   the dropped one.
 

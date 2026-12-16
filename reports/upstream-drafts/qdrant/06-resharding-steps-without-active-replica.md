@@ -24,14 +24,17 @@ state machine (`content_manager/consensus_state_machine`) with [Verus](https://g
 model of the cluster metadata in which every shard keeps an Active replica (or one in an initial state). The proof
 that the two plans refine the model went through only with these two conditions as premises. The tests below
 reproduce both on `dev`.
+
+**Verified version.** The verified port of Qdrant's consensus state machine and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/qdrant`](https://github.com/reflex-prover/reflex/tree/main/src/ports/qdrant), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/qdrant/verification-summary.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
+
 **LLM disclosure:** LLM tools helped us write the proof annotations, the tests and this text. The findings come from
 the verifier.
 
-**Where.** `dev` 826386851 (2026-12-16); `master` f3b7a4fba (1.20.4) has the same `plan_finish_resharding`, and its
+**Where.** `dev` 8c84cd48c (2026-12-16); `master` f3b7a4fba (1.20.4) has the same `plan_finish_resharding`, and its
 `validate_transfer` has no check of the destination shard either (read, not run).
 
-- `lib/storage/src/content_manager/consensus_state_machine/state/plan.rs`, `validate_transfer` (line 2118), the call
-  of `check_resharding_destination` at line 2241; `lib/collection/src/shards/transfer/helpers.rs`,
+- `lib/storage/src/content_manager/consensus_state_machine/state/plan.rs`, `validate_transfer` (line 2104), the call
+  of `check_resharding_destination` at line 2227; `lib/collection/src/shards/transfer/helpers.rs`,
   `check_resharding_destination` (line 74) and the API-side `validate_transfer` (line 120), which calls it at line 229.
 - `plan.rs`, `plan_finish_resharding` (line 811). The API handlers are in `src/common/collections.rs`:
   `FinishResharding` (line 855) requires only that a resharding is in progress; `FinishMigratingPoints` (line 876).

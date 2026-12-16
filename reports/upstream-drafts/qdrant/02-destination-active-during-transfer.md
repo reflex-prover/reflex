@@ -2,13 +2,13 @@
 
 `SetShardReplicaState` accepts any new state for a replica that is the destination of a registered transfer.
 `activate_shard` proposes exactly that after a shard snapshot recovery on the destination's peer
-(`lib/storage/src/content_manager/snapshots/recover.rs`, line 54: `Active`, `from_state: None`). After it, the
+(`lib/storage/src/content_manager/snapshots/recover.rs`, line 46: `Active`, `from_state: None`). After it, the
 transfer stays registered while its destination is Active, and three things go wrong:
 
 1. **No Active replica.** Removing the source replica (`UpdateCollection`), deactivating it, or setting it `Partial`
    and then aborting the transfer is accepted, because the destination counts as Active. Each plan then aborts the
    transfer, which discards the destination. The shard is left with no Active replica.
-2. **A second record under one name.** `validate_transfer` (`state/plan.rs`, line 1984) accepts a start under a
+2. **A second record under one name.** `validate_transfer` (`state/plan.rs`, line 2151) accepts a start under a
    registered name when the destination is not in a transfer state, so as to re-apply a start after a crash. A start
    with another method or the other kind is accepted the same way and inserted into the transfer `HashSet` as a
    second record. `transfer_by_key` returns whichever record the iteration finds first. Peers that load the
@@ -24,15 +24,20 @@ transfer stays registered while its destination is Active, and three things go w
 The state that #10894's test asserts is reached by operations (`update_collection_replica_change_guard_rejects_partial_replay_case`) is the
 state of case 1. Without a crash, its plan is accepted and leaves no Active replica.
 
-**How this was found.** This was found by formal verification, not by an LLM scan (see #DRAFT01 for the setting).
-Our model of the cluster metadata states the rule your error messages state ("must have at least one active replica
+**How this was found.** This was found by formal verification, not by an LLM scan. We are verifying the consensus
+state machine (`content_manager/consensus_state_machine`) with [Verus](https://github.com/verus-lang/verus), against a
+model of the cluster metadata.
+Our model states the rule your error messages state ("must have at least one active replica
 after removing") of the state after the operation, and keeps one transfer per name. The proof that the plans refine
 the model failed at the removal, the deactivation and the abort for case 1 (the model rejects them), and at the start
 for case 2. The replay proof failed at the deactivation for case 3. Each test below reproduces one of them on `dev`.
+
+**Verified version.** The verified port of Qdrant's consensus state machine and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/qdrant`](https://github.com/reflex-prover/reflex/tree/main/src/ports/qdrant), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/qdrant/verification-summary.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
+
 **LLM disclosure:** LLM tools helped us write the proof annotations, the tests and this text. The findings come from
 the verifier.
 
-**Reproduction** (`dev` 2cf6695c5):
+**Reproduction** (`dev` 8c84cd48c, 2026-12-16):
 
 ```
 removing_transfer_source_keeps_an_active_replica:     sync=true: removal accepted=true, replicas={43: Dead}
@@ -173,6 +178,10 @@ fn deactivating_transfer_source_is_replay_safe() {
 }
 ```
 </details>
+
+**Related.** #11601 and PR #11679 are about the removal of a transfer's source too, but in another state: there the
+destination is still in its transfer state, and the damage is an entry rejected on replay. Here the destination was
+set Active, and the accepted removal leaves no Active replica.
 
 **What to change.** We did not write a patch, because the choice is about the recovery flow. Two directions close all
 three cases:

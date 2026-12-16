@@ -1,7 +1,11 @@
 # Qdrant issue drafts (2026-11-09, extended 2026-12-16)
 
-Drafts for qdrant/qdrant. **Not posted.** 01–03 were put on hold (the user, 2026-11-10); 04–06 were written on
-2026-12-16 and have not been posted either. Each draft corresponds to findings in
+Drafts for qdrant/qdrant. **Posted 2026-12-16** (the user's decision, which lifts the hold of 2026-11-10): 04 is
+qdrant/qdrant#12176, 02 is #12177, 03 is #12178, 06 is #12179, and 05 is a comment on #11696. 01 is not posted (fixed
+upstream by #11569). Before posting, 02–06 were brought to `dev` 8c84cd48c (commit, line numbers; 02 and 03 no longer
+refer to 01, and 02 names #11601 and #11679 as related), every test was rerun there (`rerun-2026-12-16.txt`: all
+fail on `dev`; 05's test passes with its patch), and each got a **Verified version** paragraph that links the public
+port. Each draft corresponds to findings in
 `docs/ghost-log/qdrant/findings.md`.
 
 **Checked on `dev` 826386851 (2026-12-16)** for 04–06, and `master` f3b7a4fba (1.20.4) by reading. 01–03 were checked

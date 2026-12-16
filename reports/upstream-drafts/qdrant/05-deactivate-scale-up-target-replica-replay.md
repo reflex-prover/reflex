@@ -33,9 +33,9 @@ the replay after action 4 is accepted. After action 5 the resharding state is go
 and the replay is rejected with `Not found: shard 2`. Actions 6 to 8 never run on that node: the resharding transfer
 stays registered for a shard that no longer exists, and the proxy on its source shard is not reverted.
 
-**Where.** `dev` 826386851 (2026-12-16),
-`lib/storage/src/content_manager/consensus_state_machine/state/plan.rs`, `plan_set_shard_replica_state` (line 1585):
-the missing-shard branch at lines 1601–1618, the resharding-state test at line 1647, the transfer loop at line 1699.
+**Where.** `dev` 8c84cd48c (2026-12-16),
+`lib/storage/src/content_manager/consensus_state_machine/state/plan.rs`, `plan_set_shard_replica_state` (line 1571):
+the missing-shard branch at lines 1587–1604, the resharding-state test at line 1633, the transfer loop at line 1685.
 
 **Reproduction.** Shards 0 and 1 are Active on 42. A scale-up creates shard 2 on 42. A resharding transfer from 0@42
 to 2@43 creates a second replica of shard 2, on 43, in `Resharding`. That replica is set to another state, and then
@@ -213,5 +213,8 @@ index 50a89c141..bdec81b1a 100644
 [Verus](https://github.com/verus-lang/verus), and the proof of the replay rule for a deactivation that aborts a
 resharding transfer went through only where the replica's shard is not the one a scale-up is creating. The test
 reproduces the remaining case on `dev`.
+
+**Verified version.** The verified port of Qdrant's consensus state machine and its proof are public in [ReFlex](https://github.com/reflex-prover/reflex): [`src/ports/qdrant`](https://github.com/reflex-prover/reflex/tree/main/src/ports/qdrant), with a [summary of what is proved and what is trusted](https://github.com/reflex-prover/reflex/blob/main/docs/ghost-log/qdrant/verification-summary.md). The method is described in [the paper](https://arxiv.org/abs/2612.17672).
+
 **LLM disclosure:** LLM tools helped us write the proof annotations, the test, the patch and this text. The finding
 comes from the verifier.
