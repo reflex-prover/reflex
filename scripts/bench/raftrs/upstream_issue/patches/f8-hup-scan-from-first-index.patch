@@ -1,6 +1,6 @@
 --- a/src/raft.rs
 +++ b/src/raft.rs
-@@ -1551,10 +1551,13 @@
+@@ -1634,10 +1634,13 @@
          // If there is a pending snapshot, its index will be returned by
          // `maybe_first_index`. Note that snapshot updates configuration
          // already, so as long as pending entries don't contain conf change

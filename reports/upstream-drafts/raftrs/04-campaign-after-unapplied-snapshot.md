@@ -13,7 +13,7 @@ not prove that this scan starts inside the range the store holds. The test below
 **LLM disclosure:** LLM tools helped us write the proof annotations, the test and this text. The finding itself
 comes from the verifier.
 
-**Where.** `src/raft.rs` on master ad13f3d, `hup` (line 1539) and `has_unapplied_conf_changes` (line 1583):
+**Where.** `src/raft.rs` on master b7a2521a, `hup` (line 1622) and `has_unapplied_conf_changes` (line 1666):
 
 ```rust
 // If there is a pending snapshot, its index will be returned by
@@ -50,7 +50,7 @@ Ready and calls `advance_append`, planning to apply the snapshot later (`applied
 goes quiet and the election timer fires before `advance_apply`:
 
 ```
-thread 'election_timeout_after_persisted_unapplied_snapshot_aborts' (2841066) panicked at src/raft.rs:1606:13:
+thread 'election_timeout_after_persisted_unapplied_snapshot_aborts' (2841066) panicked at src/raft.rs:1689:13:
 error scanning unapplied entries [1, 6): Store(Compacted), raft_id: 1
 ```
 
@@ -155,7 +155,7 @@ a node campaigns only after applying its last snapshot. With the scan starting a
 scan stays inside the log (the `fatal!` is unreachable) and that the election still waits for every committed
 configuration entry to be applied, without that precondition.
 
-On master ad13f3d with the patch, raft-rs's own tests pass (`cargo test --all`, 271 tests). The reproduction tests
+On master b7a2521a with the patch, raft-rs's own tests pass (`cargo test --all`, 282 tests). The reproduction tests
 above expect the panic, so with the patch they fail, as they should. The regression tests below assert the fixed
 behaviour: the election timer and `campaign()` both start a campaign (the node becomes a candidate at term 2). Both
 pass with the patch:
@@ -236,12 +236,12 @@ fn campaign_after_persisted_unapplied_snapshot_campaigns() {
 
 </details>
 
-<details><summary>Patch against master ad13f3d</summary>
+<details><summary>Patch against master b7a2521a</summary>
 
 ```diff
 --- a/src/raft.rs
 +++ b/src/raft.rs
-@@ -1551,10 +1551,13 @@
+@@ -1634,10 +1634,13 @@
          // If there is a pending snapshot, its index will be returned by
          // `maybe_first_index`. Note that snapshot updates configuration
          // already, so as long as pending entries don't contain conf change

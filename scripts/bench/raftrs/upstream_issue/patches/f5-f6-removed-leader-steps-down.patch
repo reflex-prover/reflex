@@ -1,6 +1,6 @@
 --- a/src/raft.rs
 +++ b/src/raft.rs
-@@ -2719,15 +2719,9 @@
+@@ -2835,15 +2835,9 @@
          let is_voter = self.prs.conf().voters.contains(self.id);
          self.promotable = is_voter;
          if !is_voter && self.state == StateRole::Leader {

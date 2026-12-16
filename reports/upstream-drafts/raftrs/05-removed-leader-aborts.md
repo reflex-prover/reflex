@@ -1,40 +1,46 @@
-<!-- A comment for tikv/raft-rs#584, not a new issue. -->
+# raft: a leader that applies its own removal panics in `maybe_commit` or `on_persist_entries`
 
-Two panics add a reason for this PR. The tests below reproduce them on master, and the regression tests at the
-end check the PR's change. On master, a leader that
-applies its own removal does not just keep sending heartbeats: it panics. `post_conf_change` returns early, so
-the node stays leader with no `Progress` of its own, and two sites unwrap it:
-- `maybe_commit` (`src/raft.rs:945`, master ad13f3d), when an entry appended before the removal was applied
+A leader that applies a configuration change removing itself stays leader: `post_conf_change` returns early for
+a node that is no longer a voter. The removal has deleted the node's own `Progress`, and two sites unwrap it, so
+the node panics:
+- `maybe_commit` (`src/raft.rs:960`, master b7a2521a), when an entry appended before the removal was applied
   reaches a quorum of the new configuration;
-- `on_persist_entries` (`src/raft.rs:1077`), when an entry the leader accepted before applying the removal is
+- `on_persist_entries` (`src/raft.rs:1160`), when an entry the leader accepted before applying the removal is
   reported persisted. In the loop of raft-rs's examples (apply committed entries, then `advance`), this happens
   whenever the Ready that hands out the removal also carries a new entry.
 
-This was found by formal verification, not by an LLM scan. We are verifying raft-rs against an abstract Raft
-specification with [Verus](https://github.com/verus-lang/verus). Once our verified boundary admitted a node's own
-removal, the verifier could not prove that the leader's progress exists at these two `unwrap()`s. The tests below
-reproduce both panics on master.
+PR #584 ("step down when leader is removed from config") and PR #594 both make the leader step down in
+`post_conf_change`, which removes both panics. Neither is merged, and neither mentions a panic: they describe a
+removed leader that keeps sending heartbeats. This issue records the panics and their tests, and one case the
+step-down should leave alone (below).
+
+**How this was found.** This was found by formal verification, not by an LLM scan. We are verifying raft-rs
+against an abstract Raft specification with [Verus](https://github.com/verus-lang/verus). Once our verified boundary
+admitted a node's own removal, the verifier could not prove that the leader's progress exists at these two
+`unwrap()`s. The tests below reproduce both panics on master.
 
 **LLM disclosure:** LLM tools helped us write the proof annotations, the tests and this text. The finding itself
 comes from the verifier.
 
+**Reproduction.** On master b7a2521a:
+
 ```
-thread 'removed_leader_aborts_in_maybe_commit_on_next_quorum' (2840497) panicked at src/raft.rs:945:18:
+thread 'removed_leader_aborts_in_maybe_commit_on_next_quorum' panicked at src/raft.rs:960:18:
 called `Option::unwrap()` on a `None` value
-thread 'removed_leader_aborts_in_on_persist_entries' (2840498) panicked at src/raft.rs:1077:54:
+thread 'removed_leader_aborts_in_on_persist_entries' panicked at src/raft.rs:1160:54:
 called `Option::unwrap()` on a `None` value
 ```
 
-To run: save the module as `tests/removed_leader_aborts.rs` and run
+To run: save the test module below as `tests/removed_leader_aborts.rs` and run
 `cargo test --test removed_leader_aborts -- --nocapture`.
 
-The PR's change to `src/raft.rs` (186842e4) steps the leader down in `post_conf_change`, before either site. We
-made the same change in our Verus port. Before, the proof needed a precondition that a leader never applies its own
-removal. With the step-down, Verus proves without it that neither `unwrap()` can fail and that the step-down is a
-step the specification allows (a leader stepping aside at its own term). If the step-down becomes configurable, as
-in etcd-io/raft#79, both paths still need handling when it is off.
+**Fix.** PR #584's change to `src/raft.rs` (186842e4) steps the leader down in `post_conf_change`, before either
+site. We made the same change in our Verus port. Before, the proof needed a precondition that a leader never
+applies its own removal. With the step-down, Verus proves without it that neither `unwrap()` can fail and that the
+step-down is a step the specification allows (a leader stepping aside at its own term). If the step-down becomes
+configurable, as in etcd-io/raft#79, both paths still need handling when it is off.
 
-**One case to keep: a demoted leader.** The PR steps down a leader that is removed or demoted. Both panics need
+**One case to keep: a demoted leader.** PR #584 steps down a leader that is removed or demoted. Both panics need
 only the removed case. A demoted leader keeps its progress, as a learner, so neither `unwrap()` fails. TiKV relies
 on a demoted leader staying in office. In its unsafe recovery, a region whose joint configuration demotes the force
 leader finishes the change through that leader, and TiKV forces the commit index itself
@@ -58,11 +64,11 @@ if !is_voter && self.state == StateRole::Leader {
 That is not the change we verified. Our specification has no leader outside its configuration's voters, so a
 demoted leader that stays in office is outside it.
 
-On master ad13f3d with the PR's change, raft-rs's own tests pass (`cargo test --all`, 271 tests; we ran the source
-change, not the PR's tests), and they also pass with the narrower change above. The reproduction tests expect the
-panics, so with either change they fail, as they should: the leader has stepped down before either site. The
-regression tests (the second module below) assert the fixed behaviour: the removed leader steps down, and both paths
-run through on the follower it has become. Both pass with either change:
+On master b7a2521a with PR #584's source change, raft-rs's own tests pass (`cargo test --all`, 282 tests; we ran
+the source change, not the PR's tests), and they also pass with the narrower change above. The reproduction tests
+expect the panics, so with either change they fail, as they should: the leader has stepped down before either site.
+The regression tests (the second module below) assert the fixed behaviour: the removed leader steps down, and both
+paths run through on the follower it has become. Both pass with either change:
 
 ```
 test removed_leader_steps_down_and_persists_the_entry ... ok
