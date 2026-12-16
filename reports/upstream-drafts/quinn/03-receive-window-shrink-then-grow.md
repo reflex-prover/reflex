@@ -16,7 +16,7 @@ outstanding. The test below reproduces the failure on main.
 **LLM disclosure:** LLM tools helped us write the proof annotations, the test and this text. The finding itself
 comes from the verifier.
 
-**Where.** `quinn-proto/src/connection/streams/state.rs` on `main` 765abecf (2026-11-06). The code is the same in
+**Where.** `quinn-proto/src/connection/streams/state.rs` on `main` c3adb769 (2026-12-15). The code is the same in
 quinn-proto 0.11.19.
 
 `set_receive_window`:
@@ -116,17 +116,17 @@ rest to `local_max_data`. The return value is unchanged.
 
 **Formally verified fix.** We made this change in our Verus port. Verus now proves that `local_max_data`, and so
 every MAX_DATA sent, never exceeds the largest receive window configured plus the data consumed, across any sequence
-of window changes, reads, resets and stops. The upstream patch passes quinn-proto's whole suite, 351 unit tests and 3
+of window changes, reads, resets and stops. The upstream patch passes quinn-proto's whole suite, 374 unit tests and 3
 doc tests. It also fixes the failure shown above: MAX_DATA stays at 1 MiB after the ten rounds.
 
-<details><summary>Patch against main 765abecf</summary>
+<details><summary>Patch against main c3adb769</summary>
 
 ```diff
 diff --git a/quinn-proto/src/connection/streams/state.rs b/quinn-proto/src/connection/streams/state.rs
 index 4795a9cb..9f520297 100644
 --- a/quinn-proto/src/connection/streams/state.rs
 +++ b/quinn-proto/src/connection/streams/state.rs
-@@ -920,9 +920,17 @@ impl StreamsState {
+@@ -929,9 +929,17 @@ impl StreamsState {
          let receive_window = receive_window.into();
          let mut expanded = false;
          if receive_window > self.receive_window {

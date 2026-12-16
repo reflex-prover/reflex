@@ -29,8 +29,8 @@ A draft says "reproduces on <branch> <commit>" only where its test was run on th
 | raft-rs | `raftrs/02-tikv-read-index-retry-reuses-context.md` | R-01, TiKV's side | medium | new line numbers; the test was not rerun on TiKV master |
 | raft-rs | `raftrs/06-restart-applied-ahead-of-commit.md` | R-02 | low, optional | new line numbers |
 | OpenRaft | `openraft/03-snapshot-below-uncommitted-tail.md` | OR-04 | medium | rebase the patch; new code quote and line |
-| quinn | `quinn/03-receive-window-shrink-then-grow.md` | QUIC-05 | medium | commit id and test count |
-| quinn | `quinn/04-send-half-freed-before-accept.md` | QUIC-06 | low | none |
+| quinn | `quinn/03-receive-window-shrink-then-grow.md` | QUIC-05 | medium | **posted 2026-12-16: quinn-rs/quinn#3123** |
+| quinn | `quinn/04-send-half-freed-before-accept.md` | QUIC-06 | low | **posted 2026-12-16: quinn-rs/quinn#3124** |
 | delta-rs | `delta-rs/01-lost-response-on-version-0.md` | what upstream's fix of DL-01 leaves at version 0 | low | choose: an issue, or a review comment on PR #5140 |
 | Qdrant | `qdrant/04-dropped-shard-keeps-its-transfers.md` | QD-07, QD-10, and a new finding (a dropped shard key) | medium | none |
 | Qdrant | `qdrant/02-destination-active-during-transfer.md` | QD-01, QD-03, QD-04 | high | no longer lean on draft 01; read #11601 and PR #11679; rerun on `dev` |

@@ -102,3 +102,8 @@ two halves of `q8-q9.patch`. `upstream_issue/run_all.sh` runs everything for 01 
 - **Q4 and Q8 (drafts 01, 02):** fixed on main by PR #3012 (2026-11-27), not by us. Not yet released.
 - **Q6:** drafted on 2026-12-16 (04), low priority.
 - **Q7:** not drafted; see the filter above.
+
+**Posted 2026-12-16.** 03 as quinn-rs/quinn#3123 and 04 as #3124. Before posting, both drafts' tests were run
+again on main c3adb769 (rustc 1.98.1): 03's test fails without `q9.patch` and passes with it; 04's two tests fail in
+debug and in release builds and pass with its patch (debug); with either patch quinn-proto's suite passes (374 unit
+tests, 3 doc tests). 03 was brought to c3adb769 first (commit id, test count, the patch's position).
