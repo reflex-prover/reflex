@@ -172,7 +172,9 @@ under `engine/`, `raft_state/`, `vote/`, `progress/`, `membership/`, `proposer/`
 `replication/{response,replicate,replication_session_id,payload}.rs`, `core/server_state.rs`,
 `storage/{snapshot,snapshot_meta,snapshot_signature}.rs`, `raft/linearizable_read/read_log_id.rs`, all of quorum-set
 except its `Display` adaptor (`progress/display_vec_progress.rs`), and the hand-written `errors/mod.rs` slice (wrapped
-by hand, 22 `Display`/`Debug`/`Error` impls external). Excluded although named: `errors/{error_source,storage_error,
+by hand, 22 `Display`/`Debug`/`Error` impls external; the body of `change_membership_error_from!` is wrapped in
+`verus!` so that its six `From` impls are verified, which Verus 0.2026.12.16 requires of a macro call inside `verus!`,
+and each impl gets the `FromSpecImpl` that states what `from` returns). Excluded although named: `errors/{error_source,storage_error,
 storage_io_result}.rs` (`AnyError`, `std::io`), declared opaque where the region names their types. The `Display`,
 `Debug`, `Validate`, `Deref` and `DerefMut` impls of the region are `#[verifier::external]` (87). The lifted carrier
 `core/protocol.rs` stayed outside at this step (its host-typed fields); it is inside since step 5 (§9.3).

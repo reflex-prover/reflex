@@ -283,6 +283,7 @@ where
 
 macro_rules! change_membership_error_from {
     ($variant:ident, $ty:ty) => {
+        verus! {
         impl<CLID, NID> From<$ty> for ChangeMembershipError<CLID, NID>
         where
             CLID: RaftCommittedLeaderId,
@@ -291,6 +292,19 @@ macro_rules! change_membership_error_from {
             fn from(e: $ty) -> Self {
                 Self::$variant(e)
             }
+        }
+        impl<CLID, NID> vstd::std_specs::convert::FromSpecImpl<$ty> for ChangeMembershipError<CLID, NID>
+        where
+            CLID: RaftCommittedLeaderId,
+            NID: NodeId,
+        {
+            open spec fn obeys_from_spec() -> bool {
+                true
+            }
+            open spec fn from_spec(e: $ty) -> Self {
+                Self::$variant(e)
+            }
+        }
         }
     };
 }

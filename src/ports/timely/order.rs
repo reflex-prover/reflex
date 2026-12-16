@@ -165,7 +165,7 @@ impl PartialOrder for () {
 macro_rules! implement_total {
     ($($index_type:ty,)*) => (
         $(
-            impl TotalOrder for $index_type { }
+            verus! { impl TotalOrder for $index_type { } }
         )*
     )
 }
