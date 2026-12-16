@@ -58,7 +58,7 @@ Not drafted:
   branches).
 
 **Re-checked 2026-12-16** (nothing posted by us; the drafts are unchanged).
-- *Reported upstream meanwhile.* On 2026-12-16 a TiKV collaborator (cfzjywxk) filed, within seconds of each other,
+- *Reported upstream meanwhile.* On 2026-12-16 a TiKV collaborator filed, within seconds of each other,
   the content of five of the six drafts, in short form and without reproduction programs or patches:
   - 06: a comment on pingcap/tidb#69833 with the etcd-session route (the same steps on v8.5.8);
   - 02: tikv/tikv#20497 (`type/bug`, `severity/moderate`; a contributor took it the same day). The defect was
@@ -68,7 +68,7 @@ Not drafted:
   - 05: tikv/tikv#20501, as a documentation task: the overwrite "matches the existing design"; correct the
     comments and document that a client must not commit after its own `BatchRollback`.
 
-  The issues do not mention this project. The drafts have been public in `reflex-prover/reflex` since 2026-12-13.
+  The drafts have been public in `reflex-prover/reflex` since 2026-12-13.
   04 was not filed; its trigger is the commit after the client's own `BatchRollback` that #20501 proposes to rule
   out by contract. #20500 (shared lock requests in `WakeUpModeForceLock`) was filed with them and is not one of ours.
 - *Upstream code.* TiKV master is `83b716fd` (2026-12-16), 24 commits after `2ee9caf`. By reading: the cited logic

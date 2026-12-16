@@ -61,7 +61,7 @@ the line. The drafts were put on hold on 2026-11-10 and stay so until decided ot
 
 | System | Bugs | Reason |
 |---|---|---|
-| TiKV | TX-01 (draft 01) | filed by someone else on 2026-12-16 as tikv/tikv#20498, with both of our proposed changes; our program and tested patch were **posted there as a comment on 2026-12-16** |
+| TiKV | TX-01 (draft 01) | filed by someone else on 2026-12-16 as tikv/tikv#20498, proposing the same two changes; our program and tested patch were **posted there as a comment on 2026-12-16** |
 | TiKV | TX-02 (draft 03) | filed the same day as tikv/tikv#20499; our program and tested patch were **posted there as a comment on 2026-12-16** |
 | TiKV | TX-03 (draft 05) | filed the same day as tikv/tikv#20501, as a documentation task: upstream reads it as intended |
 | TiKV | drafts 02, 04, 06 (not in the public list by themselves) | 02 is tikv/tikv#20497, and was #19864 before our search; 04's trigger is what #20501 proposes to forbid; 06's route was posted on pingcap/tidb#69833 |
