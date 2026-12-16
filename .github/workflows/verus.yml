@@ -221,7 +221,7 @@ jobs:
           gh issue create --repo "$GITHUB_REPOSITORY" \
             --label verus-nightly \
             --title "nightly: verification fails on rolling $V" \
-            --body "$(printf 'cc @ZhangZihao270 — the nightly run against the newest rolling Verus release failed.\n\nVersion: `%s`\nRun: %s\n\nLast lines of the log:\n\n```\n%s\n```\n\nIf the previous night's run was green and `main` has not changed since, this is an upstream change; see the run log and the `verus-lang/verus` commits since the previous rolling release.' \
+            --body "$(printf 'cc @ZhangZihao270 — the nightly run against the newest rolling Verus release failed.\n\nVersion: `%s`\nRun: %s\n\nLast lines of the log:\n\n```\n%s\n```\n\nIf the previous nightly run was green and `main` has not changed since, this is an upstream change; see the run log and the `verus-lang/verus` commits since the previous rolling release.' \
               "$V" \
               "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
               "$(cat tail.txt)")"
