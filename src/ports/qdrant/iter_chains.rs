@@ -859,6 +859,7 @@ pub fn unknown_peers<'a>(placement: &'a Vec<Vec<PeerId>>, peers: &HashMap<PeerId
             decreases list.len() - j,
         {
             let peer_id = &list[j];
+            proof { assert(vstd::std_specs::hash::obeys_key_model::<PeerId>()); } // the key type's model, for the lookup
             if !peers.contains_key(peer_id) {
                 r.push(peer_id);
                 proof { assert(list@[j as int] == placement@[i as int]@[j as int]); assert(!peers@.contains_key(placement@[i as int]@[j as int])); }
@@ -1065,6 +1066,7 @@ pub fn shards_of_peer(shards: &AHashMap<ShardId, ShardInfo>, peer_id: PeerId) ->
     {
         let ghost r0 = r@;
         let shard_id = *shard_id;
+        proof { assert(vstd::std_specs::hash::obeys_key_model::<PeerId>()); } // the key type's model, for the lookup
         if shard.replicas.contains_key(&peer_id) {
             r.push(shard_id);
             proof {

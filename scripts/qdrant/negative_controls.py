@@ -16,7 +16,9 @@ place and undone, so run it in a clean checkout of its own (it refuses a dirty t
                  qd13-w-start, qd13-w-remove, qd13-w-dead, qd13-w-deadscope, qd13-w-vacuity,
                  qd14-nocross, qd14-sentsame, qd14-recvdsame, qd14-rxdrop, qd14-lint,
                  qd18-nopremise, qd18-delete, qd18-otherop, qd18-serviceanswer, qd18-p2, qd18-restart, qd18-init,
-                 qd18-vacuity)
+                 qd18-vacuity,
+                 qd19-create-empty, qd19-create-state, qd19-create-fresh, qd19-drop-named, qd19-drop-pre,
+                 qd19-remove-source, qd19-remove-pre, qd19-vacuity)
   A control whose module is LINT runs scripts/io_boundary_lint.py instead of the verifier; it must report the mutation.
 """
 import os, re, subprocess, sys
@@ -32,6 +34,7 @@ PLAN = "src/ports/qdrant/csm/state/plan.rs"
 COUPLE = "src/ports/qdrant/couple.rs"
 MODEL = "src/protocol/Qdrant/model.rs"
 SM = "src/ports/qdrant/host/state_machine.rs"
+KEYS = "src/ports/qdrant/keys.rs"
 
 # name -> (file, text, replacement, module to verify, what the control shows)
 CONTROLS = {
@@ -230,6 +233,35 @@ CONTROLS = {
         "        proof { self.recvd.borrow_mut().cross(Seq::<QIo>::empty()); } // control: a crossing outside the wrappers\n        self.persistent.save_if_dirty()?; // [port, QT-H10] `.context(..)` dropped",
         "LINT",
         "no way past: the receive record extended outside its wrapper (it verifies: only the lint stands in the way)"),
+    # QD19 (roadmap.md §19): the shard-key and peer operations; the model's guards and the plans' premises
+    "qd19-create-empty": (MODEL, "                        !coll.shards.contains_key(sh) && shards[sh] != Set::<PeerId>::empty()\n",
+        "                        !coll.shards.contains_key(sh)\n",
+        "protocol::Qdrant::p2",
+        "P2 in the model: a shard key created with a shard that lists no peer (L15: Qdrant's planner accepts it)"),
+    "qd19-create-state": (MODEL, "                && (state.active() || state.founding());\n", ";\n",
+        "protocol::Qdrant::p2",
+        "P2 in the model: a shard key created with replicas in a state that is no source of truth (L16: `Partial`)"),
+    "qd19-create-fresh": (KEYS, "    &&& forall|i: int| 0 <= i < op.placement@.len() ==> !st.shards@.contains_key(#[trigger] ((base + i) as ShardId))\n", "",
+        "ports::qdrant::keys",
+        "the refinement: a new shard key's ids taken by shards under no key (L17: the plan replaces them)"),
+    "qd19-drop-named": (MODEL, "                    Some(c1) => if key_unnamed(c1, key) { Some(remove_key(c1, key)) } else { None },",
+        "                    Some(c1) => Some(remove_key(c1, key)),",
+        "protocol::Qdrant::p2",
+        "P2 in the model: a shard key dropped while a registered transfer names one of its shards (K7)"),
+    "qd19-drop-pre": (KEYS, "    &&& qm::key_unnamed(coll, skey_id(op.shard_key))\n}", "}",
+        "ports::qdrant::csm::state::plan",
+        "the refinement: `plan_drop_shard_key` without the premise that no transfer names a shard of the key (K7)"),
+    "qd19-remove-source": (MODEL, "        Some(after) => if keeps_sources(coll, after) { Some(after) } else { None },\n        None => None,\n    }\n}\n\n/// A hash-ring commit",
+        "        Some(after) => Some(after),\n        None => None,\n    }\n}\n\n/// A hash-ring commit",
+        "protocol::Qdrant::p2",
+        "P2 in the model: a peer removed while it holds a shard's last source of truth (K6)"),
+    "qd19-remove-pre": (KEYS, "        peer_idle(view(s).collections[c], peer)\n        && qm::keeps_sources(view(s).collections[c], qm::without_peer(view(s).collections[c], peer))\n",
+        "        peer_idle(view(s).collections[c], peer)\n",
+        "ports::qdrant::keys",
+        "the refinement: `plan_remove_peer` without the premise that no shard loses its last source (K6)"),
+    "qd19-vacuity": (KEYS, "    assert(qa::apply(mid, act_view_p(a).unwrap()) == target);\n}", "    assert(qa::apply(mid, act_view_p(a).unwrap()) == target);\n    assert(false);\n}",
+        "ports::qdrant::keys",
+        "vacuity: the premises of `RemovePeer`'s refinement do not prove false"),
 }
 
 def run(name, verus):

@@ -4449,7 +4449,7 @@ impl ClusterState {
             proof {
                 broadcast use crate::ports::qdrant::support_specs::group_string_keys;
                 assert(collections@.contains(collections@[i as int]));
-                assert(str_key(collection@@) == cs);
+                assert(str_key(collection@) == cs);
                 if ok { // this collection is not done yet, and the premises hold of it
                     lemma_view_coll(*self, cs);
                     lemma_view_coll(planned, cs);
@@ -4481,7 +4481,7 @@ impl ClusterState {
                     assert(names =~= collections@.take(i as int).map_values(|c: String| c@).push(cs@));
                     assert(names.to_set() =~= done.insert(cs@)) by {
                         let prev = collections@.take(i as int).map_values(|c: String| c@);
-                        assert forall|x: m::CId| names.to_set().contains(x) <==> done.insert(cs@).contains(x) by {
+                        assert forall|x: Seq<char>| names.to_set().contains(x) <==> done.insert(cs@).contains(x) by {
                             if names.contains(x) {
                                 let j = choose|j: int| 0 <= j < names.len() && names[j] == x;
                                 if j < prev.len() { assert(prev[j] == x); assert(prev.contains(x)); }
@@ -4509,7 +4509,7 @@ impl ClusterState {
                 assert(collections@.take(collections@.len() as int) =~= collections@);
                 assert(names.to_set() =~= g0.collections.dom()) by {
                     broadcast use crate::ports::qdrant::support_specs::group_string_keys;
-                    assert forall|x: m::CId| names.to_set().contains(x) <==> g0.collections.dom().contains(x) by {
+                    assert forall|x: Seq<char>| names.to_set().contains(x) <==> g0.collections.dom().contains(x) by {
                         if names.contains(x) {
                             let j = choose|j: int| 0 <= j < names.len() && names[j] == x;
                             assert(collections@.contains(collections@[j]));

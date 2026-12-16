@@ -166,9 +166,9 @@ impl ConsensusStateMachine {
             },
             // [QD5a-3] the operations the model does not see plan only local actions
             local_op(*operation) && r is Ok ==> all_local(r.unwrap().actions@),
-            // [QD19] a peer joins: the model's `AddPeer`
-            r is Ok && *operation is AddPeer ==> refines_p(self.spec_state(),
-                crate::protocol::Qdrant::model::Op::AddPeer { peer: operation->AddPeer_peer_id }, r.unwrap().actions@),
+            // [QD19] the shard-key and peer operations: under their premises, the model's step (`keys.rs`)
+            r is Ok ==> crate::ports::qdrant::keys::keys_refines(self.spec_state(), self.spec_context().is_distributed, *operation,
+                r.unwrap().actions@),
             // [QD5c-3] P3's determinism: a completed plan's effect on the compared part
             gate_w(self.spec_state()) && agree::p3_scope(self.spec_state(), self.spec_context(), *operation) ==> {
                 &&& r is Ok ==> in_slice_w(r.unwrap().actions@) && hsteps(hview(self.spec_state()), r.unwrap().actions@)
@@ -216,6 +216,14 @@ impl ConsensusStateMachine {
             }
         };
 
+        proof { // [QD19] the shard-key operations' refinements, with the peers' actions in scope
+            let d = self.context.is_distributed;
+            if *operation is CollectionMeta && crate::ports::qdrant::keys::keys_view(self.state, d, *operation) is Some
+                && crate::ports::qdrant::keys::keys_pre(self.state, d, *operation) {
+                crate::ports::qdrant::keys::lemma_refines_w_p(self.state,
+                    crate::ports::qdrant::keys::keys_view(self.state, d, *operation).unwrap(), actions@);
+            }
+        }
         proof { // [QD5c-3]
             let st = self.state;
             let ctx = self.context;
@@ -308,6 +316,8 @@ impl ConsensusStateMachine {
             r is Ok && gate_w(self.state) && qs::inv(view(self.state)) && meta_op_view_w(self.state, *operation) is Some
                 && premises_w(self.state, meta_op_view_w(self.state, *operation).unwrap())
                 ==> refines_w(self.state, meta_op_view_w(self.state, *operation).unwrap(), r.unwrap()@),
+            // [QD19]
+            r is Ok ==> crate::ports::qdrant::keys::meta_keys_refines(self.state, self.context.is_distributed, *operation, r.unwrap()@),
             // [QD5a-2]
             gate_w(self.state) && rp::meta_p1_scope(self.state, self.context, *operation) ==> {
                 &&& r is Ok <==> rp::meta_p1_accepts(self.state, self.context, *operation)

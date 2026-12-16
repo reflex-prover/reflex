@@ -56,7 +56,7 @@ pub open spec fn create_key_view(s: ClusterState, distributed: bool, op: CreateS
     }
 }
 
-/// The premises of a `CreateShardKey`'s refinement (findings.md, O2 to O4 and D10):
+/// The premises of a `CreateShardKey`'s refinement (findings.md, L15 to L17):
 /// - the ids fit (Qdrant's sum is unchecked);
 /// - every placement entry lists a peer (the proposer's contract: Qdrant's planner does not check it, its own TODO);
 /// - the replicas' state makes each a source of truth (`Partial`, which the API allows, does not);
@@ -231,7 +231,7 @@ pub open spec fn drop_key_view(s: ClusterState, op: DropShardKey) -> qm::Op {
     qm::Op::DropShardKey { c: resolve(s, op.collection_name@)@, key: skey_id(op.shard_key) }
 }
 
-/// The premises of a `DropShardKey`'s refinement (findings.md, O5 and K4):
+/// The premises of a `DropShardKey`'s refinement (findings.md, K7):
 /// - no resharding of the key's ring is in progress (the plan aborts one at any stage: not followed here);
 /// - no registered transfer or move names a shard of the key (Qdrant's planner does not check it).
 pub open spec fn drop_key_pre(s: ClusterState, op: DropShardKey) -> bool {
@@ -269,7 +269,7 @@ pub open spec fn replicas_dropped(coll: m::Coll, ids: Set<ShardId>, peer: PeerId
     }
 }
 
-/// The premises of a `RemovePeer`'s refinement (findings.md, O1 and L15): in every collection
+/// The premises of a `RemovePeer`'s refinement (findings.md, K6): in every collection
 /// - the peer is idle (the plan aborts its resharding and its transfers: not followed here);
 /// - no shard loses its last source of truth (Qdrant's planner does not check it; the API handler does, unless
 ///   `force` is given).
@@ -329,14 +329,16 @@ pub proof fn lemma_dropped_step(coll: m::Coll, ids: Seq<ShardId>, i: int, peer: 
     let x = coll_apply(a, qa::Act::RemoveReplica { c: Seq::empty(), shard: ids[i], peer });
     assert(ids.take(i + 1) =~= ids.take(i).push(ids[i]));
     assert(ids.take(i + 1).contains(ids[i])) by { assert(ids.take(i + 1)[i] == ids[i]); }
-    assert forall|sh: ShardId| ids.take(i + 1).to_set().contains(sh) <==> sh == ids[i] || ids.take(i).to_set().contains(sh) by {
-        if ids.take(i).contains(sh) {
-            let j = choose|j: int| 0 <= j < i && ids.take(i)[j] == sh;
-            assert(ids.take(i + 1)[j] == sh);
+    let t0 = ids.take(i);
+    let t1 = ids.take(i + 1);
+    assert forall|sh: ShardId| t1.to_set().contains(sh) <==> sh == ids[i] || t0.to_set().contains(sh) by {
+        if t0.contains(sh) {
+            let j = choose|j: int| 0 <= j < t0.len() && t0[j] == sh;
+            assert(t1[j] == sh);
         }
-        if ids.take(i + 1).contains(sh) && sh != ids[i] {
-            let j = choose|j: int| 0 <= j < i + 1 && ids.take(i + 1)[j] == sh;
-            assert(ids.take(i)[j] == sh);
+        if t1.contains(sh) && sh != ids[i] {
+            let j = choose|j: int| 0 <= j < t1.len() && t1[j] == sh;
+            assert(t0[j] == sh);
         }
     }
     assert forall|sh: ShardId| coll.shards.contains_key(sh) implies #[trigger] x.shards[sh] == b.shards[sh] by {
@@ -392,6 +394,78 @@ pub proof fn lemma_remove_peer_refines(s: ClusterState, peer: PeerId, before: Se
     let target = qm::step(g, qm::Op::RemovePeer { peer }).unwrap();
     assert(mid.collections =~= target.collections);
     assert(qa::apply(mid, act_view_p(a).unwrap()) == target);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The four operations together: the model's operation, the premises, the refinement, P2
+// ---------------------------------------------------------------------------------------------
+
+/// The model's operation of a shard-key or peer operation (`None`: another operation).
+pub open spec fn keys_view(s: ClusterState, distributed: bool, o: ConsensusOperations) -> Option<qm::Op> {
+    match o {
+        ConsensusOperations::CollectionMeta(mo) => match *mo {
+            CollectionMetaOperations::CreateShardKey(op) => Some(create_key_view(s, distributed, op)),
+            CollectionMetaOperations::DropShardKey(op) => Some(drop_key_view(s, op)),
+            _ => None,
+        },
+        ConsensusOperations::AddPeer { peer_id, uri: _ } => Some(qm::Op::AddPeer { peer: peer_id }),
+        ConsensusOperations::RemovePeer(peer_id) => Some(qm::Op::RemovePeer { peer: peer_id }),
+        _ => None,
+    }
+}
+
+/// The premises its refinement takes (`gate_w`: every registered transfer is ordinary or a move).
+pub open spec fn keys_pre(s: ClusterState, distributed: bool, o: ConsensusOperations) -> bool {
+    match o {
+        ConsensusOperations::CollectionMeta(mo) => match *mo {
+            CollectionMetaOperations::CreateShardKey(op) => create_key_pre(s, distributed, op),
+            CollectionMetaOperations::DropShardKey(op) => gate_w(s) && drop_key_pre(s, op),
+            _ => false,
+        },
+        ConsensusOperations::AddPeer { .. } => true,
+        ConsensusOperations::RemovePeer(peer_id) => gate_w(s) && remove_peer_pre(s, peer_id),
+        _ => false,
+    }
+}
+
+/// What the plans of the four operations are proved to do (`ConsensusStateMachine::plan`'s postcondition): under
+/// the premises, the accepted plan's actions lead where the model's step does.
+pub open spec fn keys_refines(s: ClusterState, distributed: bool, o: ConsensusOperations, acts: Seq<Action>) -> bool {
+    keys_view(s, distributed, o) is Some && keys_pre(s, distributed, o)
+        ==> refines_p(s, keys_view(s, distributed, o).unwrap(), acts)
+}
+
+/// The same for a collection-meta operation.
+pub open spec fn meta_keys_refines(s: ClusterState, distributed: bool, mo: CollectionMetaOperations, acts: Seq<Action>) -> bool {
+    match mo {
+        CollectionMetaOperations::CreateShardKey(op) => create_key_pre(s, distributed, op)
+            ==> refines_w(s, create_key_view(s, distributed, op), acts),
+        CollectionMetaOperations::DropShardKey(op) => gate_w(s) && drop_key_pre(s, op) ==> refines_w(s, drop_key_view(s, op), acts),
+        _ => true,
+    }
+}
+
+/// A refinement in the wide scope is one with the peers' actions in scope.
+pub proof fn lemma_refines_w_p(s: ClusterState, op: qm::Op, acts: Seq<Action>)
+    requires refines_w(s, op, acts),
+    ensures refines_p(s, op, acts),
+{
+    lemma_slice_p(acts);
+}
+
+/// [QD19] P2 at the code for the four operations: from a state that satisfies the invariant, under the premises,
+/// an accepted plan's actions lead to a state that satisfies it.
+pub proof fn theorem_keys_p2(s: ClusterState, distributed: bool, o: ConsensusOperations, acts: Seq<Action>)
+    requires
+        qs::inv(view(s)),
+        keys_view(s, distributed, o) is Some,
+        keys_pre(s, distributed, o),
+        keys_refines(s, distributed, o, acts),
+    ensures
+        in_slice_p(acts),
+        qs::inv(qa::apply_all(view(s), acts_view_p(acts))),
+{
+    theorem_plan_keeps_p2_p(s, keys_view(s, distributed, o).unwrap(), acts);
 }
 
 } // verus!
