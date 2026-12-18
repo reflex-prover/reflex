@@ -404,7 +404,7 @@ borrow lasts until after `emit`, so the function cannot call a `&mut self` helpe
 - A free function `log_push` appends to the ghost field alone, which the borrow allows.
 - `lemma_send_post` re-establishes `coupled` after SND.NXT moves (`max(rls, seq + len)`, by
   `lemma_wrap32_max`), at each of the three exits: probe, keep-alive, and the end.
-- `dispatch_send` carries `rlimit(120)` and passes at 60.
+- `dispatch_send` hides the log's shape predicate and carries `rlimit(200)`; it passes at 100 (`fixes.md` §4.2).
 
 **New invariant clauses in `rel_active`.**
 - In SYN-SENT and SYN-RECEIVED, SND.UNA is at the ISN. With SND.UNA at the ISN nothing is written,

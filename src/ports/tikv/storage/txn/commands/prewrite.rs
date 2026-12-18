@@ -1166,6 +1166,56 @@ pub open spec fn prewrite_chain_1pc_k_to(pfut: Option<TimeStamp>, v: MvccView, m
         && pends[j + 1].len() == 0
 }
 
+/// [proof hint, 2026-12-18] The chain's three quantified clauses by name, so that the loop can state each one on its own and
+/// `lemma_chain_1pc_k_to_intro` can put them together away from the loop's context (the whole was flaky there: every
+/// sub-assertion held, the conjunction did not, on Verus 0.2026.12.18).
+pub open spec fn chain_1pc_k_before(pfut: Option<TimeStamp>, v: MvccView, ms: Seq<Mutation>, start_ts: TimeStamp, primary: Seq<u8>,
+    ttl: u64, txn_size: u64, min_commit_ts: TimeStamp, txn_source: u64, fb: int, states: Seq<Seq<Modify>>, pends: Seq<Seq<(Key, Lock, bool)>>,
+    outs: Seq<MvccResult<(TimeStamp, OldValue)>>, n: int) -> bool
+{
+    forall|j: int| 0 <= j < fb ==>
+        prewrite_step_1pc_k(pfut, v, ms[j].spec_key().0@, ms[j], start_ts, primary, ttl, txn_size, min_commit_ts, txn_source,
+            states[j], states[j + 1], pends[j], pends[j + 1], #[trigger] outs[j])
+        && !too_large(outs[j]) && (outs[j] is Ok ==> outs[j].unwrap().0.0 != 0)
+}
+
+pub open spec fn chain_1pc_k_at(pfut: Option<TimeStamp>, v: MvccView, ms: Seq<Mutation>, start_ts: TimeStamp, primary: Seq<u8>,
+    ttl: u64, txn_size: u64, min_commit_ts: TimeStamp, txn_source: u64, fb: int, states: Seq<Seq<Modify>>, pends: Seq<Seq<(Key, Lock, bool)>>,
+    outs: Seq<MvccResult<(TimeStamp, OldValue)>>, n: int) -> bool
+{
+    fb < n ==> {
+        &&& (too_large(outs[fb]) || (outs[fb] is Ok && outs[fb].unwrap().0.0 == 0))
+        &&& exists|mid: Seq<Modify>| #[trigger] prewrite_step_1pc_k(pfut, v, ms[fb].spec_key().0@, ms[fb], start_ts, primary, ttl, txn_size,
+                min_commit_ts, txn_source, states[fb], mid, pends[fb], pends[fb], outs[fb]) && classic_of_pending(mid, states[fb + 1], pends[fb])
+        &&& pends[fb + 1].len() == 0
+    }
+}
+
+pub open spec fn chain_1pc_k_after(pfut: Option<TimeStamp>, v: MvccView, ms: Seq<Mutation>, start_ts: TimeStamp, primary: Seq<u8>,
+    ttl: u64, txn_size: u64, min_commit_ts: TimeStamp, txn_source: u64, fb: int, states: Seq<Seq<Modify>>, pends: Seq<Seq<(Key, Lock, bool)>>,
+    outs: Seq<MvccResult<(TimeStamp, OldValue)>>, n: int) -> bool
+{
+    forall|j: int| fb < j < n ==>
+        prewrite_step_k(pfut, v, ms[j].spec_key().0@, ms[j], start_ts, primary, ttl, txn_size, min_commit_ts, txn_source, None,
+            states[j], states[j + 1], #[trigger] outs[j])
+        && pends[j + 1].len() == 0
+}
+
+pub proof fn lemma_chain_1pc_k_to_intro(pfut: Option<TimeStamp>, v: MvccView, ms: Seq<Mutation>, start_ts: TimeStamp, primary: Seq<u8>,
+    ttl: u64, txn_size: u64, min_commit_ts: TimeStamp, txn_source: u64, fb: int, states: Seq<Seq<Modify>>, pends: Seq<Seq<(Key, Lock, bool)>>,
+    outs: Seq<MvccResult<(TimeStamp, OldValue)>>, n: int)
+    requires
+        0 <= n <= ms.len(),
+        states.len() == n + 1 && outs.len() == n && pends.len() == n + 1,
+        states[0].len() == 0 && pends[0].len() == 0,
+        0 <= fb <= n,
+        chain_1pc_k_before(pfut, v, ms, start_ts, primary, ttl, txn_size, min_commit_ts, txn_source, fb, states, pends, outs, n),
+        chain_1pc_k_at(pfut, v, ms, start_ts, primary, ttl, txn_size, min_commit_ts, txn_source, fb, states, pends, outs, n),
+        chain_1pc_k_after(pfut, v, ms, start_ts, primary, ttl, txn_size, min_commit_ts, txn_source, fb, states, pends, outs, n),
+    ensures prewrite_chain_1pc_k_to(pfut, v, ms, start_ts, primary, ttl, txn_size, min_commit_ts, txn_source, fb, states, pends, outs, n),
+{
+}
+
 /// [T4d-5b] The optimistic kind's chain is `prewrite_chain_1pc_to`.
 pub proof fn lemma_chain_1pc_k_none(v: MvccView, ms: Seq<Mutation>, start_ts: TimeStamp, primary: Seq<u8>, ttl: u64, txn_size: u64,
     min_commit_ts: TimeStamp, txn_source: u64, fb: int, states: Seq<Seq<Modify>>, pends: Seq<Seq<(Key, Lock, bool)>>,
@@ -2414,7 +2464,11 @@ impl<K: PrewriteKind> Prewriter<K> {
                             assert(too_large(outs[fb]) || (outs[fb] is Ok && outs[fb].unwrap().0.0 == 0));
                             assert(pends[fb + 1].len() == 0);
                         }
-                        assert(prewrite_chain_1pc_k_to(pfut_of(p0.kind), v, all, p0.start_ts, p0.primary@, p0.lock_ttl, p0.txn_size, p0.min_commit_ts, p0.ctx.txn_source, fb, states, pends, outs, idx + 1));
+                        // [proof hint, 2026-12-18] each quantified clause by name, then the chain away from this context
+                        assert(chain_1pc_k_before(pfut_of(p0.kind), v, all, p0.start_ts, p0.primary@, p0.lock_ttl, p0.txn_size, p0.min_commit_ts, p0.ctx.txn_source, fb, states, pends, outs, idx + 1));
+                        assert(chain_1pc_k_after(pfut_of(p0.kind), v, all, p0.start_ts, p0.primary@, p0.lock_ttl, p0.txn_size, p0.min_commit_ts, p0.ctx.txn_source, fb, states, pends, outs, idx + 1));
+                        assert(chain_1pc_k_at(pfut_of(p0.kind), v, all, p0.start_ts, p0.primary@, p0.lock_ttl, p0.txn_size, p0.min_commit_ts, p0.ctx.txn_source, fb, states, pends, outs, idx + 1));
+                        lemma_chain_1pc_k_to_intro(pfut_of(p0.kind), v, all, p0.start_ts, p0.primary@, p0.lock_ttl, p0.txn_size, p0.min_commit_ts, p0.ctx.txn_source, fb, states, pends, outs, idx + 1);
                     }
                     if fallen { assert(txn.locks_for_1pc@.len() == 0); }
                     assert(pend_keys_of(pends.last(), all, idx + 1));

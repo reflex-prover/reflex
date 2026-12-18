@@ -6802,10 +6802,12 @@ impl<'a> Socket<'a> {
 
     /// [port, NT7] `dispatch`, part 2: the segment, its emission, and what a sent segment updates.
     #[verifier::deprecated_postcondition_mut_ref_style(false)]
-    // [N3] was rlimit(120), passing at 60. [fix TCP-05 to TCP-12] In its own solver it passes at 500 and not at 300
-    // (alone: at 300, not at 240); most of the work, before the fixes too, is a matching loop of vstd's blanket
-    // `From`/`Into` trait axioms (fixes.md §4.2)
-    #[verifier::rlimit(500)]
+    // [N3] was rlimit(120), passing at 60. [fix TCP-05 to TCP-12] rlimit(500): in its own solver it passed at 500
+    // and not at 300 (fixes.md §4.2). [2026-12-18] rlimit(200): on Verus 0.2026.12.18 it no longer passed at 500, and
+    // a profile showed the work in vstd's sequence lemmas and the two quantifiers of the log's shape predicate
+    // (`ghost_log_local::wf`), about 20,000 instantiations each. With that predicate hidden in the body the function
+    // passes alone at 100 and not at 60.
+    #[verifier::rlimit(200)]
     #[verifier::spinoff_prover]
     fn dispatch_send<F, E>(&mut self, cx: &mut Context, emit: F, tuple: Tuple) -> Result<(), E>
     where
@@ -6826,6 +6828,7 @@ impl<'a> Socket<'a> {
         hide(Socket::node_inv); // [N3] the coupling goes through the lemmas
         hide(wrap32); // [N3]
         hide(Socket::rwin_ok); // [fix TCP-05] the window relation goes through `lemma_rwin_frame` and `lemma_rwin_sent`
+        hide(crate::protocol::ghost_log_local::wf); // [2026-12-18] the log's shape goes through the lemmas; its quantifiers fired on every log index
         broadcast use Socket::lemma_emitted_parts; // [§8.6] `emitted` in the form the proof works with
         let ghost l0 = self.gh.log@@; // [N10-3]
         proof { lemma_grows_nil(l0); }

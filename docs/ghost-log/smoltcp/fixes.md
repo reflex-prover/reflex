@@ -181,6 +181,13 @@ SND.UNA in every state, and `emit_ok` allows it as acknowledged sequence space. 
   - No single change carries the increase. Reverting any one of the six parts above, alone, still fails at 120.
   - Moving the code after `emit` into a function of its own was tried: it compiles, since the ghost segment
     does not hold the borrow, but the part before `emit` alone still needs between 200 and 300.
+  - 2026-12-18, Verus 0.2026.12.18: the function no longer passed at 500 (alone it passed at 700). A profile on
+    that release showed 310,000 instantiations, most of them in vstd's sequence lemmas (append with an empty
+    sequence, index after append and after push, extensional equality) and in the two quantifiers of the log's
+    shape predicate `ghost_log_local::wf`, about 20,000 each; the `From`/`Into` axioms were no longer among the
+    first ten. Moving the function's one `try_from` call into a helper changed nothing. With `wf` hidden in the
+    body, so that the log's shape reaches the proof through the lemmas only, the function passes alone at 100 and
+    not at 60. It now runs at `rlimit(200)`.
 
 ### 4.3 Checks
 

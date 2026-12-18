@@ -82,6 +82,7 @@ pub open spec fn acquire_step(v: MvccView, kb: Seq<u8>, start_ts: TimeStamp, pri
 ///
 /// The second return value will also contains the previous value of the key if
 /// `need_old_value` is set, or `OldValue::Unspecified` otherwise.
+#[verifier::spinoff_prover] // [proof hint, 2026-12-18] its own solver: it verifies alone, and exceeded the limit after the module's other functions on Verus 0.2026.12.18
 #[verifier::rlimit(40)] // [port, T4b]
 pub fn acquire_pessimistic_lock<S: Snapshot>(
     txn: &mut MvccTxn,

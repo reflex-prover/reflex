@@ -131,7 +131,7 @@ impl FollowingHandler<'_>
         proof { assert(last_log_id == (if entries.len() > 0 { Some(entries@[entries.len() - 1].log_id) } else { None })); }   // [O4-4]
         let ghost l0 = last_log_id;   // [O4-4]
         let last_log_id = std::cmp::max(prev_log_id, last_log_id);
-        proof { crate::ports::openraft::shims::verus_glue::lemma_cmp_agrees_log_id(); assert(last_log_id == crate::ports::openraft::coupling::follow::acc_last(prev_log_id, entries@)); }   // [O4-4]
+        proof { assert(last_log_id == crate::ports::openraft::coupling::follow::acc_last(prev_log_id, entries@)) by { crate::ports::openraft::shims::verus_glue::lemma_cmp_agrees_log_id(); } }   // [O4-4]
 
         let ghost acc0 = state.io_state.log_progress.accepted;   // [O4-4]
         let prev_accepted = state.accept_log_io(IOId::new_log_io(leader_vote.clone(), last_log_id.clone()));
