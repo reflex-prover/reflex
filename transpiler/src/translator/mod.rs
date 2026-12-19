@@ -314,6 +314,19 @@ pub struct PushSite {
     pub element: String,
 }
 
+/// Tracks an indexed read from an Arc-wrapped `Vec<u64>` field, e.g.
+/// `history[version - 1]`, so we can emit `lemma_seq_index_value(source@, idx)`
+/// in the proof block. The concrete value `field[idx]` maps, under the Seq view
+/// and the `|i, x: u64| x as int` map, to the abstract element at `idx`, which
+/// Verus does not derive automatically.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeqIndexSite {
+    /// The view of the source Vec field, e.g. "s.history@".
+    pub source_view: String,
+    /// The abstract (int) index expression, e.g. "*version - 1".
+    pub index_int: String,
+}
+
 /// Analysis of what proof helpers a function body needs.
 /// Used when `generate_proofs` is enabled to determine which
 /// lemma calls and broadcast uses to emit in proof blocks.
@@ -333,6 +346,8 @@ pub struct ProofNeeds {
     pub has_vec_push: bool,
     /// Specific push sites with source vec and element info
     pub push_sites: Vec<PushSite>,
+    /// Indexed reads from Arc-wrapped Vec<u64> fields (need `lemma_seq_index_value`).
+    pub seq_index_sites: Vec<SeqIndexSite>,
     /// Map field names that have HashMap::new() assigned (need lemma_abstractify_empty_{prefix})
     pub map_field_empty_sites: Vec<String>,
     /// Tuple contains a VecLit with message-type elements — needs `assert(result.N@.map(...) =~= ...)`
@@ -351,10 +366,10 @@ impl ProofNeeds {
         self.has_empty_set
             || self.has_set_insert
             || !self.remove_sites.is_empty()
-            || self.has_empty_vec
+|| self.has_empty_vec
             || self.has_vec_push
-            || !self.map_field_empty_sites.is_empty()
             || !self.tuple_vec_lit_sites.is_empty()
+            || !self.seq_index_sites.is_empty()
     }
 
     /// Scan an ExecExpr tree to determine what proof helpers are needed.
@@ -404,6 +419,7 @@ impl ProofNeeds {
                 //   Let { "mut __X" = clone_hashset(&s.field) }
                 //   __X.remove(element)
                 self.scan_block_for_mutation_sites(stmts);
+                self.scan_block_for_seq_index_sites(stmts);
                 for stmt in stmts {
                     self.scan_expr(stmt);
                 }
@@ -623,6 +639,102 @@ impl ProofNeeds {
 
             // Detect: __X.remove(element) or __X.push(element)
             self.scan_stmt_for_mutations(stmt, &tmp_to_source);
+        }
+    }
+
+    /// Detect indexed reads from an Arc-wrapped Vec<u64> field.
+    ///
+    /// The transpiler lowers `history[idx]` on an Arc-wrapped Vec into a block
+    /// binding a reference then indexing and cloning:
+    /// ```ignore
+    /// { let __arc_ref = &*s.history; __arc_ref[index].clone() }
+    /// ```
+    /// The concrete value `history[index]` under the Seq view and the
+    /// `|i, x: u64| x as int` map is the abstract element at `index`; Verus does
+    /// not derive this on its own, so we record a proof site and later emit
+    /// `lemma_seq_index_value(source@, index_int)`.
+    fn scan_block_for_seq_index_sites(&mut self, stmts: &[ExecExpr]) {
+        if stmts.len() < 2 {
+            return;
+        }
+        // First statement: let __arc_ref = &*s.field
+        let ref_var = match &stmts[0] {
+            ExecExpr::Let { pattern, value, .. } => {
+                let source = match value.as_ref() {
+                    ExecExpr::Unary { op, expr } if op == "&" => {
+                        Self::extract_field_source(expr)
+                    }
+                    _ => None,
+                };
+                match source {
+                    Some(src) => (pattern.clone(), src),
+                    None => return,
+                }
+            }
+            _ => return,
+        };
+        // Second (or later) statement: __arc_ref[index].clone()
+        for stmt in &stmts[1..] {
+            if let ExecExpr::Clone(inner) = stmt {
+                if let ExecExpr::MethodCall {
+                    receiver,
+                    method,
+                    args,
+                } = inner.as_ref()
+                {
+                    if method == "index" && args.len() == 1 {
+                        if let ExecExpr::Var(rv) = receiver.as_ref() {
+                            if *rv == ref_var.0 {
+                                // The index is cast as usize in exec code; in proof
+                                // context we need the abstract int index.
+                                let idx_int =
+                                    Self::index_expr_to_proof_int(&args[0]);
+                                self.seq_index_sites.push(SeqIndexSite {
+                                    source_view: format!("{}@", ref_var.1),
+                                    index_int: idx_int,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Convert a Vec index ExecExpr into an abstract int expression for proofs.
+    /// The exec code casts to usize (e.g. `(*version - 1) as usize`); the proof
+    /// needs the index in the int domain that the spec uses, i.e.
+    /// `(*version as int) - 1` rather than the u64 arithmetic `(*version - 1) as
+    /// int`. This matches `s.history[version - 1]` in the abstract spec, where
+    /// `version` is an `int` and the subtraction is `int` subtraction.
+    fn index_expr_to_proof_int(expr: &ExecExpr) -> String {
+        match expr {
+            // Strip the usize/u64 cast the exec index introduces.
+            ExecExpr::Cast(inner, _) => Self::index_expr_to_proof_int(inner),
+            ExecExpr::Binary { lhs, op, rhs } => format!(
+                "({} {} {})",
+                Self::index_expr_to_proof_int(lhs),
+                op,
+                Self::index_expr_to_proof_int(rhs)
+            ),
+            ExecExpr::Unary { op, expr } => {
+                if op == "*" {
+                    // Deref a u64 `&u64` parameter and cast to int:
+                    // `*version` (u64) -> `(*<name> as int)`.
+                    format!("(*{} as int)", Self::index_expr_to_proof_int(expr))
+                } else {
+                    format!("{}{}", op, Self::index_expr_to_proof_int(expr))
+                }
+            }
+            ExecExpr::Var(name) => {
+                // A bare variable in the index (e.g. a u64 loop/bind value).
+                name.clone()
+            }
+            ExecExpr::Literal(lit) => lit.clone(),
+            _ => {
+                // Fallback: best effort via the generic proof-arg renderer.
+                Self::expr_to_proof_arg(expr)
+            }
         }
     }
 
@@ -922,6 +1034,21 @@ impl ProofNeeds {
             stmts.push(ExecExpr::Call {
                 func: func_name,
                 args: vec![ExecExpr::Var(site.source_view.clone()), element_expr],
+            });
+        }
+
+        // Emit `lemma_seq_index_value(source@, index)` for indexed reads from
+        // Arc-wrapped Vec<u64> fields. This lets Verus conclude that the
+        // concrete element read (`Vec<u64>[idx]`) maps, under the Seq view and
+        // the `|i, x: u64| x as int` map, to the abstract element at `idx`.
+        for site in &self.seq_index_sites {
+            stmts.push(ExecExpr::Call {
+                func: "lemma_seq_index_value".to_string(),
+                args: vec![
+                    ExecExpr::Var(site.source_view.clone()),
+                    // `index_int` is already in the abstract int domain.
+                    ExecExpr::Var(site.index_int.clone()),
+                ],
             });
         }
 

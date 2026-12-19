@@ -27,15 +27,14 @@ verus! {
         s: LState, s_: LState, c: LConstants, value: int,
         sent_packets: Seq<LCraqMessage>,
     ) -> bool {
-        let new_version = s.latest_version + 1;
         &&& s.role is Head
         &&& s.alive == true
-        &&& !s.pending_sent.contains(new_version)
+        &&& !s.pending_sent.contains(s.latest_version + 1)
         &&& s_.role == s.role
         &&& s_.history == s.history.push(value)
-        &&& s_.pending_sent == s.pending_sent.insert(new_version)
+        &&& s_.pending_sent == s.pending_sent.insert(s.latest_version + 1)
         &&& s_.clean_version == s.clean_version
-        &&& s_.latest_version == new_version
+        &&& s_.latest_version == s.latest_version + 1
         &&& s_.obj_value == s.obj_value
         // Frame
         &&& s_.has_predecessor == s.has_predecessor
@@ -128,7 +127,8 @@ verus! {
         &&& s_.has_successor == s.has_successor
         &&& s_.successor == s.successor
         &&& s_.alive == s.alive
-        // Send ack back up the chain if there is a predecessor
+        // Send ack back up the chain only if there is a predecessor
+        // (the head, with no predecessor, has nothing to acknowledge to).
         &&& if s.has_predecessor {
             sent_packets == seq![LCraqMessage::Ack { version, value: s.history[version - 1] }]
         } else {
@@ -160,7 +160,8 @@ verus! {
         &&& s_.has_successor == s.has_successor
         &&& s_.successor == s.successor
         &&& s_.alive == s.alive
-        // Propagate Ack up the chain if this node has a predecessor
+        // Propagate Ack up the chain only if this node has a predecessor
+        // (the head, with no predecessor, does not propagate).
         &&& if s.has_predecessor {
             sent_packets == seq![LCraqMessage::Ack { version, value }]
         } else {
@@ -297,7 +298,7 @@ verus! {
         ||| exists|version: int, sent_packets: Seq<LCraqMessage>| LForwardToSuccessor(s, s_, c, version, sent_packets)
         ||| exists|version: int, value: int, sent_packets: Seq<LCraqMessage>| LReceiveUpdate(s, s_, c, version, value, sent_packets)
         ||| exists|version: int, sent_packets: Seq<LCraqMessage>| LTailCommit(s, s_, c, version, sent_packets)
-        ||| exists|version: int, value: int, sent_packets: Seq<LCraqMessage>| LReceiveAck(s, s_, c, version, sent_packets)
+        ||| exists|version: int, value: int, sent_packets: Seq<LCraqMessage>| LReceiveAck(s, s_, c, version, value, sent_packets)
         ||| exists|sent_packets: Seq<LCraqMessage>| LClientRead(s, s_, c, sent_packets)
         ||| exists|requester: int, sent_packets: Seq<LCraqMessage>| LTailHandleVersionQuery(s, s_, c, requester, sent_packets)
         ||| exists|version: int, read_value: int, sent_packets: Seq<LCraqMessage>| LReceiveVersionReply(s, s_, c, version, read_value, sent_packets)
