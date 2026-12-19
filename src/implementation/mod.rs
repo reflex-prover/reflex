@@ -1,5 +1,6 @@
 pub mod common;
 // pub mod lock;
+pub mod CRAQ;
 pub mod ChainReplication;
 pub mod EPaxos;
 pub mod LeaderElection;

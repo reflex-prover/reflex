@@ -1663,6 +1663,17 @@ impl Transpiler {
             output.push_str("    s.push(x).map(|i: int, v: u64| v as int) =~= s.map(|i: int, v: u64| v as int).push(x as int),\n");
             output.push_str("{\n");
             output.push_str("}\n\n");
+
+            // lemma_seq_index_value
+            output.push_str(
+                "/// Helper proof: indexing a Seq<u64> and mapping the element to int\n",
+            );
+            output.push_str("/// matches the index of the element-wise int map.\n");
+            output.push_str("proof fn lemma_seq_index_value(s: Seq<u64>, i: int)\n");
+            output.push_str("ensures\n");
+            output.push_str("    0 <= i < s.len() ==> s[i] as int == s.map(|j: int, v: u64| v as int)[i],\n");
+            output.push_str("{\n");
+            output.push_str("}\n\n");
         }
 
         // Generate lemma_empty_msg_map for message type (sent_packets proof helper)
