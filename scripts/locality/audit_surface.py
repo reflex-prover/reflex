@@ -17,6 +17,31 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import load, closure  # noqa: E402
 
 CASES = {
+    'kube': dict(
+        title='kube-rs watcher (paginated and streaming lists), watch-line decoding and reflector',
+        port='lib::ports::kube',
+        instance=(), spec=('lib::protocol::Kube',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::kube::exec_bridge::theorem_exec_kube',
+                           'lib::ports::kube::client::decode_line',
+                           'lib::protocol::Kube::per_key', 'lib::protocol::Kube::relist',
+                           'lib::protocol::Kube::pages::all_pages',
+                           'lib::protocol::Kube::upstream::fixes_only',
+                           'lib::protocol::Kube::upstream::port_is_mixed',
+                           'lib::protocol::Kube::client::decode_fix_only',
+                           'lib::protocol::Kube::upstream::upstream_skips_live_update',
+                           'lib::protocol::Kube::upstream::upstream_publishes_incomplete_snapshot',
+                           'lib::protocol::Kube::upstream::upstream_retries_gone',
+                           'lib::protocol::Kube::client::upstream_misreports_undecodable'],
+        names=[('views', r'^view$|^state$|^wires$|^shape$|^frame_view$'),
+               ('coupling', r'^coupled$|^inv$|^sound$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^result$')],
+        modules={'coupling': 'coupling', 'exec_bridge': 'bindings'},
+        entries=[('lib::ports::kube::reflector::store', 'cases/kube-rs-ported/src/ports/kube/reflector/store.rs', []),
+                 ('lib::ports::kube::watcher', 'cases/kube-rs-ported/src/ports/kube/watcher.rs', []),
+                 ('lib::ports::kube::exec_bridge', 'cases/kube-rs-ported/src/ports/kube/exec_bridge.rs', []),
+                 ('lib::ports::kube::client', 'cases/kube-rs-ported/src/ports/kube/client.rs', [])],
+        host_traits=[], instance_types=['protocol::Kube::P'], trusted_kinds=[('codec', r'/kube/client\.rs::(shape|parse_event|parse_status)$')],
+    ),
     'pqsee': dict(
         title='PQSee capture streams', port='lib::ports::pqsee',
         instance=('lib::protocol::Pqsee::compose',), spec=('lib::protocol::Pqsee',), spec_generated=r'^arrow_',
@@ -217,6 +242,8 @@ GLR_RELATIVE = False   # set for the Mako case: its frozen spec export is compil
 
 
 def rel(path):
+    # a case mounted under cases/ reaches the framework through #[path] = "../../..": fold the dots first
+    path = os.path.normpath(path)
     if 'mako-spec/' in path or 'spec-export/' in path or (GLR_RELATIVE and not path.startswith('/')):
         global GLR_BASE
         if GLR_BASE is None:

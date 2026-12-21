@@ -55,6 +55,11 @@ from audit_surface import CASES, load, rel  # noqa: E402
 # required before and restated after). `growth`: the growth of the log. `send` / `recv`: IOMatch's halves, reached
 # from the postcondition.
 STEPS = {
+    'kube': dict(entries=[
+        ('lib::ports::kube::reflector::store', 'cases/kube-rs-ported/src/ports/kube/reflector/store.rs', ['apply_watcher_event'])],
+        inv=r'::inv$', growth=['log_grows'],
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['apply_watcher_event'], take=['apply_watcher_event']),
     'pqsee': dict(entries=[
         ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],

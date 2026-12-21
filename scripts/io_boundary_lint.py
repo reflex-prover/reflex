@@ -22,6 +22,8 @@ the record saying so, and nothing else writes the record. What stays outside is 
 node's type leaves public (raft-rs: `RawNode::raft`, `Raft::msgs`, as upstream): a host contract.
 
 Usage (from the repository root):  python3 scripts/io_boundary_lint.py     # exit 1 on a violation
+A case in its own repository (MOUNTED) is checked only on its own, with `--case NAME`, which reads that case's
+source tree instead of src/.
 """
 import os
 import re
@@ -29,8 +31,18 @@ import sys
 
 LIB = 'src/protocol/ghost_log_io.rs'
 
+# Cases kept in their own repository and mounted as submodules under cases/: case -> its source tree. Reflex's CI
+# does not check them; the case's own checks run this lint with --case.
+MOUNTED = {'kube': 'cases/kube-rs-ported/src'}
+
 # case -> file -> what may appear in it
 CASES = {
+    'kube': {
+        'cases/kube-rs-ported/src/ports/kube/coupling.rs': dict(
+            wrappers=['begin', 'release_ready_signal'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output'],
+            callers={'release_ready_signal': ['finish']}),
+    },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(
             wrappers=['receive_input', 'release_output'], fresh=['new'], fields=['Channel.boundary'],
@@ -194,12 +206,16 @@ def enclosing_struct(lines, i):
 
 
 def main():
-    allowed = {f: spec for files in CASES.values() for f, spec in files.items()}
+    args = sys.argv[1:]
+    case = args[args.index('--case') + 1] if '--case' in args else None
+    top = MOUNTED[case] if case else 'src'
+    cases = [case] if case else [c for c in CASES if c not in MOUNTED]
+    allowed = {f: spec for c in cases for f, spec in CASES[c].items()}
     callers = {}
     for spec in allowed.values():
         callers.update(spec.get('callers', {}))
     bad, seen = [], dict(cross=0, fresh=0, fields=0, calls=0, raw=0, ann=0)
-    for root, _, names in os.walk('src'):
+    for root, _, names in os.walk(top):
         for n in names:
             if not n.endswith('.rs'):
                 continue
@@ -247,7 +263,7 @@ def main():
                     st = enclosing_struct(lines, i)
                     if f'{st}.{m.group(1)}' not in spec.get('fields', []):
                         bad.append(f'{path}:{i + 1}: an I/O record field `{st}.{m.group(1)}` that is not listed')
-    others = [f'{r}/{n}' for r, _, ns in os.walk('src') for n in ns if n.endswith('.rs') and os.path.join(r, n) != LIB
+    others = [f'{r}/{n}' for r, _, ns in os.walk(top) for n in ns if n.endswith('.rs') and os.path.join(r, n) != LIB
               and re.search(r'\bfn cross\b', open(os.path.join(r, n)).read())]
     for o in others:
         bad.append(f'{o}: defines a method `cross`; the lint reads every `.cross(` as the I/O record\'s (rename it)')
@@ -255,7 +271,7 @@ def main():
         print(b)
     print(f"io boundary: {seen['fields']} record fields, {seen['cross']} extensions, {seen['fresh']} fresh records, "
           f"{seen['calls']} calls of listed crossings, {seen['raw']} raw hand-overs, {seen['ann']} row-tagged readings over "
-          f"{len(CASES)} case(s) ({', '.join(CASES)}); not yet on IoRec: {', '.join(PENDING) or 'none'}; "
+          f"{len(cases)} case(s) ({', '.join(cases)}); not yet on IoRec: {', '.join(PENDING) or 'none'}; "
           f"{'no violation' if not bad else str(len(bad)) + ' VIOLATION(S)'}")
     sys.exit(1 if bad else 0)
 

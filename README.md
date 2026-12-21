@@ -31,7 +31,7 @@ are correct, without rewriting them.
 * ReFlex makes formal proofs **auditable**. Only 2.2% of the proof needs a human to review (thanks to the refinement structure). 
 * ReFlex is **efficient**. Verifying real-world systems takes a few hours with one Claude subscription.
 
-The original nine projects in [Verified Systems](#verified-systems) had these results.
+The original nine projects in the [list of verified systems](docs/verified-systems.md) had these results.
 * Bugs found: 72 (53 were unknown)
 * Token cost: one person with one Claude subscription, 8 to 42 hours per system
 * Human effort: Review 2.2% of the proof
@@ -55,6 +55,8 @@ version.
 
 ## Verified Systems
 
+The [paper](https://arxiv.org/pdf/2612.17672) verified these six systems.
+
 | System | Component | Spec and properties |
 |---|---|---|
 | [raft-rs](https://github.com/tikv/raft-rs) | Raft core: elections, replication, membership, snapshots, restart | Raft; safety and read output |
@@ -63,12 +65,9 @@ version.
 | [smoltcp](https://github.com/smoltcp-rs/smoltcp) | TCP socket | RFC 9293 endpoint; robustness to any peer, byte-stream safety |
 | [rust-libp2p](https://github.com/libp2p/rust-libp2p) | Kademlia: routing, lookups, records, providers | Kademlia; lookup and record properties |
 | [Timely Dataflow](https://github.com/TimelyDataflow/timely-dataflow) | Progress tracking | Combined progress model; frontier safety |
-| [quinn](https://github.com/quinn-rs/quinn) | quinn-proto stream layer and flow control | RFC 9000 streams |
-| [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol |
-| [Qdrant](https://github.com/qdrant/qdrant) | ConsensusStateMachine (cluster metadata) | Metadata operations and the crash rule |
-| [PQSee](https://github.com/ncsa/pqsee) | [Corrected pqsee-rs capture port](docs/ghost-log/pqsee/verification-summary.md) | Passive TCP delivery, TLS framing and errors, QUIC CRYPTO overlap and first-handshake output |
 
-This [document](docs/verified-systems.md) provides detailed information of the verification results.
+ReFlex has verified 11 systems so far. The [full list](docs/verified-systems.md) has all of them, with the
+bugs found in each.
 
 
 ## Try It Out!

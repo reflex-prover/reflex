@@ -11,10 +11,11 @@ Every other ghost field must have a kind in TABLE, or the lint fails. raft-rs ke
 I/O record. A value that depends on what the node has done belongs in the replay of the log, as a spec function,
 not in a field kept beside it.
 
-usage: ghost_fields_lint.py [--list] [--report] [--root CASE=DIR ...]
+usage: ghost_fields_lint.py [--list] [--report] [--root CASE=DIR ...] [--case CASE ...]
   --list    every field, with its kind
   --report  the per-case counts by kind (markdown)
   --root    read a case from another tree (a case on its own branch, exported with `git archive`)
+  --case    check only these cases. A case in its own repository (MOUNTED) is checked only when named here.
 """
 import os
 import re
@@ -22,8 +23,11 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORTS = os.path.join(HERE, '..', 'src', 'ports')
+# Cases kept in their own repository and mounted as submodules under cases/. Reflex's CI does not check
+# them: the case's own checks run this lint with --case.
+MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube')}
 
-CASES = ['pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -43,6 +47,11 @@ STRICT = {'raftrs': {'H', 'IO', 'K', 'MSG'}}
 
 # (case, file under the case's port, Struct.field) -> (kind, why)
 TABLE = {
+    ('kube', 'coupling.rs', 'Journal.log'): ('H', 'reflector state transitions'),
+    ('kube', 'coupling.rs', 'Journal.received'): ('IO', 'events delivered by the watcher'),
+    ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),
+    ('kube', 'coupling.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('kube', 'coupling.rs', 'Journal.output'): ('IO', 'output crossings'),
     ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
     ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
     ('pqsee', 'coupling.rs', 'Journal.log'): ('H', 'one closed capture log per observer epoch'),
@@ -229,13 +238,14 @@ def scan(root):
 
 def main():
     args = sys.argv[1:]
-    roots = {c: os.path.join(PORTS, c) for c in CASES}
+    roots = {c: MOUNTED.get(c, os.path.join(PORTS, c)) for c in CASES}
     for a, b in zip(args, args[1:]):
         if a == '--root':
             case, d = b.split('=', 1)
             roots[case] = d
+    named = [b for a, b in zip(args, args[1:]) if a == '--case']
     errors, counts, rows = [], {}, []
-    for case in CASES:
+    for case in named or [c for c in CASES if c not in MOUNTED]:
         root = roots[case]
         if not os.path.isdir(root):
             continue
