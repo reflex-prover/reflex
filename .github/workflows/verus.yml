@@ -29,10 +29,13 @@ jobs:
     name: Verus Verification (newest release)
     runs-on: ubuntu-24.04
     # Two full verifications (the native build and Verita's dylib entry point), the audit-surface
-    # check and the TiKV harness. A job may run for six hours at most.
+    # check, the TiKV harness and the cases mounted under cases/. A job may run for six hours at most.
     timeout-minutes: 330
     steps:
+      # The submodules are the cases kept in their own repositories (cases/).
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Resolve latest rolling release
         id: verus
@@ -134,6 +137,11 @@ jobs:
         run: scripts/locality/audit_surface_check.sh $HOME/verus/verus audit-surface
       - name: TiKV slice regression harness (the drivers on an in-memory engine, roadmap §5)
         run: VERUS=$HOME/verus/verus scripts/bench/tikv/run.sh
+
+      # A case in its own repository builds on the library in src/protocol/ghost_log_*.rs, so a
+      # library change or a Verus release can break it without touching this crate.
+      - name: kube-rs case in cases/kube-rs-ported (proof, review index, lints)
+        run: VERUS_BIN=$HOME/verus/verus cases/kube-rs-ported/scripts/kube/check.sh
 
       - name: Verify Verita entry point
         run: |
