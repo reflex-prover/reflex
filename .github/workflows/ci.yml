@@ -23,6 +23,8 @@ jobs:
         working-directory: transpiler
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true   # cases/ holds case repositories (the kube-rs case)
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -58,6 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          submodules: true   # cases/ holds case repositories (the kube-rs case)
           fetch-depth: 0   # the diff-2 lint diffs against the A2 baseline commit
 
       # A6: the raft-rs port's instrumentation only adds proof (port-audit.md §7). Every added
@@ -81,6 +84,12 @@ jobs:
       - name: trusted manifest of the kad port (A16)
         working-directory: .
         run: python3 scripts/trusted_manifest_lint.py --port src/ports/kad --manifest src/ports/kad/surface/trusted.txt
+      - name: Check kube-rs trusted contracts
+        working-directory: .
+        run: python3 scripts/trusted_manifest_lint.py --port cases/kube-rs-ported/src/ports/kube --manifest cases/kube-rs-ported/src/ports/kube/surface/trusted.txt
+      - name: Check that the kube-rs specification trusts nothing
+        working-directory: .
+        run: python3 scripts/trusted_manifest_lint.py --port cases/kube-rs-ported/src/protocol/Kube --manifest /dev/null
       - name: Check PQSee trusted contracts
         working-directory: .
         run: python3 scripts/trusted_manifest_lint.py --port src/ports/pqsee --manifest src/ports/pqsee/surface/trusted.txt
@@ -133,6 +142,8 @@ jobs:
         working-directory: transpiler
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true   # cases/ holds case repositories (the kube-rs case)
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -152,6 +163,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true   # cases/ holds case repositories (the kube-rs case)
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

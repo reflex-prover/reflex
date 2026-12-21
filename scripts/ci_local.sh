@@ -67,6 +67,8 @@ job_lint() {
     python3 scripts/openraft_channel_lint.py &&
     python3 scripts/trusted_manifest_lint.py &&
     python3 scripts/trusted_manifest_lint.py --port src/ports/kad --manifest src/ports/kad/surface/trusted.txt &&
+    python3 scripts/trusted_manifest_lint.py --port cases/kube-rs-ported/src/ports/kube --manifest cases/kube-rs-ported/src/ports/kube/surface/trusted.txt &&
+    python3 scripts/trusted_manifest_lint.py --port cases/kube-rs-ported/src/protocol/Kube --manifest /dev/null &&
     python3 scripts/trusted_manifest_lint.py --port src/ports/pqsee --manifest src/ports/pqsee/surface/trusted.txt &&
     python3 scripts/trusted_manifest_lint.py --port src/ports/timely --manifest src/ports/timely/surface/trusted.txt &&
     python3 scripts/trusted_manifest_lint.py --port src/ports/tikv --manifest src/ports/tikv/surface/trusted.txt &&

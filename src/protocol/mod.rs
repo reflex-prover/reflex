@@ -58,3 +58,6 @@ pub mod ghost_log_tickets_env; // [T-env] one open action with the environment's
 // Keep this expensive benchmark out of the main crate so PR/push CI, daily
 // verification, and the Verita entry point do not run it.
 pub mod Pqsee;
+// The kube-rs case lives in its own repository, mounted here as a submodule.
+#[path = "../../cases/kube-rs-ported/src/protocol/Kube/mod.rs"]
+pub mod Kube;

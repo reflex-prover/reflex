@@ -6,7 +6,7 @@ represents the code and that its certified parts form legal spec actions. Shared
 connect those actions to node executions and distributed safety properties.
 
 The project develops this method in Verus, with case studies in raft-rs, Mako, Kademlia, Timely,
-OpenRaft, smoltcp, TiKV's transaction layer, quinn-proto, delta-rs, Qdrant's consensus state machine and PQSee's capture streams. Each result has a defined scope, a particular
+OpenRaft, smoltcp, TiKV's transaction layer, quinn-proto, delta-rs, Qdrant's consensus state machine, PQSee's capture streams and the kube-rs reflector. Each result has a defined scope, a particular
 specification, and explicit host assumptions.
 The code and documentation on `main` include both established proofs and ongoing extensions.
 
@@ -185,6 +185,7 @@ See each case’s scope and revision-specific evidence for the claims proved in 
 | **delta-rs** | [Commit-loop and conflict-checker port](../../src/ports/deltars/) refined against a [Delta Lake commit spec](../../src/protocol/Delta/): writers and the object store as nodes of a distributed spec, the store a contract node | [Roadmap](delta-rs/roadmap.md) (§9.1: the six obligations), [coupling](delta-rs/coupling.md), [spec](delta-rs/spec.md). The conditional-put committer; the object store and its listing are host contracts |
 | **Qdrant** | [`ConsensusStateMachine` port](../../src/ports/qdrant/) (cluster metadata operations applied through plan and actions) against a [spec](../../src/protocol/Qdrant/) of the operations and the module's crash rule | [Roadmap](qdrant/roadmap.md), [host](qdrant/host.md), [spec](qdrant/spec.md). Findings are against `dev`; no release ships the module yet |
 | **PQSee** | [Corrected pqsee-rs capture port](../../src/ports/pqsee/) and [passive stream model](../../src/protocol/Pqsee/) | [Results](pqsee/verification-summary.md), [host contract](pqsee/host-contract.md) and [review index](pqsee/audit-surface.md). One TCP direction, one two-sided TLS interpreter or one QUIC direction per Retry epoch |
+| **kube-rs** | [Watcher and reflector](https://github.com/reflex-prover/kube-rs-ported/blob/main/src/ports/kube/) and [snapshot model](https://github.com/reflex-prover/kube-rs-ported/blob/main/src/protocol/Kube/) | [Results](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/verification-summary.md), [host contracts](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/host-contract.md), [review index](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/audit-surface.md). ListWatch and StreamingList, the client's watch-line decoding, one writer |
 
 For fidelity and defect evidence, consult the case's port audit and findings:
 [raft-rs](raftrs/port-audit.md) / [findings](raftrs/findings.md),
@@ -196,6 +197,7 @@ For fidelity and defect evidence, consult the case's port audit and findings:
 [TiKV](tikv/port-audit.md) / [findings](tikv/findings.md),
 [quinn](quinn/port-audit.md) / [findings](quinn/findings.md),
 [PQSee](pqsee/port-audit.md) / [findings](pqsee/findings.md),
+[kube-rs](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/port-audit.md) / [findings](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md),
 [delta-rs](delta-rs/port-audit.md) / [findings](delta-rs/findings.md), and
 [Qdrant](qdrant/port-audit.md) / [findings](qdrant/findings.md).
 These records distinguish proof failures, reproduced defects, fixes, and other discovery methods.

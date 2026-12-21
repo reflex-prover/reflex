@@ -22,8 +22,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORTS = os.path.join(HERE, '..', 'src', 'ports')
+# Cases kept in their own repository and mounted as submodules under cases/.
+MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube')}
 
-CASES = ['pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -43,6 +45,11 @@ STRICT = {'raftrs': {'H', 'IO', 'K', 'MSG'}}
 
 # (case, file under the case's port, Struct.field) -> (kind, why)
 TABLE = {
+    ('kube', 'coupling.rs', 'Journal.log'): ('H', 'reflector state transitions'),
+    ('kube', 'coupling.rs', 'Journal.received'): ('IO', 'events delivered by the watcher'),
+    ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),
+    ('kube', 'coupling.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('kube', 'coupling.rs', 'Journal.output'): ('IO', 'output crossings'),
     ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
     ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
     ('pqsee', 'coupling.rs', 'Journal.log'): ('H', 'one closed capture log per observer epoch'),
@@ -229,7 +236,7 @@ def scan(root):
 
 def main():
     args = sys.argv[1:]
-    roots = {c: os.path.join(PORTS, c) for c in CASES}
+    roots = {c: MOUNTED.get(c, os.path.join(PORTS, c)) for c in CASES}
     for a, b in zip(args, args[1:]):
         if a == '--root':
             case, d = b.split('=', 1)

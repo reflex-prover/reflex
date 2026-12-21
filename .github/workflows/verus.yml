@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true   # cases/ holds case repositories (the kube-rs case)
 
       - name: Resolve latest rolling release
         id: verus

@@ -31,6 +31,12 @@ LIB = 'src/protocol/ghost_log_io.rs'
 
 # case -> file -> what may appear in it
 CASES = {
+    'kube': {
+        'cases/kube-rs-ported/src/ports/kube/coupling.rs': dict(
+            wrappers=['begin', 'release_ready_signal'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output'],
+            callers={'release_ready_signal': ['finish']}),
+    },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(
             wrappers=['receive_input', 'release_output'], fresh=['new'], fields=['Channel.boundary'],

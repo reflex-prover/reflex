@@ -25,6 +25,11 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 CASES = {
+    'kube': dict(
+        spec=('cases/kube-rs-ported/src/protocol/Kube/mod.rs', 'State'),
+        view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),
+        record_tie=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'inv'),
+        replay=r'self\.journal\.state\(\)\.{f}', forbid=r'ghost_|_g@'),
     'pqsee-tcp': dict(
         spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
         view=('src/ports/pqsee/coupling.rs', 'tcp_view'),

@@ -6,7 +6,8 @@ as of **2026-12-16**, when every bug of `docs/verified-systems.md` without an up
 again on the upstream project's current code. Each system's `README.md` has the details: the upstream commit
 checked, what was run and what was only read, the searches for earlier reports, and the edits a draft needs.
 
-The ids are the public ones of `docs/verified-systems.md`.
+The ids are the public ones of `docs/verified-systems.md`, except kube-rs's
+KUBE ids, which are defined in the kube-rs case's [findings](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md).
 
 ## How a bug was filtered
 
@@ -56,6 +57,13 @@ they are better held until the earlier issues get an answer.
 
 **Qdrant.** Its contribution guide asks for a disclosure when a contribution is AI-assisted; each draft has
 the line. The drafts were put on hold on 2026-11-10 and stay so until decided otherwise.
+
+**kube-rs (2026-12-19).** Its AI policy forbids AI-written issue text and AI-generated commits, so
+[`reports/upstream-drafts/kube/README.md`](https://github.com/reflex-prover/kube-rs-ported/blob/main/reports/upstream-drafts/kube/README.md) in the case's repository holds material for a report on KUBE-01 and KUBE-02 (locations, tests, output) and no drafts. The
+live scenario of KUBE-01 was reported in #1280, without the effect on the store, and closed by a maintainer, so a
+report has to answer that. KUBE-03 is
+the subject of open, unreviewed kube-rs PR #2191. The port's four fixes are recorded on the same page; on 2026-12-20 it was decided
+not to submit them.
 
 ## Not to be reported
 

@@ -67,6 +67,7 @@ version.
 | [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol |
 | [Qdrant](https://github.com/qdrant/qdrant) | ConsensusStateMachine (cluster metadata) | Metadata operations and the crash rule |
 | [PQSee](https://github.com/ncsa/pqsee) | [Corrected pqsee-rs capture port](docs/ghost-log/pqsee/verification-summary.md) | Passive TCP delivery, TLS framing and errors, QUIC CRYPTO overlap and first-handshake output |
+| [kube-rs](https://github.com/kube-rs/kube) | [Watcher, watch decoding and reflector](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/README.md) | Atomic snapshot replacement, interrupted relists, ordered watch updates and deletions, no event lost to a line the client cannot decode |
 
 This [document](docs/verified-systems.md) provides detailed information of the verification results.
 
