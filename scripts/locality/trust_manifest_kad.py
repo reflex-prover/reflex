@@ -144,7 +144,6 @@ GROUPS = {
         shims/std_specs.rs:checked_add_usize external_body
         shims/std_specs.rs:checked_inc_u32 external_body
         shims/std_specs.rs:checked_inc_usize external_body
-        shims/std_specs.rs:checked_shr assume_spec
         shims/std_specs.rs:collect_vec external_body
         shims/std_specs.rs:cow_peer_owned external_body
         shims/std_specs.rs:cow_record_owned external_body

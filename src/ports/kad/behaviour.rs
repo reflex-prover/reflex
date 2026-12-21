@@ -10085,6 +10085,8 @@ verus! { // [port, K2]
 fn exp_decrease(ttl: Duration, exp: u32) -> (r: Duration)
     ensures bounded_dur(ttl) ==> bounded_dur(r), // [port, K2] contract: never longer than `ttl`
 {
+    // [port, K2] vstd's `checked_shr` returns `x >> exp`; a right shift never grows the value
+    proof { assert(forall|x: u64, n: u32| n < 64 ==> #[trigger] (x >> n) <= x) by (bit_vector); }
     Duration::from_secs(ttl.as_secs().checked_shr(exp).unwrap_or(0))
 }
 } // verus! [port, K2]
