@@ -13,13 +13,11 @@ stopped.
 `WORK` is the absolute path of the directory you were started in. No shell has it set, so write it out wherever a
 command below says `$WORK`. Everything you write goes under it, except the cargo, rustup and git caches. In any
 session, set up each of these that is missing:
-- **Verus.** Use `command -v verus`. If there is none, install the stable release `../quickstart.md` names into
-  `$WORK/verus`. If that download fails, install the latest stable release instead
-  (`curl -s https://api.github.com/repos/verus-lang/verus/releases/latest`). Install, with rustup, the Rust
-  toolchain that `verus --version` names.
+- **Verus.** Install the latest stable release (`https://github.com/verus-lang/verus/releases/latest`) into
+  `$WORK/verus`, and with rustup the Rust toolchain its `version.json` names. Do not use another Verus.
 - **Thread cap.** In `$WORK/vbin/`, symlink every file of that Verus's directory, then replace the `verus` link
   with a script that runs the real one with `--num-threads 16` appended. Use `$WORK/vbin/verus` as `VERUS_BIN`
-  everywhere (`diff.sh` finds vstd beside it), and wrap any other Verus the same way.
+  everywhere (`diff.sh` finds vstd beside it). Redo this whenever you install a newer release.
 - **`$WORK/env.sh`.** It exports `WORK`, `VERUS_BIN`, `CARGO_BUILD_JOBS=16`, `GIT_TERMINAL_PROMPT=0` and
   `GIT_EDITOR=true`. Shell state does not persist between your commands, so begin each one with
   `source "$WORK/env.sh" &&` and a `cd`.
@@ -37,9 +35,9 @@ In `reflex-src` and every repository you create, set a local identity before the
    `mkdir -p "$WORK/LOCK"`. If `LOCK/heartbeat` is under 2 hours old, end the session and change nothing. Otherwise
    touch it every 30 minutes, and delete it when you end.
 2. **Pause.** If the environment is broken (no queue, Verus cannot be installed, calibration fails, less than
-   100 GB is free), write `PAUSED <date>: <cause>` as line 1 of `QUEUE.md`. Recheck only that cause every hour,
-   touching the heartbeat; when it is gone, delete the line and go on. Keep the line's date, and once it is 7 days
-   old, change `PAUSED` to `STOPPED` and end the session.
+   100 GB is free), write `PAUSED <date>: <cause>` as line 1 of `QUEUE.md`. Recheck only that cause every hour
+   (calibration once a day, on the latest stable Verus), touching the heartbeat; when it is gone, delete the line
+   and go on. Keep the line's date, and once it is 7 days old, change `PAUSED` to `STOPPED` and end the session.
 3. **Rebuild.** If `QUEUE.md` has no table, rebuild it from `$WORK/source/`. Take each row's status from the `status:`
    line of `$WORK/<sys>/PROGRESS.md` where that file exists.
 4. **Read** reflex's `AGENTS.md`, `docs/ghost-log/agent-playbook.md`, and `docs/ghost-log/verification-guide.md` §1–§3,
@@ -62,11 +60,10 @@ git fetch -q origin
 cd "$WORK/<sys>/reflex" && git submodule update --init cases/kube-rs-ported      # the template
 ```
 
-**Calibrate.** Do this once per reflex commit and Verus version, on the unmodified worktree. Run the toy (the command
+**Calibrate.** Do this once per reflex commit and Verus version, with no uncommitted changes. Run the toy (the command
 in `docs/quickstart.md` "Check a small example") and `cases/kube-rs-ported/scripts/kube/check.sh`. They must exit 0
-with 0 errors (35 and 236 verified when this was written); if not, install the latest stable Verus and calibrate
-once more. Write `calibration <date>: <commit>, <Verus version>: <counts>` above the table in
-`QUEUE.md`.
+with 0 errors (35 and 236 verified when written); if not, fetch, merge `origin/main` into the row's branch and retry
+once, pausing if that fails. Write `calibration <date>: <commit>, <Verus version>: <counts>` above `QUEUE.md`'s table.
 
 **The case repository.** Run `git init -q -b main cases/<sys>-ported`. Copy kube's files into it, renaming
 `kube-rs-ported`, `Kube` and `kube`, in that order, to `<sys>-ported`, `<Proto>` and `<case>`. Drop kube's own crates,
@@ -77,12 +74,13 @@ features, commits and controls. The files to copy:
 - `src/kube_harness.rs`, with kube's five framework files, plus the library files the row's shape calls for (Shape,
   below);
 - `src/ports/kube/surface/trusted.txt`;
-- `.gitignore`, `LICENSE` and `README.md`. The README says that `src/ports/<case>/` is under upstream's licenses.
+- `.gitignore`, `LICENSE` and `README.md`. The README says that `src/ports/<case>/` is under upstream's licenses,
+  and its Verify block uses the latest stable Verus, installed as reflex's `docs/quickstart.md` does.
 
 Make these changes and additions:
 - The fetch script fetches upstream by the row's pinned commit: `git init`, `git fetch --depth 1 <url> <commit>`,
   `git checkout --detach FETCH_HEAD`.
-- If Verus names a toolchain other than `1.100.1`, replace `cargo +1.100.1` with it.
+- In the copied scripts, keep the toolchain in `cargo +1.100.1` equal to the one your Verus names.
 - Until their phase, `diff.rs`, `recovery.rs` and a new `scripts/<case>/port_diff.sh` are stubs that exit 1, and
   the list of controls is empty.
 - Add `src/protocol/README.md` and an empty `src/ports/<case>/surface/ghost-sites.txt`.
@@ -224,7 +222,7 @@ A day is 8 hours of logged session time. A week is 5 days.
 
 Write each run's output to `$WORK/<sys>/logs/`, then copy it into `docs/ghost-log/<case>/evidence/` with `$WORK`
 paths replaced by `WORK`. The case is done when, on a committed tree:
-1. `check.sh` exits 0 on your Verus and on the latest stable release, wrapped the same way.
+1. `check.sh` exits 0 on the latest stable Verus. If a newer one is out, install it and calibrate first.
 2. `negative_controls.py --evidence <file>` exits 0, and so do `diff.sh` (the port and upstream fed the same inputs
    for each entry point and recovery group) and `port_diff.sh` (every hunk tagged and audited).
 3. `env -u CARGO_TARGET_DIR scripts/ci_local.sh lint` passes in the reflex worktree, or fails only as it fails on
