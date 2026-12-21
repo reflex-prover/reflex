@@ -6,7 +6,7 @@ orders them into a [queue](queue.md) for an autonomous worker, which follows
 reflex at `cases/<sys>-ported`, as kube-rs is.
 
 Nothing upstream was built or run. Every lead below was read in the code and still needs its witness on
-unmodified upstream. Leads that may be security issues are not described in these files: the person holds them
+unmodified upstream. Leads that may be security issues are not described in these files: they are held
 privately, and a worker treats them under the prompt's security rule. Facts are tagged *(run)* when measured on 2026-12-21, *(read)* when taken from code, documents
 or issues, and *(prior)* when carried over from rounds 7 and 8 without a new check.
 
