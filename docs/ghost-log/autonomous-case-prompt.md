@@ -74,8 +74,8 @@ features, commits and controls. The files to copy:
 - in `scripts/kube/`: `reflex.sh`, `check.sh`, `diff.sh`, `recovery.sh`, `negative_controls.py`, `diff.rs`,
   `recovery.rs` and `Cargo.toml`;
 - `scripts/fetch_kube.sh` and `third_party/kube.lock`;
-- `src/kube_harness.rs`, with kube's five framework files, plus `ghost_log_compose`, `ghost_log_run` or
-  `ghost_log_exec` if the spec needs them;
+- `src/kube_harness.rs`, with kube's five framework files, plus the library files the row's shape calls for (Shape,
+  below);
 - `src/ports/kube/surface/trusted.txt`;
 - `.gitignore`, `LICENSE` and `README.md`. The README says that `src/ports/<case>/` is under upstream's licenses.
 
@@ -153,6 +153,51 @@ Follow the playbook's phases 1–7, then Finish a case as phase 8. Never add the
   functions or removing an interleaving changes the logic. Tag every changed line `[port, T<n>]` or `[fix F<n>]`, and
   give each a row in `port-audit.md`.
 
+- **Shape.** In phase 1, write three answers in `property-map.md`. A `Shape` line in the row decides them; without
+  one, decide by these tests, and when unsure answer `several` and `yes`. Never change an answer later, except
+  interleaving from `no` to `yes`.
+  - *Nodes:* `one`, or `several` if the Property speaks of more than one process, or two verified instances exchange
+    messages.
+  - *Interleaving:* `no`, or `yes` if one action's writes or messages can still be owed while another action records.
+    After phase 3, list each `.await` split and each send queue in `port-audit.md` as `done within the step` or
+    `owed across steps`. One `owed across steps` makes the answer `yes`.
+  - *Restart:* `no`, or `yes` if the Property speaks of the state after a restart, or the component reads back storage
+    it wrote.
+- **Top theorem (phase 7).** `theorem_exec_<case>` concludes that the log is a behavior of the spec, and the proving
+  conjunct of each clause in `property-map.md`. The behavior comes from the library's theorem for the row's shape,
+  never from an argument of your own:
+
+  | Shape | Library theorem | Copy from |
+  |---|---|---|
+  | one node | `theorem_log_refines` (`ghost_log_core.rs`) | kube's `exec_bridge.rs` |
+  | interleaving | `theorem_tickets_refines` (`ghost_log_tickets.rs`), with the row above or below | OpenRaft `coupling/tickets.rs` |
+  | several nodes | `theorem_exec_run` or `theorem_exec_run_ok` (`ghost_log_exec.rs`, over `ghost_log_run.rs` and `ghost_log_compose.rs`): the nodes' logs have a schedule that is a behavior of the distributed spec | quinn's `exec_bridge.rs`, delta-rs's `dist_bridge.rs` |
+  | restart | `theorem_crash_run` or `theorem_crash_run_ok` (`ghost_log_crash.rs`) | OpenRaft `exec_bridge.rs` |
+
+  The examples are in reflex's `src/ports/`. A row with restart and one node uses the last row with a run of one
+  node. Write the theorems your shape needs in `src/ports/<case>/surface/top.txt`, one name per line as the top
+  theorem's file calls it, and add a third gate to `check.sh`, on from phase 7:
+
+  ```bash
+  top=$(grep -rlE 'fn theorem_exec_<case>\b' "$CASE/src/ports/<case>") || { echo "no top theorem"; exit 1; }
+  while read -r t; do
+      grep -qE "\b$t(::<[^>]*>)?\(" $top || { echo "the top theorem's file does not call $t"; exit 1; }
+  done < "$CASE/src/ports/<case>/surface/top.txt"
+  [ -s "$CASE/src/ports/<case>/surface/top.txt" ] || { echo "top.txt is empty"; exit 1; }
+  ```
+- **Interleaved actions (phase 5).** With interleaving `yes`, record the owed effects with the ticket library
+  (`ghost_log_tickets*.rs`, guide §7 "Tickets and permissions"). Do not serialize the code in the port, and do not
+  keep owed effects in a ghost queue or field of your own.
+- **Storage and restart (phase 6).** With restart `yes`:
+  - a durable write goes through an I/O wrapper as a send does: recorded in the log before it is handed to storage;
+  - the restart entry point is verified code whose contract names the log prefix it resumes from, by a certificate
+    (`ghost_log_certs.rs`, guide §8 "Persistence and recovery"; OpenRaft `coupling/restart.rs`);
+  - the top theorem covers runs with restarts;
+  - what storage promises (which acknowledged writes are durable) is a premise in `host-contract.md`, never a fact
+    about the protocol's state.
+
+  With restart `no`, `property-map.md` and the claim say that a restart builds a new instance and keeps nothing.
+
 ## Rules from the kube-rs case
 
 The first kube-rs proof closed and still missed three bugs. Its spec was transcribed from the code, it abstracted
@@ -176,9 +221,11 @@ error payloads away, and it read references through the port's own state. So:
    its body, like kube's `views_fixed`. Error and result views keep every field a property reads.
 6. **Controls.** Each control names a file and the exact error Verus must report. Include guide §11's five,
    `assert(false)` at the end of the top theorem and of each entry point, upstream's code put back for each fix (plus
-   an alternative fix that verifies), and every wrong port from rule 4.
+   an alternative fix that verifies), and every wrong port from rule 4. Also include the top theorem with each call
+   named in `top.txt` removed; with interleaving, an owed effect redeemed twice and one dropped; with restart, a send
+   moved before the durable write it depends on, and a restart that resumes past the durable prefix.
 7. **The claim** reads "Verus accepts the port and rejects these N named controls, under the host contract". It also
-   names every `not proved` clause, every `source: code` clause, and every fix.
+   names every `not proved` clause, every `source: code` clause, every fix, and the three Shape answers.
 
 ## Choices you make alone
 
