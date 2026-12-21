@@ -84,8 +84,8 @@ covers appends, batching, compaction, durable images, and recovery. Read it in t
 3. [server.rs](../../src/examples/ghost_log_toy/server.rs): `couple`, `inv`, recording operations, segment closure, and `certificate`.
 4. [path.rs](../../src/examples/ghost_log_toy/path.rs): a verified execution that connects the operations.
 
-Run the following from the repository root, using your installed Verus binary and its matching Rust
-toolchain:
+Run the following from the repository root, using the latest stable Verus, installed with its Rust
+toolchain as the [quick start](../quickstart.md) does:
 
 ```bash
 VERUS_BIN=/absolute/path/to/verus
@@ -99,7 +99,7 @@ VERUS_BIN=/absolute/path/to/verus
 
 This checks the four example modules against their dependencies' contracts. The shared library must
 also be checked in a full verification run. Report this as a targeted run, not a repository-wide result.
-Record the toolchain you use: the CI pin and the versions used by individual experiments may differ.
+Record the toolchain you use: the versions used by individual experiments may differ from the latest release.
 
 When this guide was first written, the command above was run against code revision `0ac93edb`, using
 Verus `0.2026.10.12.4bfc2b4` and Rust toolchain `1.98.1`. It completed with **32 verified, 0 errors** and

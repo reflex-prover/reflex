@@ -7,21 +7,27 @@ of your own.
 
 We test on x86-64 Linux. You need:
 
-- Verus `0.2026.12.20.7c69201` with Rust `1.100.1`. The numbers below were measured with this version.
-  Use a stable release, as below: Verus keeps only its newest rolling build, so a link to an older one stops working.
-  With this release and later ones, pass `--cfg vstd_hash_wf` as the commands below do: it tells the crate
+- The latest stable Verus release, with the Rust toolchain it was built with; the commands below install both.
+  They need `git`, `curl`, `unzip` and [rustup](https://rustup.rs).
+  The counts below were measured with `0.2026.12.20.7c69201`. A later release may change a count slightly, but
+  should report 0 errors. Pass `--cfg vstd_hash_wf` as the commands below do: it tells the crate
   that the standard library's specifications track hash-table well-formedness
   (`scripts/verus_cfg.sh "$VERUS_BIN"` prints the flag for whichever Verus you have).
 - Python 3 for the scripts. `scons` and .NET 6 are needed only for the full CI build.
 
 ```bash
 git clone https://github.com/reflex-prover/reflex.git && cd reflex
+```
 
-# Verus: a release binary and its matching Rust toolchain
-V=0.2026.12.20.7c69201
-curl -fLO https://github.com/verus-lang/verus/releases/download/release/$V/verus-$V-x86-linux.zip
-unzip -q verus-$V-x86-linux.zip -d "$HOME" && rustup toolchain install 1.100.1
-export VERUS_BIN="$HOME/verus-x86-linux/verus"
+Then install Verus. Run this block again whenever you want to move to a newer stable release:
+
+```bash
+# Verus: the latest stable release, and the Rust toolchain it was built with
+V=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/verus-lang/verus/releases/latest) && V=${V##*/} &&
+curl -fL -o "$HOME/verus-$V-x86-linux.zip" "https://github.com/verus-lang/verus/releases/download/release/$V/verus-$V-x86-linux.zip" &&
+unzip -qo "$HOME/verus-$V-x86-linux.zip" -d "$HOME" && rm "$HOME/verus-$V-x86-linux.zip" &&
+rustup toolchain install "$(sed -n 's/.*"toolchain": *"\([^" ]*\).*/\1/p' "$HOME/verus-x86-linux/version.json")" &&
+export VERUS_BIN="$HOME/verus-x86-linux/verus" && "$VERUS_BIN" --version
 ```
 
 **1. Check a small example** (a toy append service with batching, compaction and recovery):
@@ -32,16 +38,17 @@ export VERUS_BIN="$HOME/verus-x86-linux/verus"
   --verify-only-module examples::ghost_log_toy::image \
   --verify-only-module examples::ghost_log_toy::server \
   --verify-only-module examples::ghost_log_toy::path
-# verification results:: 35 verified, 0 errors
+# verification results:: 35 verified, 0 errors (partial verification with `--verify-*`)
 ```
 
-This takes a few minutes, most of which Verus spends loading the crate.
+This takes a few minutes, most of which Verus spends loading the crate. Verus prints a few hundred
+warnings first; the last line is the result.
 
 **2. Check one case's top theorem** (OpenRaft, about six minutes):
 
 ```bash
 "$VERUS_BIN" --cfg vstd_hash_wf --crate-type=dylib src/lib.rs --verify-module ports::openraft_exec_bridge
-# verification results:: 39 verified, 0 errors
+# verification results:: 39 verified, 0 errors (partial verification with `--verify-*`)
 ```
 
 **3. Check everything** (the library, every spec and safety proof, every case):
@@ -68,7 +75,7 @@ with the ReFlex framework in this repository:
   Revision:   <commit hash or release tag>
   Property:   <what must hold, in one or two sentences>
   Spec:       <an RFC, a TLA+ model or a paper; or "write one and show it to me">
-  Verus:      <absolute path to the verus binary>
+  Verus:      <absolute path to the latest stable verus binary>
 
 Work from Phase 0 to Phase 8. At the end of each phase, run the phase's check and commit.
 Ask me only at the points the playbook lists. You are done when the top theorem

@@ -129,8 +129,9 @@ and verifies, compiles, and runs this example.
 
 ## Requirements
 
-The recipe below uses the earlier tla-rs baseline. For ghost-log work, use the toolchain recorded for
-the relevant case or example in the [verification guide](ghost-log/verification-guide.md).
+Use the latest stable Verus release and the Rust toolchain it was built with, installed as the
+[quick start](quickstart.md) does; `scons` adds the `--cfg` flags that release needs (`scripts/verus_cfg.sh`).
+The release tla-rs pinned, 0.2026.08.02.b677dd5, no longer compiles the crate.
 
 Ubuntu 24.04 or newer — the Verus release binaries link against glibc 2.39. On an older
 distribution, build Verus from source instead.
@@ -138,13 +139,13 @@ distribution, build Verus from source instead.
 ```bash
 # rustup — must be rustup, not just a matching rustc: the verus launcher shells out to it
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-rustup toolchain install 1.97.1
 
-# Verus 0.2026.08.02.b677dd5 — the zip drops the executable bit, hence chmod
-V=0.2026.08.02.b677dd5
-wget https://github.com/verus-lang/verus/releases/download/release/$V/verus-$V-x86-linux.zip
-unzip -q verus-$V-x86-linux.zip -d ~/ && mv ~/verus-x86-linux ~/verus
-chmod +x ~/verus/verus && export VERUS_PATH=~/verus/verus
+# Verus: the latest stable release, and the Rust toolchain it was built with (as in docs/quickstart.md)
+V=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/verus-lang/verus/releases/latest) && V=${V##*/} &&
+curl -fL -o "$HOME/verus-$V-x86-linux.zip" "https://github.com/verus-lang/verus/releases/download/release/$V/verus-$V-x86-linux.zip" &&
+unzip -qo "$HOME/verus-$V-x86-linux.zip" -d "$HOME" && rm "$HOME/verus-$V-x86-linux.zip" &&
+rustup toolchain install "$(sed -n 's/.*"toolchain": *"\([^" ]*\).*/\1/p' "$HOME/verus-x86-linux/version.json")" &&
+export VERUS_PATH="$HOME/verus-x86-linux/verus" && "$VERUS_PATH" --version
 
 sudo apt install scons          # `pip install scons` is blocked by PEP 668 on 24.04
 ```

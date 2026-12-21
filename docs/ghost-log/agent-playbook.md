@@ -15,7 +15,7 @@ disagree, the guide and the library source win. Tell the maintainers.
 | A pinned upstream revision | a commit hash or a release tag |
 | The property they care about | "bytes are delivered in order and at most once" |
 | A spec, if one exists | an RFC, a TLA+ model, a paper; otherwise you write one |
-| A Verus binary | the absolute path, with its matching Rust toolchain |
+| A Verus binary | the absolute path to the latest stable release, with its matching Rust toolchain |
 
 If the component or the property is missing, ask before starting. Everything else you can propose.
 
@@ -49,10 +49,10 @@ each phase so that a failed later phase can be bisected.
 
 ### Phase 0. Set up and calibrate
 
-- If Verus is not installed, install the version the [quick start](../quickstart.md#check-the-proofs)
-  names, with its matching Rust toolchain, and use that binary for every check below.
-- Run the toy example from the [quick start](../quickstart.md#check-the-proofs) and confirm
-  `35 verified, 0 errors`.
+- Unless you were given the latest stable Verus, install it as the [quick start](../quickstart.md#check-the-proofs)
+  does, with the Rust toolchain it was built with, and use that binary for every check below.
+- Run the toy example from the [quick start](../quickstart.md#check-the-proofs) and confirm 0 errors
+  (a release later than the quick start names may change the count slightly).
 - Read, in this order: guide "six obligations" table; the toy
   ([model](../../src/examples/ghost_log_toy/model.rs), [server](../../src/examples/ghost_log_toy/server.rs));
   one small finished case end to end. Use **delta-rs** if your system has one action at a time
