@@ -70,18 +70,18 @@ Method declarations whose contracts every implementation the host supplies is as
 | scope | 4 | 32 | which executions the theorem covers (the gate, the laws and flags it assumes) |
 | coupling | 78 | 377 | the invariant tying the code to the log and the log to the spec (`Couple`), with its certificates |
 | bindings | 50 | 334 | what the code emits or consumes against what the log records (the framework's obligations 2 and 3) |
-| trusted | 173 | 498 | contracts the verifier takes on faith: `external_body` bodies and axioms of the port (shims, storage, host); the Kind column says what each one stands for |
+| trusted | 174 | 500 | contracts the verifier takes on faith: `external_body` bodies and axioms of the port (shims, storage, host); the Kind column says what each one stands for |
 | structural | 35 | 90 | well-formedness of the data structures, pulled in by the invariant; structural, not meaning |
 | instance | 25 | 81 | the protocol-side log instance (labels, `action_holds`, the composition step) |
 | library | 50 | 240 | the common library's visible definitions (shared by the four cases, read once) |
 | spec | 64 | 764 | the protocol specification (hand-written) |
-| **the case's own (views + scope + obligations + promises + coupling + bindings + trusted + other)** | | **1516** | |
+| **the case's own (views + scope + obligations + promises + coupling + bindings + trusted + other)** | | **1518** | |
 
 The trusted items by kind:
 
 | Kind | Items | Lines | What it is |
 |---|---|---|---|
-| trusted: platform | 77 | 152 | std and generated code without a Verus contract (shims): a statement about the library, not the protocol |
+| trusted: platform | 78 | 154 | std and generated code without a Verus contract (shims): a statement about the library, not the protocol |
 | trusted: port | 96 | 346 | functions of the ported system whose body is not verified, and items the kind table has not placed: read them |
 
 ## views (125 items, 275 lines)
@@ -377,7 +377,7 @@ what the code emits or consumes against what the log records (the framework's ob
 | `tx_ok` | `src/ports/kad/surface/io.rs:56` | 3 | [IOMatch, outputs] Every entry of the send record is a `Send` of the log that says it. |
 | `stream_rpc` | `src/ports/kad/surface/transport.rs:261` | 1 | [outputs 2026-10-16] Trusted (KG2 (ii)): the stream an inbound request's `request_id` names, as the spec's `RpcId`. The inbound axioms deliver a request's pa... |
 
-## trusted (173 items, 498 lines)
+## trusted (174 items, 500 lines)
 
 contracts the verifier takes on faith: `external_body` bodies and axioms of the port (shims, storage, host); the Kind column says what each one stands for.
 
@@ -399,11 +399,12 @@ contracts the verifier takes on faith: `external_body` bodies and axioms of the 
 | `node_ids_k3` | `src/ports/kad/shims/std_specs.rs:374` | 3 | platform | [K3-5] `provider_peers.iter().map(\|p\| p.node_id).collect()` into a `HashSet`; the call sites use this forward (T9-call). [K3-10] Specified: the set is the pe... |
 | `remove` | `src/ports/kad/shims/smallvec.rs:37` | 3 | platform |  |
 | `set` | `src/ports/kad/shims/smallvec.rs:57` | 3 | platform | Writes slot `index` (the target of T3 rewrites of `*slot = value` found through `iter_mut`). |
-| `abort` | `src/ports/kad/shims/std_specs.rs:460` | 2 | platform | A panic inside the verified region is a proof failure: every call site must be unreachable (the raft-rs port's `abort`; `-> !` as vstd's `__call_panic`). |
+| `abort` | `src/ports/kad/shims/std_specs.rs:466` | 2 | platform | A panic inside the verified region is a proof failure: every call site must be unreachable (the raft-rs port's `abort`; `-> !` as vstd's `__call_panic`). |
 | `addrs_collect_k3` | `src/ports/kad/shims/std_specs.rs:338` | 2 | platform | [K3-5] `peer.multiaddrs.iter().cloned().collect()` into a query's address list; the call sites use this forward (T9-call). Not specified: the addresses a que... |
-| `checked_add_usize` | `src/ports/kad/shims/std_specs.rs:447` | 2 | platform | [A17] `a += b` for a provider count, aborting instead of wrapping (KG17). |
-| `checked_inc_u32` | `src/ports/kad/shims/std_specs.rs:453` | 2 | platform | [A17] A `u32` statistic's `+= 1`, aborting instead of wrapping (KG17). |
-| `checked_inc_usize` | `src/ports/kad/shims/std_specs.rs:441` | 2 | platform | [A17] A counter's `+= 1` that aborts instead of wrapping. KG17 / KG19 / KG35 (a query's progress step, provider count and statistics, the query identifiers, ... |
+| `checked_add_usize` | `src/ports/kad/shims/std_specs.rs:453` | 2 | platform | [A17] `a += b` for a provider count, aborting instead of wrapping (KG17). |
+| `checked_inc_u32` | `src/ports/kad/shims/std_specs.rs:459` | 2 | platform | [A17] A `u32` statistic's `+= 1`, aborting instead of wrapping (KG17). |
+| `checked_inc_usize` | `src/ports/kad/shims/std_specs.rs:447` | 2 | platform | [A17] A counter's `+= 1` that aborts instead of wrapping. KG17 / KG19 / KG35 (a query's progress step, provider count and statistics, the query identifiers, ... |
+| `checked_shr_u64` | `src/ports/kad/shims/std_specs.rs:420` | 2 | platform | `x.checked_shr(rhs)` on a `u64`: `None` exactly when the shift is 64 or more; a right shift never grows the value. vstd specifies `checked_shr` from 0.2026.1... |
 | `clone` | `src/ports/kad/shims/libp2p_core.rs:88` | 2 | platform |  |
 | `copy_from_slice` | `src/ports/kad/shims/bytes.rs:18` | 2 | platform |  |
 | `cow_record_owned` | `src/ports/kad/shims/std_specs.rs:42` | 2 | platform | [K3] `c.into_owned()` for a `Cow<Record>`: the record it stands for (the borrowed one cloned, `Record`'s clone copying); the call sites use this forward (T9-... |

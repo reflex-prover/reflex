@@ -413,8 +413,15 @@ pub fn waker_k3(cx: &std::task::Context<'_>) -> std::task::Waker {
     cx.waker().clone()
 }
 
-// `u64::checked_shr`: vstd specifies it exactly since 0.2026.12.20 (`Some(x >> rhs)` below 64, else `None`;
-// verus-lang/verus#3785), so the port's own, weaker `assume_specification` is gone (it would be a duplicate).
+/// `x.checked_shr(rhs)` on a `u64`: `None` exactly when the shift is 64 or more; a right shift never grows the value.
+/// vstd specifies `checked_shr` from 0.2026.12.20 on and not before (verus-lang/verus#3785), so an
+/// `assume_specification` here would clash there; the call site uses this forward (T9-call).
+#[verifier::external_body]
+pub fn checked_shr_u64(x: u64, rhs: u32) -> (r: Option<u64>)
+    ensures r is Some <==> rhs < 64, r matches Some(v) ==> v <= x,
+{
+    x.checked_shr(rhs)
+}
 
 #[verifier::external_type_specification]
 #[verifier::external_body]
