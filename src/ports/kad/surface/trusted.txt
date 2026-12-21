@@ -218,7 +218,7 @@ shims/std_specs.rs:btree_pop_last_k3                 external_body  `BTreeMap` o
 shims/std_specs.rs:checked_add_usize                 external_body  [A17] `a += b` for a provider count, aborting instead of wrapping (KG17).
 shims/std_specs.rs:checked_inc_u32                   external_body  [A17] A `u32` statistic's `+= 1`, aborting instead of wrapping (KG17).
 shims/std_specs.rs:checked_inc_usize                 external_body  [A17] a counter's `+= 1` that aborts instead of wrapping (KG17/KG19/KG35 were universal axioms, false as stated); contract: `n + 1`
-shims/std_specs.rs:checked_shr                       assume_spec    `u64::checked_shr`: `None` exactly when the shift is 64 or more; a right shift never grows the value.
+shims/std_specs.rs:checked_shr_u64                   external_body  `x.checked_shr(rhs)` on a `u64`: `None` exactly when the shift is 64 or more; a right shift never grows the value.
 shims/std_specs.rs:collect_vec                       external_body  [K3] `it.collect::<Vec<_>>()`: the items the iterator yields, in order (vstd's `collect` specification is a default the opaque `impl Iterato
 shims/std_specs.rs:cow_peer_owned                    external_body  [K3] `c.into_owned()` for a `Cow<PeerId>`: the peer it stands for; the call sites use this forward (T9-call; the generic `Cow` specification
 shims/std_specs.rs:cow_record_owned                  external_body  [K3] `c.into_owned()` for a `Cow<Record>`: the record it stands for (the borrowed one cloned, `Record`'s clone copying); the call sites use
