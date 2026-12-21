@@ -5,7 +5,9 @@ found. To add a system you verified, see [Add your system](#add-your-system).
 
 ## Verified systems
 
-These components share the ReFlex crate.
+These components share the ReFlex crate, except kube-rs. Its case is in its own repository,
+[kube-rs-ported](https://github.com/reflex-prover/kube-rs-ported), mounted at `cases/kube-rs-ported`, and is checked
+by that repository's scripts.
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|

@@ -45,6 +45,3 @@ pub mod kad_exec_bridge; // [A20-8] libp2p-kad as an instance of the run model
 #[path = "openraft/exec_bridge.rs"]
 pub mod openraft_exec_bridge; // [A20-7] openraft as an instance of the run model
 pub mod pqsee;
-// The kube-rs case lives in its own repository, mounted here as a submodule.
-#[path = "../../cases/kube-rs-ported/src/ports/kube/mod.rs"]
-pub mod kube;
