@@ -6,8 +6,8 @@ as of **2026-12-16**, when every bug of `docs/verified-systems.md` without an up
 again on the upstream project's current code. Each system's `README.md` has the details: the upstream commit
 checked, what was run and what was only read, the searches for earlier reports, and the edits a draft needs.
 
-The ids are the public ones of `docs/verified-systems.md`, except kube-rs's
-KUBE ids, which are defined in the kube-rs case's [findings](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md).
+The ids are the public ones of `docs/verified-systems.md`. kube-rs's KUBE ids are explained in the kube-rs
+case's [findings](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md).
 
 ## How a bug was filtered
 
