@@ -52,7 +52,7 @@ each phase so that a failed later phase can be bisected.
 - If Verus is not installed, install the version the [quick start](../quickstart.md#check-the-proofs)
   names, with its matching Rust toolchain, and use that binary for every check below.
 - Run the toy example from the [quick start](../quickstart.md#check-the-proofs) and confirm
-  `32 verified, 0 errors`.
+  `35 verified, 0 errors`.
 - Read, in this order: guide "six obligations" table; the toy
   ([model](../../src/examples/ghost_log_toy/model.rs), [server](../../src/examples/ghost_log_toy/server.rs));
   one small finished case end to end. Use **delta-rs** if your system has one action at a time
