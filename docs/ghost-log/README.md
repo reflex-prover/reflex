@@ -210,7 +210,7 @@ verification of TiKV as a whole: raftstore, the storage engine and TiDB are outs
 
 | What you want to do | Where to start |
 |---|---|
-| Verify a new Rust system | [Verification guide](verification-guide.md); to direct an AI agent through it, the [agent playbook](agent-playbook.md) |
+| Verify a new Rust system | [Verification guide](verification-guide.md); to direct an AI agent through it, the [agent playbook](agent-playbook.md); to let an agent work through a queue of cases unattended, the [autonomous case prompt](autonomous-case-prompt.md) and the [round 9 queue](case-studies/survey/round9/queue.md) |
 | Read the proof contracts | [Contract framework](theory/contract-framework.md), then the shared library source in §2 |
 | Understand the abstraction and its limits | [Theory notes](theory/README.md), [log abstraction](theory/log-abstraction.md), [rule-based refactoring](theory/rule-based-refactoring.md) |
 | Inspect protocol models | [Raft spec](spec/raft-spec.md), [RaftOR spec and changes](spec/openraft-spec.md), [Kademlia spec](libp2p/spec.md), [Timely spec](spec/timely-spec.md), [TCP endpoint spec](smoltcp/spec.md), [Percolator spec (TiKV)](../../src/protocol/TiKV/model.rs) with its [per-node distributed spec](tikv/dist-spec.md) and [coupling](tikv/coupling.md) |
