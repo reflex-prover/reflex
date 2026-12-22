@@ -64,8 +64,17 @@ pub open spec fn observe(t: Tcp, seq: u32, bytes: Bytes) -> Set<Piece> {
     }
 }
 
-/// Each chunk starts immediately after its predecessor and is the unread suffix
-/// of a real observation. A capture may contain conflicting retransmissions.
+/// Every byte was observed at its own stream offset. A capture may contain
+/// conflicting retransmissions, and a held segment may be extended by the tail
+/// of a longer copy, so the bytes of one chunk may come from several pieces.
+pub open spec fn seen_at(obs: Set<Piece>, at: int, b: u8) -> bool {
+    exists|p: Piece| #[trigger] obs.contains(p) && p.0 <= at < p.0 + p.1.len() && p.1[at - p.0] == b
+}
+pub open spec fn sourced(obs: Set<Piece>, at: int, x: Bytes) -> bool {
+    forall|i: int| 0 <= i < x.len() ==> seen_at(obs, at + i, #[trigger] x[i])
+}
+
+/// The length of the chunks. Each starts immediately after its predecessor.
 pub open spec fn span(xs: Seq<Bytes>) -> int
     decreases xs.len(),
 {
@@ -78,8 +87,8 @@ pub open spec fn contiguous(pos: int, xs: Seq<Bytes>, obs: Set<Piece>) -> bool
     if xs.len() == 0 { true } else {
         let at = pos + span(xs.drop_last());
         &&& contiguous(pos, xs.drop_last(), obs)
-        &&& exists|p: Piece| #[trigger] obs.contains(p) && p.0 <= at < p.0 + p.1.len()
-            && xs.last() == p.1.skip(at - p.0)
+        &&& xs.last().len() > 0
+        &&& sourced(obs, at, xs.last())
     }
 }
 

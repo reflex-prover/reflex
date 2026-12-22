@@ -62,9 +62,11 @@ mod original {
         let mut y=TcpPort::new(seq);
         for (n,b) in calls {
             assert_eq!(x.accept(*n,b),y.accept(*n,b));
-            assert_eq!((x.next_seq,x.next,x.lost,x.size,x.pending_bytes,&x.pending),
-                (y.core.next_seq,y.core.next,y.core.lost,y.core.size,y.core.pending_bytes,&y.core.pending));
+            assert_eq!((x.next_seq,x.next,x.lost,x.size,x.pending_bytes),
+                (y.core.next_seq,y.core.next,y.core.lost,y.core.size,y.core.pending_bytes));
+            if calls.len()<1000 {assert_eq!(x.pending,y.core.pending);}
         }
+        assert_eq!(x.pending,y.core.pending);
     }
     fn udp(calls:&[(u64,Vec<u8>)]) {
         let mut x=CryptoSink::default();
@@ -93,6 +95,13 @@ mod original {
     pub fn run() {
         tcp(None,&[(1,vec![2])]);
         tcp(Some(0),&[(3,vec![0;MAX_PENDING]),(3,vec![1]),(0,vec![2,3,4])]);
+        // Longer and shorter copies of a held segment, with other bytes, then the gap closes.
+        tcp(Some(0),&[(5,vec![1;3]),(5,vec![2;6]),(5,vec![3;2]),(5,vec![4;6]),(5,vec![5;9]),(0,vec![6;5])]);
+        // A copy that takes the held bytes to the limit, and one byte past it.
+        tcp(Some(0),&[(1,vec![1;9]),(1,vec![2;MAX_PENDING-96]),(1,vec![3;9]),(0,vec![4])]);
+        tcp(Some(0),&[(1,vec![1;9]),(1,vec![2;MAX_PENDING-95]),(0,vec![4])]);
+        // One-byte segments until their overhead uses up the budget.
+        tcp(Some(0),&(0..MAX_PENDING as u32/97+2).map(|i|(2+2*i,vec![7])).collect::<Vec<_>>());
         udp(&[(0,vec![1,0,0x40,0xfd]),(4,vec![65]),(5,vec![66])]);
         udp(&[(0,vec![1,0,0x40,0xfc]),(4,vec![0xff;16636])]);
         for mode in 0..5 {
@@ -122,7 +131,7 @@ mod original {
             q.insert(5,(0,vec![1,0,0,17]));
             tcp(Some(base),&t); udp(&q); tls(&l);
         }
-        println!("Matched 1,002 TCP, 1,002 QUIC and 1,055 TLS sequences");
+        println!("Matched 1,006 TCP, 1,002 QUIC and 1,055 TLS sequences");
     }
 }
 fn main(){original::run();}

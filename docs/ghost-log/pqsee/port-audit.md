@@ -10,7 +10,7 @@ against upstream. No transpiler output is involved.
 |---|---|
 | All modules | Keep the selected functions and their callees. Omit unrelated analyzers, tests outside the component, connection-only fields and imports. Expose fields and constructors to the comparison driver. Explicit zero, empty and false initializers replace derives. TCP also takes the host's optional starting sequence. Replace doc comments with provenance and proof explanations. |
 | `handshake.rs` | The crate feature moves to the crate root for the loop attribute. Remaining lines copied byte for byte. |
-| `tcp.rs` Endpoint | Omit seen, established and fin, which neither selected function reads. Split wrapping subtraction, signed truncation and sign extension to prove the half-space interpretation. Keep order of size update, loss, duplicate, insert and drain. Write vec literal as creation then push. Expand while-let as loop with identical break. Bind first key by value via std_ops. Use an explicit match for Option::map in advance. |
+| `tcp.rs` Endpoint | Omit seen, established and fin, which neither selected function reads. Split wrapping subtraction, signed truncation and sign extension to prove the half-space interpretation. Keep order of size update, loss, duplicate, insert and drain. Write vec literal as creation then push. Expand while-let as loop with identical break. Bind first key by value via std_ops. Use an explicit match for Option::map in advance. For a held segment, match the Option and compare lengths instead of Option::map and saturating_sub, and remove, extend and insert the block instead of using the map entry. The contract also states the exact budget rule that held bytes are never replaced, and that a longer copy adds its tail. |
 | `udp.rs` CryptoSink | Fold the constant to 16640. Bind predecessor key and length and successor key via std_ops, then match the Option instead of map_or. Expand the removal loop and error propagation without delaying chunk removal or delivery. Local slice cursor for the mutable argument. Empty check, first byte and tail for split_first. Match the optional declared size explicitly. Quotient and remainder by 256 for the big-endian u16 bytes after bounding length. |
 | `tls.rs` Tls | Keep the handshake pair and stop/flip flags. Host trait callbacks stand for body dispatch, violation reporting and events. They receive the same arguments and can change the flags observed by the loop. The host owns other fields and cannot mutate the handshake pair. Map the opaque I/O error payload to unit, preserving whether the error occurred and where it returns. Boolean-to-index cast is 0 or 1. Use std_ops for copying and a drain wrapper. |
 | `std_ops.rs`, `tls.rs::drain` | Trusted std boundaries for first key, greatest key at most the cursor, least key at least the cursor, and removal of a vector prefix. Their bodies call the original std operations. Verified copy_bytes uses extend_from_slice for the unsupported slice to_vec. Tree insertion, lookup, deletion and clearing use vstd. |
@@ -83,11 +83,11 @@ The ledger and differential tests address the semantics of the changes.
 
 | Corrected source selection | Selected | Verbatim | Adapted or omitted |
 |---|---:|---:|---:|
-| TCP budget and Endpoint through advance | 68 | 44 | 24 |
+| TCP budget and Endpoint through advance | 81 | 49 | 32 |
 | CRYPTO limit and CryptoSink through deliver | 72 | 40 | 32 |
 | TLS handshake_data | 37 | 15 | 22 |
 | Handshake framing | 102 | 101 | 1 |
-| Total | 279 | 200 | 79 |
+| Total | 292 | 205 | 87 |
 
 The script separately requires byte equality of the full framing file,
 including tests, after removing the crate feature line.

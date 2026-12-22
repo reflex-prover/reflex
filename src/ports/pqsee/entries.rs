@@ -1,7 +1,7 @@
 //! Exclusive entry boundaries. An internal return is still private until handed to the caller.
 use vstd::prelude::*;
 use crate::protocol::Pqsee::model::*;
-use super::{io::*,coupling::*, record::*, capture::tcp::chunk_views};
+use super::{io::*,coupling::*, record::*, capture::tcp::{chunk_views, growth, held_first}};
 
 verus! {
 
@@ -14,8 +14,12 @@ impl TcpPort {
             rx(self.journal.log@@) == rx(old(self).journal.log@@).push(Msg::Segment(seq,data@)),
             tx(self.journal.log@@) == tx(old(self).journal.log@@).push(Msg::Chunks(chunk_views(r@))),
             tcp_step(old(self).tcp_view(),self.tcp_view(),seq,data@,chunk_views(r@)),
-            old(self).core.next_seq is Some && delta(seq,old(self).core.next_seq.unwrap()) > 0
-                && old(self).core.pending_bytes + data.len() > 4194304 ==> self.core.lost,
+            old(self).core.next_seq is Some && !old(self).core.lost && delta(seq,old(self).core.next_seq.unwrap()) > 0 ==> {
+                let at = old(self).core.next + delta(seq,old(self).core.next_seq.unwrap());
+                let more = growth(old(self).core.pending@,at,data.len() as int);
+                &&& self.core.lost == (old(self).core.pending_bytes + more > 4194304)
+                &&& !self.core.lost ==> held_first(old(self).core.pending@,self.core.pending@)
+            },
     {
         let ghost t = self.tcp_view();
         let receipt: Ghost<Msg> = Ghost(Msg::Segment(seq,data@));
