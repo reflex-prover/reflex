@@ -60,6 +60,14 @@ STEPS = {
         inv=r'::inv$', growth=['log_grows'],
         send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
         emit=['apply_watcher_event'], take=['apply_watcher_event']),
+    # one module per state of the call; `did` and `kept` (coupling.rs) state both directions and the growth
+    'ureq': dict(entries=[
+        (f'lib::ports::ureq::client::{m}', f'cases/ureq-proto-ported/src/ports/ureq/client/{m}.rs', [])
+        for m in ('prepare', 'sendreq', 'await100', 'sendbody', 'recvresp', 'recvbody', 'redirect')],
+        inv=r'::(prepared|sending|awaiting|sending_body|receiving|reading|over)$', growth=['did', 'kept'],   # each holds `log_grows`
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['write', 'try_response', 'read'], take=['try_read_100', 'try_response', 'read']),
     'pqsee': dict(entries=[
         ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],

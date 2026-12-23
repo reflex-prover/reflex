@@ -5,9 +5,10 @@ found. To add a system you verified, see [Add your system](#add-your-system).
 
 ## Verified systems
 
-These components share the ReFlex crate, except kube-rs. Its case is in its own repository,
-[kube-rs-ported](https://github.com/reflex-prover/kube-rs-ported), mounted at `cases/kube-rs-ported`, and is checked
-by that repository's scripts.
+These components share the ReFlex crate, except those whose case is in its own repository. Such a repository is mounted
+under `cases/` and has the scripts that check it:
+[kube-rs-ported](https://github.com/reflex-prover/kube-rs-ported) and
+[ureq-proto-ported](https://github.com/reflex-prover/ureq-proto-ported).
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -22,6 +23,7 @@ by that repository's scripts.
 | [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule; replay after a crash, shard invariants, agreement | 13 | [summary](ghost-log/qdrant/verification-summary.md), [findings](ghost-log/qdrant/findings.md) | ReFlex team |
 | [PQSee](https://github.com/ncsa/pqsee) | Corrected pqsee-rs capture port | TCP chunk order and loss, TLS dispatch and suffixes, first-writer QUIC CRYPTO | 1 | [summary](ghost-log/pqsee/verification-summary.md), [finding](ghost-log/pqsee/findings.md) | [Phuong M. Cao](https://github.com/pmcao) (NCSA), [#38](https://github.com/reflex-prover/reflex/pull/38) |
 | [kube-rs](https://github.com/kube-rs/kube) | Corrected port of the kube-runtime 5.3.0 watcher (both initial list strategies) over kube-client's watch decoding, single-writer reflector; four fixes | Snapshot replacement, failed relist isolation, watch updates, deletion and readiness; the published map is what the server sent; 410 relists; a list follows the server's pages and a watch resumes where it stopped | 3 | [summary](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/verification-summary.md), [findings](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md), [demo](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/README.md) | ReFlex team |
+| [ureq-proto](https://github.com/algesten/ureq-proto) | Corrected port of the HTTP/1.1 client call (`Call<State>`) at `057355af`; nine fixes | HTTP/1.1 framing (RFC 9112); the exact response body, no 1xx as the final response, reuse only when framing and `Connection` allow it | 9 | [summary](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/verification-summary.md), [findings](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -44,6 +46,11 @@ them. Each was reproduced on unmodified kube-rs 5.3.0 and `main` against scripte
 proof rejects 5.3.0's behavior for each of them and covers the corrected port
 ([witnesses and fixes](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md)). KUBE-03 needs a server that refuses a watch request with HTTP 410,
 which the stock kube-apiserver does not do.
+
+The nine ureq-proto findings were reproduced on unmodified upstream, and the proof covers the corrected port. Only F8 is
+described. The other eight may matter for security and have not been reported upstream, so the
+[findings](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/findings.md) hold their details back. The specification has
+not been reviewed by a person.
 
 ### Bugs in the verified components
 
@@ -118,6 +125,8 @@ which the stock kube-apiserver does not do.
 | kube-rs | KUBE-01 | The watcher skips a watch event that the client cannot decode and keeps the watch open. A streaming initial sync then becomes ready without the object, a streaming relist drops an object that still exists, and a live watch resumes past a lost update or deletion (live case: [Issue #1280](https://github.com/kube-rs/kube/issues/1280), closed). |
 | kube-rs | KUBE-02 | That decode failure is reported as an API error with an all-default `Status` (code 0), and the serde error is lost. Open [PR #2197](https://github.com/kube-rs/kube/pull/2197) names the cause for another code path. |
 | kube-rs | KUBE-03 | A watch restart refused with HTTP 410 is retried at the same `resourceVersion` for as long as the server answers 410, with no relist ([Issue #2158](https://github.com/kube-rs/kube/issues/2158); [PR #2191](https://github.com/kube-rs/kube/pull/2191)). |
+| ureq-proto | F8 | A CONNECT request whose URI has no authority panics in the first `write`. The caller chooses both, so a server cannot cause it. |
+| ureq-proto | F1 to F7, F9 | Eight more, not reported upstream yet; details held back. |
 
 ### Bugs in the code around them
 

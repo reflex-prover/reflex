@@ -33,7 +33,7 @@ LIB = 'src/protocol/ghost_log_io.rs'
 
 # Cases kept in their own repository and mounted as submodules under cases/: case -> its source tree. Reflex's CI
 # does not check them; the case's own checks run this lint with --case.
-MOUNTED = {'kube': 'cases/kube-rs-ported/src'}
+MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
@@ -42,6 +42,14 @@ CASES = {
             wrappers=['begin', 'release_ready_signal'], fresh=['new'],
             fields=['Journal.input', 'Journal.output'],
             callers={'release_ready_signal': ['finish']}),
+    },
+    # every octet and result crosses in one of these, called where the client's buffers are read or written
+    'ureq': {
+        'cases/ureq-proto-ported/src/ports/ureq/coupling.rs': dict(
+            wrappers=['send_body', 'drop_interim', 'give_response', 'give_body', 'report'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output'],
+            callers={'send_body': ['write'], 'drop_interim': ['try_read_100', 'try_response'],
+                     'give_response': ['take_response'], 'give_body': ['read'], 'report': ['proceed']}),
     },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(
