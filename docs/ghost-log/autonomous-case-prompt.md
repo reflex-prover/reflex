@@ -134,6 +134,19 @@ Follow the playbook's phases 1–7, then Finish a case as phase 8. Never add the
   `docs/ghost-log/case-studies/selection.md` §1. Unless it clearly passes, set the row to `skipped: <reason>`.
 - **Spec.** The spec goes in `cases/<sys>-ported/src/protocol/<Proto>/` and the port in
   `cases/<sys>-ported/src/ports/<case>/`. Mark
+  `spec.md` "not reviewed by a person". Three rules from the TiKV case:
+  - **Local to a node.** Give each node its own state, and let nodes interact only through messages. Do not create
+    global state unless the protocol itself shares it. If it has a central manager, like TiKV's placement driver
+    (PD), specify that as a node of its own.
+  - **No implementation details.** Leave out mechanisms such as GC, log compaction and batching. Write the actions
+    that maintain the invariant and produce results; the port's internal steps refine to no change in the spec's
+    state. If a row's Property names such a mechanism, state what it must preserve as an observable guarantee (a
+    committed checkpoint stays recoverable) and record the rewording in `spec-changes.md`. Keep a mechanism only if
+    the source makes it part of the protocol, for example in its messages.
+  - **Report what is left out.** In `spec.md`, under "Assumptions and omissions", list every assumption, and every
+    feature of the source or the component that the spec omits, with the reason and what the claim loses. An
+    operation that changes protocol state is not an implementation detail: TiKV's spec omits region split and merge,
+    which matter.
   `spec.md` "not reviewed by a person".
 - **Reuse.** A spec reflex already has (`Quic`) is mounted from the worktree. Otherwise the first row with a given
   `<Proto>` owns that spec, unless it was skipped or got stuck before the spec verified. The owner writes the spec so
@@ -201,7 +214,8 @@ error payloads away, and it read references through the port's own state. So:
    an alternative fix that verifies), and every wrong port from rule 4. Also remove each call listed in `top.txt`,
    redeem an owed effect twice, send before the durable write, and resume past the durable prefix.
 7. **The claim** reads "Verus accepts the port and rejects these N named controls, under the host contract". It also
-   names every `not proved` clause, every `source: code` clause, every fix, and the three Shape answers.
+   names every `not proved` clause, every `source: code` clause, every fix, the three Shape answers, and the
+   assumptions and omissions listed in `spec.md`.
 
 ## Choices you make alone
 
