@@ -378,6 +378,7 @@ impl ProofNeeds {
             || self.has_vec_push
             || !self.tuple_vec_lit_sites.is_empty()
             || !self.tuple_cond_vec_lit_sites.is_empty()
+            || !self.map_field_empty_sites.is_empty()
             || !self.seq_index_sites.is_empty()
     }
 
