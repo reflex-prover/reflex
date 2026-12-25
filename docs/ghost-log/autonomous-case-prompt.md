@@ -13,7 +13,7 @@ stopped.
 
 | | Manager (you) | Worker (one subagent per row) |
 |---|---|---|
-| Does | "Every session", `QUEUE.md`, the lock and heartbeat, starting and checking subagents, "Publish a case" | "Set up a case", "Do the case" and "Finish a case", for its row only |
+| Does | "Every session", `QUEUE.md`, the lock and heartbeat, starting and checking subagents, `USAGE.md`, "Publish a case" | "Set up a case", "Do the case" and "Finish a case", for its row only |
 | Never | Ports, proves or edits a case yourself | Pushes, opens a pull request, or edits `QUEUE.md` |
 
 - **Start the worker** in the background with a prompt that names the row, `$WORK`, `$WORK/<sys>`, this file, and the
@@ -27,6 +27,12 @@ stopped.
 - **Check before you accept a row.** Do not go by the worker's report. Read the exit codes in `logs/`, confirm that
   they are for the committed tree, rerun `check.sh` yourself, and read the claim in `HANDOFF.md` against
   `property-map.md`. Send back what does not hold.
+- **Record what each subagent used.** When a worker or a reviewer ends, for whatever reason, append one line to
+  `$WORK/<sys>/USAGE.md`: the date, its role (`worker` or `review round <n>`), the phase it ended in, and the tokens,
+  tool calls and running time that the harness reports for it. Copy the harness's figures; where it reports none,
+  write `not reported`, and never estimate one. A worker cannot see its own use, so this is yours to do. Your own
+  session's use goes in the same file, one line per session, if the harness shows it to you; otherwise say in the
+  file's first line that the manager's use is not counted.
 - One worker at a time. Between its reports, only touch the heartbeat and watch that its runs still make progress.
 
 ## Environment
@@ -70,7 +76,7 @@ In `reflex-src` and every repository you create, set a local identity before the
 6. **Next row.** First publish every finished row that has no pull request and is not held ("Publish a case"). Then take
    the first `todo` row, set it to `in progress <date>`, and start its worker. If the table
    has rows and none is `todo`, write `QUEUE COMPLETE <date>` as line 1 of `QUEUE.md`, followed by one result line
-   per row, and stop. After a context compaction, restart from step 4.
+   per row with its total tokens from `USAGE.md`, and stop. After a context compaction, restart from step 4.
 
 ## Set up a case
 
@@ -298,8 +304,9 @@ sent to the upstream project: reporting a bug there is a person's decision.
    reflex at the branch into an empty directory, with the submodule from GitHub, and run `check.sh` there. Then push
    the branch and open a pull request against reflex's `main`.
 5. **The pull request** says what was verified, the claim with its assumptions, omissions and unproved clauses, the
-   fixes in the port, the public findings, what ran (commits, commands, Verus version, counts, exit codes), and that
-   nothing was reported upstream. Put its number in the row's status.
+   fixes in the port, the public findings, what ran (commits, commands, Verus version, counts, exit codes), what the
+   case used (the total tokens and the number of subagent runs from `USAGE.md`, the days from `in progress` to `done`,
+   and what the total leaves out), and that nothing was reported upstream. Put its number in the row's status.
 6. **After opening it,** fix what reflex's CI rejects on the branch. Never merge it. Go on to the next row without
    waiting for a review, and at the start of each session answer review comments from the repository's maintainers with
    a commit.
