@@ -6,7 +6,7 @@ use crate::common::framework::generic_host::GenericHostState;
 use crate::common::framework::protocol_trait::ProtocolHost;
 use crate::common::native::io_s::{EndPoint, NetClient, WirePacket};
 use crate::implementation::{
-    ChainReplication::host::ChainHost, EPaxos::host::EPaxosHost,
+    ChainReplication::host::ChainHost, CRAQ::host::CraqHost, EPaxos::host::EPaxosHost,
     LeaderElection::host::LeaderElectionHost, PBFT::host::PBFTHost,
     Paxos::host::PaxosHost, PrimaryBackup::host::PrimaryBackupHost,
     Raft::host::RaftHost, TwoPhase::host::TwoPhaseHost,
@@ -27,6 +27,7 @@ enum ReplicaState {
     PrimaryBackup(GenericHostState<PrimaryBackupHost>),
     Chain(GenericHostState<ChainHost>),
     Election(GenericHostState<LeaderElectionHost>),
+    Craq(GenericHostState<CraqHost>),
 }
 
 pub struct NativeReplica {
@@ -82,6 +83,7 @@ impl NativeReplica {
             "primarybackup" => ReplicaState::PrimaryBackup(init(&net, &peers)?),
             "chainreplication" => ReplicaState::Chain(init(&net, &peers)?),
             "leaderelection" => ReplicaState::Election(init(&net, &peers)?),
+            "craq" => ReplicaState::Craq(init(&net, &peers)?),
             _ => return Err(format!("unknown protocol: {protocol}")),
         };
         Ok(Self { state, net, runnable: true })
@@ -153,6 +155,7 @@ impl NativeReplica {
             ReplicaState::PrimaryBackup(host) => generic_turn(host, &mut self.net),
             ReplicaState::Chain(host) => generic_turn(host, &mut self.net),
             ReplicaState::Election(host) => generic_turn(host, &mut self.net),
+            ReplicaState::Craq(host) => generic_turn(host, &mut self.net),
         };
         if !ok {
             return Err("protocol step or outbound enqueue failed".to_owned());

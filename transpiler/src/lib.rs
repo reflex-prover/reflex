@@ -537,6 +537,7 @@ impl Transpiler {
                 generated_needs_set_helpers,
                 generated_needs_vec_helpers,
                 generated_needs_set_remove,
+                generated_needs_seq_index,
             ) = Self::collect_generated_proof_helper_needs(
                 &spec_fns,
                 &annotations,
@@ -554,10 +555,16 @@ impl Transpiler {
                 || generated_needs_set_helpers;
             let has_set_remove = spec_fns.iter().any(|f| Self::spec_uses_remove(&f.body))
                 || generated_needs_set_remove;
+            // lemma_seq_index_value is only needed when a generated function
+            // reads an element back out of an indexed Vec<u64> (e.g. CRAQ's
+            // history[version - 1]); emitting it unconditionally would add an
+            // unused helper to every protocol with vec fields.
+            let has_seq_index = generated_needs_seq_index;
             let helpers = Self::generate_proof_helper_lemmas(
                 has_vec_fields,
                 has_set_fields,
                 has_set_remove,
+                has_seq_index,
                 &self.config.translator.struct_vec_fields,
                 &self.config.translator.int_type,
                 &self.config.translator.clone_up_to_view_types,
@@ -597,6 +604,7 @@ impl Transpiler {
             let helpers = Self::generate_proof_helper_lemmas(
                 false,
                 true,
+                false,
                 false,
                 &std::collections::HashMap::new(),
                 &self.config.translator.int_type,
@@ -1260,6 +1268,7 @@ impl Transpiler {
                 generated_needs_set_helpers,
                 generated_needs_vec_helpers,
                 generated_needs_set_remove,
+                generated_needs_seq_index,
             ) = Self::collect_generated_proof_helper_needs(
                 &spec_fns,
                 &annotations,
@@ -1277,10 +1286,16 @@ impl Transpiler {
                 || generated_needs_set_helpers;
             let has_set_remove = spec_fns.iter().any(|f| Self::spec_uses_remove(&f.body))
                 || generated_needs_set_remove;
+            // lemma_seq_index_value is only needed when a generated function
+            // reads an element back out of an indexed Vec<u64> (e.g. CRAQ's
+            // history[version - 1]); emitting it unconditionally would add an
+            // unused helper to every protocol with vec fields.
+            let has_seq_index = generated_needs_seq_index;
             let helpers = Self::generate_proof_helper_lemmas(
                 has_vec_fields,
                 has_set_fields,
                 has_set_remove,
+                has_seq_index,
                 &self.config.translator.struct_vec_fields,
                 &self.config.translator.int_type,
                 &self.config.translator.clone_up_to_view_types,
@@ -1411,6 +1426,7 @@ impl Transpiler {
         has_vec_fields: bool,
         has_set_fields: bool,
         has_set_remove: bool,
+        has_seq_index: bool,
         struct_vec_fields: &std::collections::HashMap<String, (String, String)>,
         int_type: &str,
         clone_up_to_view_types: &std::collections::HashSet<String>,
@@ -1661,6 +1677,21 @@ impl Transpiler {
             output.push_str("proof fn lemma_seq_push_map_commute(s: Seq<u64>, x: u64)\n");
             output.push_str("ensures\n");
             output.push_str("    s.push(x).map(|i: int, v: u64| v as int) =~= s.map(|i: int, v: u64| v as int).push(x as int),\n");
+            output.push_str("{\n");
+            output.push_str("}\n\n");
+        }
+
+        // lemma_seq_index_value — only when a generated function reads an element
+        // back out of an indexed Vec<u64> (e.g. CRAQ's history[version - 1]).
+        if has_seq_index {
+            output
+                .push_str("/// Helper proof: indexing a Seq<u64> and mapping the element to int\n");
+            output.push_str("/// matches the index of the element-wise int map.\n");
+            output.push_str("proof fn lemma_seq_index_value(s: Seq<u64>, i: int)\n");
+            output.push_str("ensures\n");
+            output.push_str(
+                "    0 <= i < s.len() ==> s[i] as int == s.map(|j: int, v: u64| v as int)[i],\n",
+            );
             output.push_str("{\n");
             output.push_str("}\n\n");
         }
@@ -2211,13 +2242,14 @@ impl Transpiler {
         annotations: &[ModuleAnnotations],
         skip_functions: &[String],
         translator_config: &TranslatorConfig,
-    ) -> TranspileResult<(bool, bool, bool)> {
+    ) -> TranspileResult<(bool, bool, bool, bool)> {
         let mut mode_analyzer = ModeAnalyzer::new();
         let translator = Translator::new(translator_config.clone());
 
         let mut needs_set_helpers = false;
         let mut needs_vec_helpers = false;
         let mut needs_set_remove = false;
+        let mut needs_seq_index = false;
 
         for spec_fn in spec_fns {
             if skip_functions.contains(&spec_fn.name) {
@@ -2247,10 +2279,18 @@ impl Transpiler {
                 if !proof_needs.remove_sites.is_empty() {
                     needs_set_remove = true;
                 }
+                if !proof_needs.seq_index_sites.is_empty() {
+                    needs_seq_index = true;
+                }
             }
         }
 
-        Ok((needs_set_helpers, needs_vec_helpers, needs_set_remove))
+        Ok((
+            needs_set_helpers,
+            needs_vec_helpers,
+            needs_set_remove,
+            needs_seq_index,
+        ))
     }
 
     /// Check if a spec expression tree contains an empty set constructor.
@@ -3164,6 +3204,7 @@ mod tests {
             false,
             true,
             true,
+            false,
             &empty,
             "u64",
             &std::collections::HashSet::new(),
@@ -3205,6 +3246,7 @@ mod tests {
             false,
             true,
             false,
+            false,
             &empty,
             "u64",
             &std::collections::HashSet::new(),
@@ -3215,6 +3257,7 @@ mod tests {
 
         // When has_set_fields=false, set lemmas should NOT be present
         let output_no_sets = Transpiler::generate_proof_helper_lemmas(
+            false,
             false,
             false,
             false,
@@ -3238,6 +3281,7 @@ mod tests {
             false,
             true,
             true,
+            false,
             &empty,
             "i64",
             &std::collections::HashSet::new(),
@@ -3253,6 +3297,7 @@ mod tests {
             false,
             true,
             true,
+            false,
             &empty,
             "u64",
             &std::collections::HashSet::new(),
@@ -3270,6 +3315,7 @@ mod tests {
             true,
             true,
             true,
+            false,
             &empty,
             "u64",
             &std::collections::HashSet::new(),
@@ -3296,6 +3342,7 @@ mod tests {
         let output = Transpiler::generate_proof_helper_lemmas(
             true,
             true,
+            false,
             false,
             &svf,
             "u64",
@@ -3337,6 +3384,7 @@ mod tests {
         let output = Transpiler::generate_proof_helper_lemmas(
             true,
             true,
+            false,
             false,
             &svf,
             "u64",
@@ -3400,6 +3448,7 @@ mod tests {
         let output = Transpiler::generate_proof_helper_lemmas(
             true,
             true,
+            false,
             false,
             &svf,
             "u64",
@@ -3961,6 +4010,7 @@ mod tests {
             false,
             config.translator.generate_loops_for_verification,
             true,
+            false,
             &config.translator.struct_vec_fields,
             "u64",
             &config.translator.clone_up_to_view_types,
