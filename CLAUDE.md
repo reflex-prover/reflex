@@ -85,10 +85,11 @@ a release; `src/ports/hash_wf.rs` and `docs/dev/verus-2026-12.md` say what the p
 Verify at Verus's default resource limit; CI does. A change to `src/protocol/ghost_log_*.rs` or to a spec
 needs the whole crate, because every case depends on them.
 
-**Requirements:** Verus 0.2026.12.11 or newer (rustc 1.100.1; the `rolling` job runs the newest release; the pinned
-`verify` job, release/0.2026.08.02.b677dd5 with rustc 1.97.1, predates what the cases need and is not part of the
-gate), Python 3, and `scons` (`pip install scons`) for the full build
-(`scons --verus-path=/path/to/verus`).
+**Requirements:** the latest stable Verus release and the Rust toolchain it was built with, installed as
+[the quick start](docs/quickstart.md) does; Python 3; and `scons` (`pip install scons`) for the full build
+(`scons --verus-path=/path/to/verus`). In `scripts/ci_local.sh`, the `rolling` job checks the newest rolling build,
+so that we know a coming release does not break the proofs; the pinned `verify` job (release/0.2026.08.02.b677dd5,
+rustc 1.97.1) predates what the cases need and is not part of the gate.
 
 ## Code Organization
 

@@ -88,13 +88,14 @@ parts you need to review yourself.
 
 ### Check a proof
 
-Use [Verus](https://github.com/verus-lang/verus/releases) ([Quick Start](docs/quickstart.md) gives the version we use). 
+Use the latest stable [Verus](https://github.com/verus-lang/verus/releases/latest) release
+([Quick Start](docs/quickstart.md) shows how to install it and sets `VERUS_BIN`).
 The following command checks the top theorem of the OpenRaft demo.
 
 ```bash
 git clone https://github.com/reflex-prover/reflex.git && cd reflex
-verus --cfg vstd_hash_wf --crate-type=dylib src/lib.rs --verify-module ports::openraft_exec_bridge
-# verification results:: 39 verified, 0 errors
+"$VERUS_BIN" --cfg vstd_hash_wf --crate-type=dylib src/lib.rs --verify-module ports::openraft_exec_bridge
+# verification results:: 39 verified, 0 errors (partial verification with `--verify-*`)
 ```
 
 ## Learn More
