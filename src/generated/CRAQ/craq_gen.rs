@@ -266,24 +266,43 @@ ensures
     result.0.valid(),
     LTailCommit(s@, result.0@, c@, *version as int, result.1@.map(|i, p: CCraqMessage| p@)),
 {
-    let result = CState {
-        role: s.role.clone(),
-        history: s.history.clone(),
-        pending_sent: s.pending_sent.clone(),
-        clean_version: (*version),
-        latest_version: s.latest_version.clone(),
-        obj_value: {
-            let __arc_ref = &(*s.history);
-            __arc_ref[(((*version) - 1) as usize)].clone()
-        },
-        has_predecessor: s.has_predecessor.clone(),
-        predecessor: s.predecessor.clone(),
-        has_successor: s.has_successor.clone(),
-        successor: s.successor.clone(),
-        alive: s.alive.clone(),
-    };
+    let result = (CState {
+    role: s.role.clone(),
+    history: s.history.clone(),
+    pending_sent: s.pending_sent.clone(),
+    clean_version: (*version),
+    latest_version: s.latest_version.clone(),
+    obj_value: {
+        let __arc_ref = &(*s.history);
+        __arc_ref[(((*version) - 1) as usize)].clone()
+    },
+    has_predecessor: s.has_predecessor.clone(),
+    predecessor: s.predecessor.clone(),
+    has_successor: s.has_successor.clone(),
+    successor: s.successor.clone(),
+    alive: s.alive.clone(),
+}, if s.has_predecessor {
+    vec![CCraqMessage::Ack {
+    version: (*version),
+    value: {
+        let __arc_ref = &(*s.history);
+        __arc_ref[(((*version) - 1) as usize)].clone()
+    },
+}]
+} else {
+    vec![]
+});
     proof {
+        lemma_empty_seq_map();
         lemma_seq_index_value(s.history@, ((*version as int) - 1));
+        lemma_seq_index_value(s.history@, ((*version as int) - 1));
+        if s.has_predecessor {
+                        assert(result.1@.map(|i: int, p: CCraqMessage| p@) =~= Seq::empty().push(result.1@[0]@));
+
+        } else {
+                        assert(result.1@.map(|i: int, p: CCraqMessage| p@) =~= Seq::empty());
+
+        };
     }
     result
 
@@ -306,33 +325,48 @@ ensures
     let result = {
         let mut __pending_sent = clone_hashset_u64(&s.pending_sent);
         __pending_sent.remove(&version);
-        CState {
-            role: s.role.clone(),
-            history: s.history.clone(),
-            pending_sent: Arc::new(__pending_sent),
-            clean_version: if ((*version) > s.clean_version) {
-                (*version)
-            } else {
-                s.clean_version.clone()
-            },
-            latest_version: s.latest_version.clone(),
-            obj_value: if ((*version) > s.clean_version) {
-                                let __arc_ref = &(*s.history);
-                __arc_ref[(((*version) - 1) as usize)].clone()
+        (CState {
+    role: s.role.clone(),
+    history: s.history.clone(),
+    pending_sent: Arc::new(__pending_sent),
+    clean_version: if ((*version) > s.clean_version) {
+        (*version)
+    } else {
+        s.clean_version.clone()
+    },
+    latest_version: s.latest_version.clone(),
+    obj_value: if ((*version) > s.clean_version) {
+                let __arc_ref = &(*s.history);
+        __arc_ref[(((*version) - 1) as usize)].clone()
 
-            } else {
-                s.obj_value.clone()
-            },
-            has_predecessor: s.has_predecessor.clone(),
-            predecessor: s.predecessor.clone(),
-            has_successor: s.has_successor.clone(),
-            successor: s.successor.clone(),
-            alive: s.alive.clone(),
-        }
+    } else {
+        s.obj_value.clone()
+    },
+    has_predecessor: s.has_predecessor.clone(),
+    predecessor: s.predecessor.clone(),
+    has_successor: s.has_successor.clone(),
+    successor: s.successor.clone(),
+    alive: s.alive.clone(),
+}, if s.has_predecessor {
+    vec![CCraqMessage::Ack {
+    version: (*version),
+    value: (*value),
+}]
+} else {
+    vec![]
+})
     };
     proof {
         lemma_set_map_remove_commute(s.pending_sent@, (*version));
+        lemma_empty_seq_map();
         lemma_seq_index_value(s.history@, ((*version as int) - 1));
+        if s.has_predecessor {
+                        assert(result.1@.map(|i: int, p: CCraqMessage| p@) =~= Seq::empty().push(result.1@[0]@));
+
+        } else {
+                        assert(result.1@.map(|i: int, p: CCraqMessage| p@) =~= Seq::empty());
+
+        };
     }
     result
 
