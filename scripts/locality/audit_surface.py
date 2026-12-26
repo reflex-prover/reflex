@@ -25,7 +25,7 @@ CASES = {
                           + ['lib::ports::sdam::published::' + f for f in (
                               'values_fixed', 'reply_fixed', 'server_fixed', 'topology_fixed', 'map_fixed', 'criteria_fixed', 'staleness_fixed',
                               'operations_fixed', 'selection_fixed', 'history_fixed', 'events_fixed', 'messages_fixed', 'worker_fixed', 'journal_fixed',
-                              'results_fixed', 'network_fixed', 'runs_fixed', 'theorem_stated')],
+                              'results_fixed', 'network_fixed', 'runs_fixed', 'theorem_stated', 'operations_stated')],
         names=[('views', r'^view$|^views$|^state$|^text$|^texts$|^list$|^pairs$|^sets$|^nanos$|^number$|^id$|^addrs$|^keys$|^position$|^whole_number$|^topology_version$|^cluster_time$'),
                ('coupling', r'^inv$|^ok$|^filed$|^state_match$|^did$|^does$|^event$|^chooses$|^all_done$|^before$|^fixed$|^same_settings$'),
                ('bindings', r'^io_ok$|^rx$|^tx$|^is$|^brings$|^replies$|^choice_of$|^hello_op$|^fixed_of$')],
