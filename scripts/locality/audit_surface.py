@@ -23,8 +23,8 @@ CASES = {
         starts=lambda by: ['lib::ports::sdam::exec_bridge::theorem_exec_sdam', 'lib::ports::sdam::exec_bridge::theorem_client',
                            'lib::ports::sdam::exec_bridge::run_client', 'lib::protocol::Sdam::system::world_is_safe']
                           + ['lib::ports::sdam::published::' + f for f in (
-                              'values_fixed', 'reply_fixed', 'server_fixed', 'topology_fixed', 'map_fixed', 'criteria_fixed', 'staleness_fixed',
-                              'operations_fixed', 'selection_fixed', 'history_fixed', 'events_fixed', 'messages_fixed', 'worker_fixed', 'journal_fixed',
+                              'values_fixed', 'host_fixed', 'reply_fixed', 'server_fixed', 'topology_fixed', 'map_fixed', 'criteria_fixed', 'lists_fixed', 'staleness_fixed',
+                              'operations_fixed', 'selection_fixed', 'history_fixed', 'events_fixed', 'messages_fixed', 'inputs_fixed', 'start_fixed', 'worker_fixed', 'journal_fixed',
                               'results_fixed', 'network_fixed', 'runs_fixed', 'theorem_stated', 'operations_stated')],
         names=[('views', r'^view$|^views$|^state$|^text$|^texts$|^list$|^pairs$|^sets$|^nanos$|^number$|^id$|^addrs$|^keys$|^position$|^whole_number$|^topology_version$|^cluster_time$'),
                ('coupling', r'^inv$|^ok$|^filed$|^state_match$|^did$|^does$|^event$|^chooses$|^all_done$|^before$|^fixed$|^same_settings$'),
