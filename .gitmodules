@@ -1,3 +1,6 @@
 [submodule "cases/kube-rs-ported"]
 	path = cases/kube-rs-ported
 	url = https://github.com/reflex-prover/kube-rs-ported.git
+[submodule "cases/mongo-rust-driver-ported"]
+	path = cases/mongo-rust-driver-ported
+	url = https://github.com/reflex-prover/mongo-rust-driver-ported.git

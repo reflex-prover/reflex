@@ -33,7 +33,7 @@ LIB = 'src/protocol/ghost_log_io.rs'
 
 # Cases kept in their own repository and mounted as submodules under cases/: case -> its source tree. Reflex's CI
 # does not check them; the case's own checks run this lint with --case.
-MOUNTED = {'kube': 'cases/kube-rs-ported/src'}
+MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'sdam': 'cases/mongo-rust-driver-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
