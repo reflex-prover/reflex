@@ -6,7 +6,7 @@ represents the code and that its certified parts form legal spec actions. Shared
 connect those actions to node executions and distributed safety properties.
 
 The project develops this method in Verus, with case studies in raft-rs, Mako, Kademlia, Timely,
-OpenRaft, smoltcp, TiKV's transaction layer, quinn-proto, delta-rs, Qdrant's consensus state machine, PQSee's capture streams and the kube-rs reflector. Each result has a defined scope, a particular
+OpenRaft, smoltcp, TiKV's transaction layer, quinn-proto, delta-rs, Qdrant's consensus state machine, PQSee's capture streams, the kube-rs reflector, ureq-proto's HTTP/1.1 client and actix-http's HTTP/1 codec. Each result has a defined scope, a particular
 specification, and explicit host assumptions.
 The code and documentation on `main` include both established proofs and ongoing extensions.
 
@@ -186,6 +186,8 @@ See each case’s scope and revision-specific evidence for the claims proved in 
 | **Qdrant** | [`ConsensusStateMachine` port](../../src/ports/qdrant/) (cluster metadata operations applied through plan and actions) against a [spec](../../src/protocol/Qdrant/) of the operations and the module's crash rule | [Roadmap](qdrant/roadmap.md), [host](qdrant/host.md), [spec](qdrant/spec.md). Findings are against `dev`; no release ships the module yet |
 | **PQSee** | [Corrected pqsee-rs capture port](../../src/ports/pqsee/) and [passive stream model](../../src/protocol/Pqsee/) | [Results](pqsee/verification-summary.md), [host contract](pqsee/host-contract.md) and [review index](pqsee/audit-surface.md). One TCP direction, one two-sided TLS interpreter or one QUIC direction per Retry epoch |
 | **kube-rs** | [Watcher and reflector](https://github.com/reflex-prover/kube-rs-ported/blob/main/src/ports/kube/) and [snapshot model](https://github.com/reflex-prover/kube-rs-ported/blob/main/src/protocol/Kube/) | [Results](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/verification-summary.md), [host contracts](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/host-contract.md), [review index](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/audit-surface.md). ListWatch and StreamingList, the client's watch-line decoding, one writer |
+| **ureq-proto** | [Client port](https://github.com/reflex-prover/ureq-proto-ported/blob/main/src/ports/ureq/) and [HTTP/1.1 framing model](https://github.com/reflex-prover/ureq-proto-ported/blob/main/src/protocol/Http1/) | [Results](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/verification-summary.md), [host contract](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/host-contract.md), [review index](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/audit-surface.md). One client connection against any server; parsing a head is the host's (`httparse`) |
+| **actix-http** | [Codec port](https://github.com/reflex-prover/actix-http-ported/blob/main/src/ports/actix/) and [connection model](https://github.com/reflex-prover/actix-http-ported/blob/main/src/protocol/Http1Conn/), on the framing model of the ureq-proto case | [Results](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/verification-summary.md), [host contract](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/host-contract.md), [review index](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/audit-surface.md). One connection against any peer; parsing a head is the host's (`httparse`), and the responses the server sends are not covered |
 
 For fidelity and defect evidence, consult the case's port audit and findings:
 [raft-rs](raftrs/port-audit.md) / [findings](raftrs/findings.md),
@@ -198,6 +200,8 @@ For fidelity and defect evidence, consult the case's port audit and findings:
 [quinn](quinn/port-audit.md) / [findings](quinn/findings.md),
 [PQSee](pqsee/port-audit.md) / [findings](pqsee/findings.md),
 [kube-rs](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/port-audit.md) / [findings](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md),
+[ureq-proto](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/port-audit.md) / [findings](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/findings.md),
+[actix-http](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/port-audit.md) / [findings](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/findings.md),
 [delta-rs](delta-rs/port-audit.md) / [findings](delta-rs/findings.md), and
 [Qdrant](qdrant/port-audit.md) / [findings](qdrant/findings.md).
 These records distinguish proof failures, reproduced defects, fixes, and other discovery methods.

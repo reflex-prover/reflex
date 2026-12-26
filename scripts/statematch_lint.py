@@ -25,11 +25,28 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 CASES = {
+    # one row per side; the code forgets octets once they have crossed: most fields are the log's
+    'actix-server': dict(
+        spec=('cases/actix-http-ported/src/protocol/Http1Conn/server.rs', 'State'),
+        view=('cases/actix-http-ported/src/ports/actix/serve.rs', 'state'),
+        record_tie=('cases/actix-http-ported/src/ports/actix/serve.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    'actix-client': dict(
+        spec=('cases/actix-http-ported/src/protocol/Http1Conn/client.rs', 'State'),
+        view=('cases/actix-http-ported/src/ports/actix/ask.rs', 'state'),
+        record_tie=('cases/actix-http-ported/src/ports/actix/ask.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
     'kube': dict(
         spec=('cases/kube-rs-ported/src/protocol/Kube/mod.rs', 'State'),
         view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),
         record_tie=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'inv'),
         replay=r'self\.journal\.state\(\)\.{f}', forbid=r'ghost_|_g@'),
+    # the code forgets octets once they have crossed: most fields are the log's
+    'ureq': dict(
+        spec=('cases/ureq-proto-ported/src/protocol/Http1/mod.rs', 'State'),
+        view=('cases/ureq-proto-ported/src/ports/ureq/client/mod.rs', 'state'),
+        record_tie=('cases/ureq-proto-ported/src/ports/ureq/client/mod.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
     'pqsee-tcp': dict(
         spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
         view=('src/ports/pqsee/coupling.rs', 'tcp_view'),

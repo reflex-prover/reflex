@@ -33,15 +33,38 @@ LIB = 'src/protocol/ghost_log_io.rs'
 
 # Cases kept in their own repository and mounted as submodules under cases/: case -> its source tree. Reflex's CI
 # does not check them; the case's own checks run this lint with --case.
-MOUNTED = {'kube': 'cases/kube-rs-ported/src'}
+MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/src',
+           'actix': 'cases/actix-http-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
+    # the two drivers (`serve.rs`, `ask.rs`) hand octets to the codec and its results to the caller through these. The names
+    # are shared by the two journals, so `callers` covers both drivers
+    'actix': {
+        'cases/actix-http-ported/src/ports/actix/server_log.rs': dict(
+            wrappers=['receive', 'give_request', 'give_data', 'end', 'reject'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output'],
+            callers={'receive': ['read'], 'give_request': ['give_head'], 'give_data': ['give_content', 'take_part'],
+                     'reject': ['decode', 'give_up'], 'end': ['body_over', 'finish']}),
+        'cases/actix-http-ported/src/ports/actix/client_log.rs': dict(
+            wrappers=['receive', 'send_head', 'send_body', 'give_interim', 'give_response', 'give_data', 'end', 'report', 'reject'],
+            fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'send_head': ['put_head'], 'send_body': ['put_out'], 'give_interim': ['take_head'],
+                     'give_response': ['take_head'], 'report': ['release']}),
+    },
     'kube': {
         'cases/kube-rs-ported/src/ports/kube/coupling.rs': dict(
             wrappers=['begin', 'release_ready_signal'], fresh=['new'],
             fields=['Journal.input', 'Journal.output'],
             callers={'release_ready_signal': ['finish']}),
+    },
+    # every octet and result crosses in one of these, called where the client's buffers are read or written
+    'ureq': {
+        'cases/ureq-proto-ported/src/ports/ureq/coupling.rs': dict(
+            wrappers=['send_body', 'drop_interim', 'give_response', 'give_body', 'report'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output'],
+            callers={'send_body': ['write'], 'drop_interim': ['try_read_100', 'try_response'],
+                     'give_response': ['take_response'], 'give_body': ['read'], 'report': ['proceed']}),
     },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(

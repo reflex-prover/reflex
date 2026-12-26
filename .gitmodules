@@ -1,3 +1,9 @@
 [submodule "cases/kube-rs-ported"]
 	path = cases/kube-rs-ported
 	url = https://github.com/reflex-prover/kube-rs-ported.git
+[submodule "cases/ureq-proto-ported"]
+	path = cases/ureq-proto-ported
+	url = https://github.com/reflex-prover/ureq-proto-ported.git
+[submodule "cases/actix-http-ported"]
+	path = cases/actix-http-ported
+	url = https://github.com/reflex-prover/actix-http-ported.git

@@ -17,6 +17,24 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import load, closure  # noqa: E402
 
 CASES = {
+    'actix': dict(
+        title='actix-http HTTP/1 codec: request parsing on the server, response bodies and reuse on the client', port='lib::ports::actix',
+        instance=(), spec=('lib::protocol::Http1Conn', 'lib::protocol::Http1'), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::actix::exec_bridge::theorem_exec_actix',
+                           'lib::protocol::Http1Conn::server::theorem_server_safe',
+                           'lib::protocol::Http1Conn::client::theorem_client_safe']
+                          + ['lib::ports::actix::published::' + f for f in (
+                              'views_fixed', 'names_fixed', 'parser_fixed', 'grammar_fixed', 'options_fixed',
+                              'server_records_fixed', 'client_records_fixed', 'streams_fixed', 'server_claim_fixed',
+                              'client_clauses_fixed', 'client_claim_fixed',
+                              'helpers_fixed', 'server_steps_fixed', 'client_steps_fixed', 'client_ends_fixed', 'theorem_stated', 'premise_fixed')],
+        names=[('views', r'^view$|^state$|^lift$|^field$|^fields$|^name_of$|^server_grammar$|^client_heads$|^req_of$|^heads_of$'),
+               ('coupling', r'^inv$|^agrees$|^state_match$|^did$|^stands$|^within$|^serves$|^ok$|^from$|^s$|^holds$|^cut$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^server_result$|^client_result$|^served_as$|^answered_as$|^asked$|^gave$')],
+        modules={'server_log': 'coupling', 'client_log': 'coupling', 'serve': 'bindings', 'ask': 'bindings', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::actix::{m}', f'cases/actix-http-ported/src/ports/actix/{m}.rs', []) for m in ('exec_bridge', 'serve', 'ask')],
+        host_traits=['lib::ports::actix::h1::decoder::HeadParser'], instance_types=['protocol::Http1Conn::server::S', 'protocol::Http1Conn::client::C'], trusted_kinds=[],
+    ),
     'kube': dict(
         title='kube-rs watcher (paginated and streaming lists), watch-line decoding and reflector',
         port='lib::ports::kube',
@@ -41,6 +59,27 @@ CASES = {
                  ('lib::ports::kube::exec_bridge', 'cases/kube-rs-ported/src/ports/kube/exec_bridge.rs', []),
                  ('lib::ports::kube::client', 'cases/kube-rs-ported/src/ports/kube/client.rs', [])],
         host_traits=[], instance_types=['protocol::Kube::P'], trusted_kinds=[('codec', r'/kube/client\.rs::(shape|parse_event|parse_status)$')],
+    ),
+    'ureq': dict(
+        title='ureq-proto HTTP/1.1 client: framing, interim responses and connection reuse', port='lib::ports::ureq',
+        instance=(), spec=('lib::protocol::Http1',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::ureq::exec_bridge::theorem_exec_ureq',
+                           'lib::ports::ureq::exec_bridge::views_fixed',
+                           'lib::protocol::Http1::safety::theorem_safe',
+                           'lib::protocol::Http1::safety::reusable_is_clean',
+                           'lib::protocol::Http1::framing::framed_unique',
+                           'lib::protocol::Http1::framing::request_framing_unique',
+                           'lib::protocol::Http1::chunked::complete_is_grammar',
+                           'lib::protocol::Http1::chunked::decodes_grammar'],
+        names=[('views', r'^view$|^state$|^lift$|^grammar$|^field$|^fields$|^name_of$'),
+               ('coupling', r'^coupled$|^inv$|^holds$|^agrees$|^state_match$|^did$|^kept$|^response_step$|^completes$|^stands$|^at$|^wf$'
+                            r'|^base$|^wanted$|^writes$|^asked$|^prepared$|^sending$|^awaiting$|^sending_body$|^reads$|^receiving$|^reading$|^over$|^closes$|^s$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^result$|^asks$')],
+        modules={'coupling': 'coupling', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::ureq::{m}', f'cases/ureq-proto-ported/src/ports/ureq/{m.replace("::", "/")}.rs', [])
+                 for m in ('exec_bridge', 'client::prepare', 'client::sendreq', 'client::await100', 'client::sendbody',
+                           'client::recvresp', 'client::recvbody', 'client::redirect')],
+        host_traits=['lib::ports::ureq::parser::HeadParser'], instance_types=['protocol::Http1::P'], trusted_kinds=[],
     ),
     'pqsee': dict(
         title='PQSee capture streams', port='lib::ports::pqsee',

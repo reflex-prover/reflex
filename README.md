@@ -66,7 +66,7 @@ The [paper](https://arxiv.org/pdf/2612.17672) verified these six systems.
 | [rust-libp2p](https://github.com/libp2p/rust-libp2p) | Kademlia: routing, lookups, records, providers | Kademlia; lookup and record properties |
 | [Timely Dataflow](https://github.com/TimelyDataflow/timely-dataflow) | Progress tracking | Combined progress model; frontier safety |
 
-ReFlex has verified 11 systems so far. The [full list](docs/verified-systems.md) has all of them, with the
+ReFlex has verified 13 systems so far. The [full list](docs/verified-systems.md) has all of them, with the
 bugs found in each.
 
 

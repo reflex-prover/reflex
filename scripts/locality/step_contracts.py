@@ -55,11 +55,25 @@ from audit_surface import CASES, load, rel  # noqa: E402
 # required before and restated after). `growth`: the growth of the log. `send` / `recv`: IOMatch's halves, reached
 # from the postcondition.
 STEPS = {
+    # the two drivers, one step per operation of the host; the client's growth is in `from`
+    'actix': dict(entries=[(f'lib::ports::actix::{m}', f'cases/actix-http-ported/src/ports/actix/{m}.rs', []) for m in ('serve', 'ask')],
+        inv=r'::(serve|ask)::impl&%\d+::ok$', growth=['log_grows', 'from'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['decode', 'send', 'write', 'release'], take=['read']),
     'kube': dict(entries=[
         ('lib::ports::kube::reflector::store', 'cases/kube-rs-ported/src/ports/kube/reflector/store.rs', ['apply_watcher_event'])],
         inv=r'::inv$', growth=['log_grows'],
         send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
         emit=['apply_watcher_event'], take=['apply_watcher_event']),
+    # one module per state of the call; `did` and `kept` (coupling.rs) state both directions and the growth
+    'ureq': dict(entries=[
+        (f'lib::ports::ureq::client::{m}', f'cases/ureq-proto-ported/src/ports/ureq/client/{m}.rs', [])
+        for m in ('prepare', 'sendreq', 'await100', 'sendbody', 'recvresp', 'recvbody', 'redirect')],
+        inv=r'::(prepared|sending|awaiting|sending_body|receiving|reading|over)$', growth=['did', 'kept'],   # each holds `log_grows`
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['write', 'try_response', 'read'], take=['try_read_100', 'try_response', 'read']),
     'pqsee': dict(entries=[
         ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],
