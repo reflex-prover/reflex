@@ -42,6 +42,27 @@ CASES = {
                  ('lib::ports::kube::client', 'cases/kube-rs-ported/src/ports/kube/client.rs', [])],
         host_traits=[], instance_types=['protocol::Kube::P'], trusted_kinds=[('codec', r'/kube/client\.rs::(shape|parse_event|parse_status)$')],
     ),
+    'ureq': dict(
+        title='ureq-proto HTTP/1.1 client: framing, interim responses and connection reuse', port='lib::ports::ureq',
+        instance=(), spec=('lib::protocol::Http1',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::ureq::exec_bridge::theorem_exec_ureq',
+                           'lib::ports::ureq::exec_bridge::views_fixed',
+                           'lib::protocol::Http1::safety::theorem_safe',
+                           'lib::protocol::Http1::safety::reusable_is_clean',
+                           'lib::protocol::Http1::framing::framed_unique',
+                           'lib::protocol::Http1::framing::request_framing_unique',
+                           'lib::protocol::Http1::chunked::complete_is_grammar',
+                           'lib::protocol::Http1::chunked::decodes_grammar'],
+        names=[('views', r'^view$|^state$|^lift$|^grammar$|^field$|^fields$|^name_of$'),
+               ('coupling', r'^coupled$|^inv$|^holds$|^agrees$|^state_match$|^did$|^kept$|^response_step$|^completes$|^stands$|^at$|^wf$'
+                            r'|^base$|^wanted$|^writes$|^asked$|^prepared$|^sending$|^awaiting$|^sending_body$|^reads$|^receiving$|^reading$|^over$|^closes$|^s$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^result$|^asks$')],
+        modules={'coupling': 'coupling', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::ureq::{m}', f'cases/ureq-proto-ported/src/ports/ureq/{m.replace("::", "/")}.rs', [])
+                 for m in ('exec_bridge', 'client::prepare', 'client::sendreq', 'client::await100', 'client::sendbody',
+                           'client::recvresp', 'client::recvbody', 'client::redirect')],
+        host_traits=['lib::ports::ureq::parser::HeadParser'], instance_types=['protocol::Http1::P'], trusted_kinds=[],
+    ),
     'pqsee': dict(
         title='PQSee capture streams', port='lib::ports::pqsee',
         instance=('lib::protocol::Pqsee::compose',), spec=('lib::protocol::Pqsee',), spec_generated=r'^arrow_',
