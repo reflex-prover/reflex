@@ -60,6 +60,11 @@ STEPS = {
         inv=r'::inv$', growth=['log_grows'],
         send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
         emit=['apply_watcher_event'], take=['apply_watcher_event']),
+    # `did` (worker.rs) states both directions and the growth, through the journal's
+    'sdam': dict(entries=[('lib::ports::sdam::worker', 'cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', [])],
+        inv=r'::worker::impl&%\d+::inv$', growth=['log_grows'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['select_server'], take=['update_server', 'handle', 'start']),
     'pqsee': dict(entries=[
         ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],

@@ -30,6 +30,11 @@ CASES = {
         view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),
         record_tie=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'inv'),
         replay=r'self\.journal\.state\(\)\.{f}', forbid=r'ghost_|_g@'),
+    'sdam': dict(
+        spec=('cases/mongo-rust-driver-ported/src/protocol/Sdam/elections.rs', 'Client'),
+        view=('cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', 'state'),
+        record_tie=('cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', 'state_match'),
+        replay=r'self\.journal\.state\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)|history'),
     'pqsee-tcp': dict(
         spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
         view=('src/ports/pqsee/coupling.rs', 'tcp_view'),

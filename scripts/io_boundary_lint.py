@@ -43,6 +43,12 @@ CASES = {
             fields=['Journal.input', 'Journal.output'],
             callers={'release_ready_signal': ['finish']}),
     },
+    # a reply crosses where the worker takes it in, an operation where the selection hands the server out
+    'sdam': {
+        'cases/mongo-rust-driver-ported/src/ports/sdam/journal.rs': dict(
+            wrappers=['record_action', 'hear', 'hand_out'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'record_action': ['hear', 'hand_out', 'note'], 'hear': ['update_server'], 'hand_out': ['select_server']}),
+    },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(
             wrappers=['receive_input', 'release_output'], fresh=['new'], fields=['Channel.boundary'],

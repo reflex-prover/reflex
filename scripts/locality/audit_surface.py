@@ -17,6 +17,23 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import load, closure  # noqa: E402
 
 CASES = {
+    'sdam': dict(
+        title='mongo-rust-driver: server discovery and monitoring, and server selection', port='lib::ports::sdam',
+        instance=(), spec=('lib::protocol::Sdam',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::sdam::exec_bridge::theorem_exec_sdam', 'lib::ports::sdam::exec_bridge::theorem_client',
+                           'lib::ports::sdam::exec_bridge::run_client', 'lib::protocol::Sdam::system::world_is_safe']
+                          + ['lib::ports::sdam::published::' + f for f in (
+                              'values_fixed', 'reply_fixed', 'server_fixed', 'topology_fixed', 'map_fixed', 'criteria_fixed', 'staleness_fixed',
+                              'operations_fixed', 'selection_fixed', 'history_fixed', 'events_fixed', 'messages_fixed', 'worker_fixed', 'journal_fixed',
+                              'results_fixed', 'network_fixed', 'runs_fixed', 'theorem_stated')],
+        names=[('views', r'^view$|^views$|^state$|^text$|^texts$|^list$|^pairs$|^sets$|^nanos$|^number$|^id$|^addrs$|^keys$|^position$|^whole_number$|^topology_version$|^cluster_time$'),
+               ('coupling', r'^inv$|^ok$|^filed$|^state_match$|^did$|^does$|^event$|^chooses$|^all_done$|^before$|^fixed$|^same_settings$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^is$|^brings$|^replies$|^choice_of$|^hello_op$|^fixed_of$')],
+        modules={'journal': 'coupling', 'worker': 'coupling', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::sdam::{m}', f'cases/mongo-rust-driver-ported/src/ports/sdam/{m}.rs', []) for m in ('exec_bridge', 'worker', 'topology', 'server_selection')],
+        host_traits=['lib::ports::sdam::types::Host', 'lib::ports::sdam::server_selection::Predicate', 'lib::ports::sdam::server_selection::ServerHandle'],
+        instance_types=['protocol::Sdam::system::S'], trusted_kinds=[],
+    ),
     'kube': dict(
         title='kube-rs watcher (paginated and streaming lists), watch-line decoding and reflector',
         port='lib::ports::kube',
