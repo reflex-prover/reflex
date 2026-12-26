@@ -60,6 +60,7 @@ TABLE = {
     ('sdam', 'journal.rs', 'Journal.output'): ('IO', 'output crossings'),
     ('sdam', 'worker.rs', 'Worker.history'): ('H', 'every operation of the worker, with what the host said during it and the description it left'),
     ('sdam', 'contracts.rs', 'Plain.told'): ('COMP', "what the example host has said: the clock's readings and its choices"),
+    ('sdam', 'contracts.rs', 'Plain.questions'): ('COMP', 'how often the example host has been asked for anything'),
     ('sdam', 'server_selection.rs', 'SelectedServer.address'): ('MSG', 'the address that the selected server is filed under'),
     ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
     ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
