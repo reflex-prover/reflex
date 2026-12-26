@@ -18,8 +18,10 @@ is a guard of `next`. A change of mode requires a new run.
 
 * **TCP.** A segment's start is the frontier plus its signed 32-bit
   sequence displacement. Add this range to the observed set. A returned
-  chunk must be a nonempty suffix of an observed range starting at exactly
-  the next unread offset. Advance by the batch's total byte length, wrapping
+  chunk must be nonempty and start at exactly the next unread offset, and
+  each of its bytes must have been observed at its own offset. The bytes of
+  one chunk may come from several ranges, because a longer copy of a held
+  segment adds its tail to it. Advance by the batch's total byte length, wrapping
   the sequence cursor modulo 2^32. Loss is permanent, with no output then
   or later. This is a safety relation. It leaves buffering policy, including
   the decision to drop data, to the port. It does not force delivery, pick

@@ -6,10 +6,11 @@
 
 ## Claim
 
-For [pqsee 0.3.5](https://github.com/ncsa/pqsee/tree/530f6cf238b32bfb092ff54064f768f451a4d317/src/pqsee-rs)
-with the [oversize fix](../../../third_party/pqsee-oversize.patch), given serialized,
+For [pqsee 0.3.13](https://github.com/ncsa/pqsee/tree/014b4941f7671a475a8a162ce60a77a6362c470c/src/pqsee-rs),
+which contains the [oversize fix](../../../third_party/pqsee-oversize.patch), given serialized,
 bounded calls within a stream epoch, TCP `Endpoint::accept` with `advance` returns
-contiguous observed bytes at most once per offset and stops on loss, TLS
+contiguous bytes, each observed at its offset, at most once per offset and stops
+on loss, TLS
 `Tls::handshake_data` dispatches complete messages in order and retains the
 incomplete suffix on normal return with explicit stop and error semantics,
 and QUIC `CryptoSink::write` with `deliver` preserves the earliest byte at
@@ -19,11 +20,13 @@ each offset and forwards only the first size-accepted handshake in order.
 
 * One TCP receive direction with an initial sequence number, including wrap,
   duplicate and overlapping ranges, gaps, out-of-order blocks, and permanent
-  loss at the 4 MiB pending budget. Observe returned chunks before further
+  loss at the 4 MiB pending budget, which counts 96 bytes per held segment. Observe returned chunks before further
   analyzer selection. Interpret sequence numbers by the signed 32-bit
   difference from the current frontier, as a passive monitor must. Physical
   identity across ambiguous sequence wraps requires the usual half-space
-  interpretation. Conflicting TCP retransmissions have no first-writer promise.
+  interpretation. Bytes already held are never replaced by a
+  conflicting retransmission. Bytes that arrive behind a held range that they
+  overlap from an earlier offset have no such promise.
 * One live TLS interpreter, both directions. Observe each attempted dispatch
   (type, body and direction), the remaining buffers, stop and I/O result.
   Body handling, events, and violation reporting supply outcomes. An I/O
@@ -45,10 +48,9 @@ each offset and forwards only the first size-accepted handshake in order.
 
 Run `scripts/fetch_pqsee.sh` for the pristine [pin](../../../third_party/pqsee.lock).
 The three source files under `src/pqsee-rs/src/capture` are `tcp.rs`, `tls.rs`
-and `udp.rs`. Framing also uses `handshake.rs`. The corrected checkout is
-the pin plus `git apply ../pqsee-oversize.patch` from a copy of the checkout,
-equivalent to local PQSee commit `e71b3e17bdf4bbcb10d1552c03b4cc8e8eab9719`.
+and `udp.rs`. Framing also uses `handshake.rs`. The pin contains the
+correction. The first version of this case used 0.3.5 with the patch applied.
 See [the witness](findings.md) and [toolchain and baseline](calibration.md).
-The target specification is the passive analyzer contract above, revision 1.
+The target specification is the passive analyzer contract above, revision 2.
 The active Tcp and Quic STREAM models require sender and connection behavior
 that is absent at these boundaries.

@@ -20,7 +20,7 @@ by that repository's scripts.
 | [quinn](https://github.com/quinn-rs/quinn) | `quinn-proto` stream layer and flow control | RFC 9000 streams; flow-control limits, final sizes, delivery of the bytes written | 8 | [summary](ghost-log/quinn/verification-summary.md), [findings](ghost-log/quinn/findings.md) | ReFlex team |
 | [delta-rs](https://github.com/delta-io/delta-rs) | Commit loop and conflict checker | Delta Lake commit protocol; one history, reports that agree with it | 3 | [summary](ghost-log/delta-rs/verification-summary.md), [findings](ghost-log/delta-rs/findings.md) | ReFlex team |
 | [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule; replay after a crash, shard invariants, agreement | 13 | [summary](ghost-log/qdrant/verification-summary.md), [findings](ghost-log/qdrant/findings.md) | ReFlex team |
-| [PQSee](https://github.com/ncsa/pqsee) | Corrected pqsee-rs capture port | TCP chunk order and loss, TLS dispatch and suffixes, first-writer QUIC CRYPTO | 1 | [summary](ghost-log/pqsee/verification-summary.md), [finding](ghost-log/pqsee/findings.md) | [Phuong M. Cao](https://github.com/pmcao) (NCSA), [#38](https://github.com/reflex-prover/reflex/pull/38) |
+| [PQSee](https://github.com/ncsa/pqsee) | Corrected pqsee-rs capture port | TCP chunk order and loss, TLS dispatch and suffixes, first-writer QUIC CRYPTO | 1 | [summary](ghost-log/pqsee/verification-summary.md), [findings](ghost-log/pqsee/findings.md) | [Phuong M. Cao](https://github.com/pmcao) (NCSA), [#38](https://github.com/reflex-prover/reflex/pull/38) |
 | [kube-rs](https://github.com/kube-rs/kube) | Corrected port of the kube-runtime 5.3.0 watcher (both initial list strategies) over kube-client's watch decoding, single-writer reflector; four fixes | Snapshot replacement, failed relist isolation, watch updates, deletion and readiness; the published map is what the server sent; 410 relists; a list follows the server's pages and a watch resumes where it stopped | 3 | [summary](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/verification-summary.md), [findings](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md), [demo](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/README.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
@@ -37,7 +37,8 @@ For quinn, delta-rs and Qdrant each bug listed was reproduced on the unmodified 
 tracked by the upstream issue cited, and the findings documents use their own names, given in
 parentheses.
 
-The additional PQSee finding was reproduced on the pinned Rust code before porting. The proof covers the corrected version.
+The three PQSee findings were reproduced on unmodified PQSee releases. PQ-02 and PQ-03 came from an audit after the first proof,
+whose contract allowed them. The proof covers the corrected version, PQSee 0.3.13, and now excludes all three.
 
 The three kube-rs findings came from a study of the recovery paths after the first proof, which could not see
 them. Each was reproduced on unmodified kube-rs 5.3.0 and `main` against scripted HTTP replies. The strengthened
@@ -50,6 +51,8 @@ which the stock kube-apiserver does not do.
 | System | ID | Bug |
 |---|---|---|
 | PQSee | PQ-01 | A later CRYPTO write could forward unframed bytes after an oversized first handshake was rejected. [Witness and fix](ghost-log/pqsee/findings.md). |
+| PQSee | PQ-02 | TCP reassembly dropped the extra bytes of a longer retransmission of a segment it already held, so a handshake could stay incomplete. [Witness and fix](ghost-log/pqsee/findings.md). |
+| PQSee | PQ-03 | With the reassembly buffer nearly full, a repeated segment that was already held marked the TCP stream as lost and discarded all held bytes. [Witness and fix](ghost-log/pqsee/findings.md). |
 | raft-rs | R-01 | After a leader loses leadership, delayed heartbeat responses for a reused read context can falsely confirm a pending read, causing the old leader to return stale data ([Issue #600](https://github.com/tikv/raft-rs/issues/600); in TiKV, [Issue #20507](https://github.com/tikv/tikv/issues/20507)). |
 | raft-rs | R-02 | After a crash, the persisted commit index can lag behind the applied index. Although raft-rs accepts this state on restart, the first `advance` panics, leaving the node in a crash loop ([PR #492](https://github.com/tikv/raft-rs/pull/492)). |
 | raft-rs | R-03 | The leader accesses the first entry of a ReadIndex request without checking whether it exists. A request with an empty entry list therefore crashes the leader ([Issue #595](https://github.com/tikv/raft-rs/issues/595)). |

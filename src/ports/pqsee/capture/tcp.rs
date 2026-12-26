@@ -9,6 +9,7 @@ verus! {
 broadcast use vstd::std_specs::btree::group_btree_axioms;
 
 const MAX_PENDING: usize = 4 << 20;
+const SEGMENT_OVERHEAD: usize = 96;
 
 pub struct Endpoint {
     pub next_seq: Option<u32>,
@@ -24,13 +25,13 @@ pub open spec fn weight(m: BlocksView) -> nat
 {
     if m.dom().len() == 0 { 0 } else {
         let k = m.dom().choose();
-        m[k]@.len() + weight(m.remove(k))
+        m[k]@.len() + 96 + weight(m.remove(k))
     }
 }
 
 proof fn cut(m: BlocksView, k: u64)
     requires m.contains_key(k),
-    ensures weight(m) == weight(m.remove(k)) + m[k]@.len(),
+    ensures weight(m) == weight(m.remove(k)) + m[k]@.len() + 96,
     decreases m.dom().len(),
 {
     let j = m.dom().choose();
@@ -49,7 +50,7 @@ pub open spec fn chunk_views(v: Seq<Vec<u8>>) -> Seq<Bytes> {
 
 proof fn extend(pos: int, v: Seq<Vec<u8>>, x: Vec<u8>, obs: Set<Piece>, p: Piece)
     requires
-        contiguous(pos,chunk_views(v),obs), obs.contains(p),
+        contiguous(pos,chunk_views(v),obs), sourced(obs,p.0,p.1),
         p.0 <= pos + span(chunk_views(v)) < p.0 + p.1.len(),
         x@ == p.1.skip(pos + span(chunk_views(v)) - p.0),
     ensures contiguous(pos,chunk_views(v.push(x)),obs), span(chunk_views(v.push(x))) == span(chunk_views(v)) + x@.len(),
@@ -57,6 +58,51 @@ proof fn extend(pos: int, v: Seq<Vec<u8>>, x: Vec<u8>, obs: Set<Piece>, p: Piece
     let xs = chunk_views(v.push(x));
     assert(xs.drop_last() =~= chunk_views(v));
     assert(xs.last() == x@);
+    let at = pos + span(chunk_views(v));
+    assert forall|i: int| 0 <= i < x@.len() implies seen_at(obs, at + i, #[trigger] x@[i]) by {
+        assert(x@[i] == p.1[at - p.0 + i]);
+        assert(seen_at(obs, p.0 + (at - p.0 + i), p.1[at - p.0 + i]));
+    }
+}
+
+/// An observed piece is its own source.
+proof fn whole(obs: Set<Piece>, p: Piece)
+    requires obs.contains(p),
+    ensures sourced(obs, p.0, p.1),
+{
+    assert forall|i: int| 0 <= i < p.1.len() implies seen_at(obs, p.0 + i, #[trigger] p.1[i]) by {
+        assert(obs.contains(p) && p.1[p.0 + i - p.0] == p.1[i]);
+    }
+}
+
+/// Sources stay valid as more is observed.
+proof fn later(a: Set<Piece>, b: Set<Piece>, at: int, x: Bytes)
+    requires a.subset_of(b), sourced(a, at, x),
+    ensures sourced(b, at, x),
+{
+    assert forall|i: int| 0 <= i < x.len() implies seen_at(b, at + i, #[trigger] x[i]) by {
+        assert(seen_at(a, at + i, x[i]));
+        let p = choose|p: Piece| #[trigger] a.contains(p) && p.0 <= at + i < p.0 + p.1.len() && p.1[at + i - p.0] == x[i];
+        assert(b.contains(p));
+    }
+}
+
+/// What a segment after a gap adds to the budget: its tail beyond the copy
+/// held at the same offset, or all of it and the overhead.
+pub open spec fn growth(m: BlocksView, at: int, len: int) -> int {
+    if m.contains_key(at as u64) {
+        if len > m[at as u64]@.len() { len - m[at as u64]@.len() } else { 0 }
+    } else { len + 96 }
+}
+
+/// Everything held stays held, at most extended: the bytes seen first win.
+pub open spec fn held_first(m: BlocksView, n: BlocksView) -> bool {
+    forall|k: u64| #[trigger] m.contains_key(k) ==> n.contains_key(k) && m[k]@.is_prefix_of(n[k]@)
+}
+
+/// The block at an offset reaches at least as far as a segment that starts there.
+pub open spec fn held_to(m: BlocksView, at: int, len: int) -> bool {
+    m.contains_key(at as u64) && m[at as u64]@.len() >= len
 }
 
 impl Endpoint {
@@ -65,7 +111,7 @@ impl Endpoint {
         &&& self.pending_bytes == weight(self.pending@)
         &&& self.pending_bytes <= 4194304
         &&& forall|k:u64| #[trigger] self.pending@.contains_key(k) ==>
-            obs.contains((k as int,self.pending@[k]@)) && self.pending@[k]@.len() > 0
+            sourced(obs,k as int,self.pending@[k]@) && self.pending@[k]@.len() > 0
     }
     pub open spec fn view_at(&self, obs: Set<Piece>) -> Tcp {
         Tcp { pos: self.next as int, seq: self.next_seq, lost: self.lost, observed: obs }
@@ -84,8 +130,12 @@ impl Endpoint {
             let seen = observe(t,seq,data@);
             &&& self.well(seen)
             &&& tcp_step(t,self.view_at(seen),seq,data@,chunk_views(r@))
-            &&& t.seq is Some && t.pos + delta(seq,t.seq.unwrap()) > t.pos &&
-                old(self).pending_bytes + data.len() > 4194304 ==> self.lost
+            &&& t.seq is Some && !t.lost && delta(seq,t.seq.unwrap()) > 0 ==> {
+                let more = growth(old(self).pending@,t.pos + delta(seq,t.seq.unwrap()),data.len() as int);
+                &&& self.lost == (old(self).pending_bytes + more > 4194304)
+                &&& !self.lost ==> held_first(old(self).pending@,self.pending@)
+                &&& !self.lost ==> held_to(self.pending@,t.pos + delta(seq,t.seq.unwrap()),data.len() as int)
+            }
         }),
     {
         let ghost t = self.view_at(obs); let ghost original = data@;
@@ -113,6 +163,11 @@ impl Endpoint {
         proof {
             assert(offset as int == t.pos + delta(seq,next_seq));
             assert(seen.contains(piece));
+            whole(seen,piece);
+            assert forall|k:u64| #[trigger] self.pending@.contains_key(k) implies
+                sourced(seen,k as int,self.pending@[k]@) && self.pending@[k]@.len() > 0 by {
+                later(obs,seen,k as int,self.pending@[k]@);
+            }
             assert(self.well(seen));
         }
         if end > 0 {
@@ -128,31 +183,58 @@ impl Endpoint {
         };
         if offset > self.next {
             proof { assert(MAX_PENDING == 4194304) by (compute); assert(data@ == original); }
-            if self.pending_bytes + data.len() > MAX_PENDING {
+            // A longer copy of a held segment adds its tail; the held bytes win.
+            let held = match self.pending.get(&offset) { Some(b) => Some(b.len()), None => None };
+            let more = match held {
+                Some(held) => if data.len() > held { data.len() - held } else { 0 },
+                None => data.len() + SEGMENT_OVERHEAD,
+            };
+            proof {
+                if self.pending@.contains_key(offset) { cut(self.pending@,offset); }
+                assert(more == growth(self.pending@,offset as int,data@.len() as int));
+            }
+            if self.pending_bytes + more > MAX_PENDING {
                 self.lost = true;
                 self.pending.clear();
                 self.pending_bytes = 0;
                 proof { assert(self.pending@.dom().len() == 0); assert(self.well(seen)); }
-            } else if !self.pending.contains_key(&offset) {
+            } else if more > 0 {
                 let ghost was = self.pending@;
-                self.pending_bytes += data.len();
-                self.pending.insert(offset, copy_bytes(data));
+                let n = match held { Some(held) => held, None => 0 };
+                self.pending_bytes += more;
+                let mut block = match self.pending.remove(&offset) { Some(b) => b, None => Vec::new() };
+                let ghost head = block@;
+                block.extend_from_slice(&data[n..]);
+                let ghost joined = block@;
+                self.pending.insert(offset, block);
                 proof {
                     cut(self.pending@,offset);
-                    assert(self.pending@.remove(offset) =~= was);
-                    assert(self.pending@[offset]@ == piece.1);
+                    assert(self.pending@.remove(offset) =~= was.remove(offset));
+                    assert(head.len() == n);
+                    assert(joined =~= head + piece.1.skip(n as int));
+                    assert forall|i:int| 0 <= i < joined.len() implies
+                        seen_at(seen,offset as int + i,#[trigger] joined[i]) by {
+                        if i < n {
+                            assert(was.contains_key(offset));
+                            assert(joined[i] == was[offset]@[i]);
+                        } else { assert(joined[i] == piece.1[i]); }
+                    }
+                    assert(sourced(seen,offset as int,joined));
                     assert(self.pending_bytes == weight(self.pending@));
                     assert forall|k:u64| #[trigger] self.pending@.contains_key(k) implies
-                        seen.contains((k as int,self.pending@[k]@)) && self.pending@[k]@.len() > 0 by {
+                        sourced(seen,k as int,self.pending@[k]@) && self.pending@[k]@.len() > 0 by {
                         if k != offset { assert(was.contains_key(k)); }
                     }
                     assert(self.well(seen));
+                    assert forall|k:u64| #[trigger] was.contains_key(k) implies self.pending@.contains_key(k)
+                        && was[k]@.is_prefix_of(self.pending@[k]@) by {
+                        if k == offset { assert(was[k]@ =~= joined.take(n as int)); }
+                    }
                 }
             }
             proof {
                 assert(self.well(seen));
                 assert(self.next_seq == shifted(t.seq,0));
-                assert(old(self).pending_bytes + original.len() > 4194304 ==> self.lost);
                 assert(chunk_views(seq![]) =~= seq![]);
                 assert(tcp_step(t,self.view_at(seen),seq,original,seq![]));
             }
@@ -184,7 +266,7 @@ impl Endpoint {
             let ghost before = self.pending@;
             proof { cut(before,at); }
             let block = self.pending.remove(&at).expect("pending block");
-            self.pending_bytes -= block.len();
+            self.pending_bytes -= block.len() + SEGMENT_OVERHEAD;
             let skip = (self.next - at) as usize;
             if skip < block.len() {
                 self.advance(block.len() - skip);

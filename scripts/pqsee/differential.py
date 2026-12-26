@@ -7,7 +7,11 @@ import os, shutil, tempfile
 
 root = Path(__file__).resolve().parents[2]
 os.chdir(root)
-run(["scripts/fetch_pqsee.sh"], check=True)
+# PQSEE_SOURCE names a PQSee tree to compare instead of the pinned one.
+source = os.environ.get("PQSEE_SOURCE")
+if not source:
+    run(["scripts/fetch_pqsee.sh"], check=True)
+upstream = Path(source).resolve() if source else root/"third_party/pqsee"
 verus = Path(os.environ.get("VERUS_BIN") or shutil.which("verus")).resolve()
 with tempfile.TemporaryDirectory() as temp:
     d = Path(temp)
@@ -15,8 +19,7 @@ with tempfile.TemporaryDirectory() as temp:
     cap = Path("src/pqsee-rs/src/capture")
     (d / cap).mkdir(parents=True)
     for name in ["tcp", "udp", "tls", "handshake"]:
-        shutil.copyfile(root/"third_party/pqsee"/cap/(name+".rs"), d/cap/(name+".rs"))
-    run(["git", "apply", root/"third_party/pqsee-oversize.patch"], cwd=d, check=True)
+        shutil.copyfile(upstream/cap/(name+".rs"), d/cap/(name+".rs"))
 
     def part(name, start, end):
         s = (d/cap/(name+".rs")).read_text()

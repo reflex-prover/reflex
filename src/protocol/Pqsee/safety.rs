@@ -37,8 +37,7 @@ pub open spec fn chunk(pos: int, xs: Seq<Bytes>, obs: Set<Piece>, j: int) -> boo
     let k = pos + span(xs.take(j));
     &&& xs[j].len() > 0
     &&& span(xs.take(j+1)) == span(xs.take(j)) + xs[j].len()
-    &&& exists|p: Piece| #[trigger] obs.contains(p) && p.0 <= k < p.0 + p.1.len()
-        && xs[j] == p.1.skip(k-p.0)
+    &&& sourced(obs, k, xs[j])
 }
 
 pub proof fn batch(pos: int, xs: Seq<Bytes>, obs: Set<Piece>)
@@ -51,9 +50,6 @@ pub proof fn batch(pos: int, xs: Seq<Bytes>, obs: Set<Piece>)
         let n = xs.len()-1;
         let rest = xs.drop_last();
         batch(pos,rest,obs);
-        let k = pos + span(rest);
-        let p = choose|p: Piece| #[trigger] obs.contains(p) && p.0 <= k < p.0 + p.1.len()
-            && xs.last() == p.1.skip(k-p.0);
         assert(xs.take(n) =~= rest);
         assert(xs.take(n+1) =~= xs);
         assert forall|j: int| 0 <= j < xs.len() implies #[trigger] chunk(pos,xs,obs,j) by {
@@ -61,7 +57,7 @@ pub proof fn batch(pos: int, xs: Seq<Bytes>, obs: Set<Piece>)
                 assert(chunk(pos,rest,obs,j));
                 assert(rest.take(j) =~= xs.take(j));
                 assert(rest.take(j+1) =~= xs.take(j+1));
-            } else { assert(xs[j] == p.1.skip(k-p.0)); }
+            } else { assert(xs[j] == xs.last()); }
         }
     }
 }

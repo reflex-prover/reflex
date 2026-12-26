@@ -33,6 +33,19 @@ CASES = [
      "self.journal.release_output(Ghost(Msg::End(status)));", ""),
     ("resume after oversized header", "capture/udp",
      "if self.finished || self.length > MAX_CRYPTO_DATA_SIZE {", "if self.finished {"),
+    ("later bytes replace held TCP bytes", "capture/tcp",
+     "block.extend_from_slice(&data[n..]);", "block = copy_bytes(data);"),
+    ("append a whole copy to a held TCP segment", "capture/tcp",
+     "block.extend_from_slice(&data[n..]);", "block.extend_from_slice(data);"),
+    ("hold a TCP tail without charging it", "capture/tcp",
+     "self.pending_bytes += more;", ""),
+    ("hold TCP bytes past the budget", "capture/tcp",
+     "if self.pending_bytes + more > MAX_PENDING {", "if self.pending_bytes + data.len() > MAX_PENDING {"),
+    ("PQ-02: drop the tail of a longer copy", "capture/tcp",
+     "} else if more > 0 {", "} else if held.is_none() {"),
+    ("PQ-03: a repeated segment ends the stream", "capture/tcp",
+     "if self.pending_bytes + more > MAX_PENDING {",
+     "if self.pending_bytes + more > MAX_PENDING || data.len() > MAX_PENDING - self.pending_bytes {"),
     ("resume after TCP loss", "capture/tcp",
      "if self.lost || end <= self.next as i64 {", "if end <= self.next as i64 {"),
 ]
@@ -80,7 +93,9 @@ def main(work):
                 raise RuntimeError(base.stdout)
             print("with assert(false)", end="  ", flush=True)
         path.write_text(source.replace(old, new))
-        result, _, errors = check(work, *args)
+        # Stop at the first error. The search for more can reach the solver
+        # limit in a mutated function that is already rejected.
+        result, _, errors = check(work, *args, "--multiple-errors", "0")
         proof_error = re.search(r"error: (assertion failed|(?:pre|post)condition not satisfied|(?:loop )?invariant not satisfied)",
                                 result.stdout)
         if module == "exec_bridge" and not ("error: assertion failed" in result.stdout and "assert(false);" in result.stdout):
