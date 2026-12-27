@@ -25,9 +25,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORTS = os.path.join(HERE, '..', 'src', 'ports')
 # Cases kept in their own repository and mounted as submodules under cases/. Reflex's CI does not check
 # them: the case's own checks run this lint with --case.
-MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube')}
+MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube'),
+           'ureq': os.path.join(HERE, '..', 'cases', 'ureq-proto-ported', 'src', 'ports', 'ureq')}
 
-CASES = ['kube', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -52,6 +53,11 @@ TABLE = {
     ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),
     ('kube', 'coupling.rs', 'Journal.input'): ('IO', 'input crossings'),
     ('kube', 'coupling.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('ureq', 'coupling.rs', 'Journal.log'): ('H', 'what the client did in one exchange'),
+    ('ureq', 'coupling.rs', 'Journal.received'): ('IO', 'octets taken from the server'),
+    ('ureq', 'coupling.rs', 'Journal.sent'): ('IO', 'octets for the server and results for the caller'),
+    ('ureq', 'coupling.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('ureq', 'coupling.rs', 'Journal.output'): ('IO', 'output crossings'),
     ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
     ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
     ('pqsee', 'coupling.rs', 'Journal.log'): ('H', 'one closed capture log per observer epoch'),

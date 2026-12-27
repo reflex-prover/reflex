@@ -30,6 +30,12 @@ CASES = {
         view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),
         record_tie=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'inv'),
         replay=r'self\.journal\.state\(\)\.{f}', forbid=r'ghost_|_g@'),
+    # the code forgets octets once they have crossed: most fields are the log's
+    'ureq': dict(
+        spec=('cases/ureq-proto-ported/src/protocol/Http1/mod.rs', 'State'),
+        view=('cases/ureq-proto-ported/src/ports/ureq/client/mod.rs', 'state'),
+        record_tie=('cases/ureq-proto-ported/src/ports/ureq/client/mod.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
     'pqsee-tcp': dict(
         spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
         view=('src/ports/pqsee/coupling.rs', 'tcp_view'),
