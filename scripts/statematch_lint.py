@@ -47,6 +47,11 @@ CASES = {
         view=('cases/ureq-proto-ported/src/ports/ureq/client/mod.rs', 'state'),
         record_tie=('cases/ureq-proto-ported/src/ports/ureq/client/mod.rs', 'state_match'),
         replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    'sdam': dict(
+        spec=('cases/mongo-rust-driver-ported/src/protocol/Sdam/elections.rs', 'Client'),
+        view=('cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', 'state'),
+        record_tie=('cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', 'state_match'),
+        replay=r'self\.journal\.state\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)|history'),
     'pqsee-tcp': dict(
         spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
         view=('src/ports/pqsee/coupling.rs', 'tcp_view'),

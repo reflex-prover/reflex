@@ -8,9 +8,12 @@ found. To add a system you verified, see [Add your system](#add-your-system).
 These components share the ReFlex crate, except those whose case is in its own repository. Such a repository is mounted
 under `cases/` and has the scripts that check it:
 [kube-rs-ported](https://github.com/reflex-prover/kube-rs-ported),
-[ureq-proto-ported](https://github.com/reflex-prover/ureq-proto-ported) and
-[actix-http-ported](https://github.com/reflex-prover/actix-http-ported). The last is private until its findings are public. Clones and CI skip
-it, and nothing else here needs it. Those with access fetch it with `git submodule update --init --checkout cases/actix-http-ported`.
+[ureq-proto-ported](https://github.com/reflex-prover/ureq-proto-ported),
+[actix-http-ported](https://github.com/reflex-prover/actix-http-ported) and
+[mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported).
+
+`actix-http-ported` is private until its findings are public. Clones and CI skip it, and nothing else here needs it. Those with access
+fetch it with `git submodule update --init --checkout cases/actix-http-ported`.
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -27,6 +30,7 @@ it, and nothing else here needs it. Those with access fetch it with `git submodu
 | [kube-rs](https://github.com/kube-rs/kube) | Corrected port of the kube-runtime 5.3.0 watcher (both initial list strategies) over kube-client's watch decoding, single-writer reflector; four fixes | Snapshot replacement, failed relist isolation, watch updates, deletion and readiness; the published map is what the server sent; 410 relists; a list follows the server's pages and a watch resumes where it stopped | 3 | [summary](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/verification-summary.md), [findings](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md), [demo](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/README.md) | ReFlex team |
 | [ureq-proto](https://github.com/algesten/ureq-proto) | Corrected port of the HTTP/1.1 client call (`Call<State>`) at `057355af`; nine fixes | HTTP/1.1 framing (RFC 9112); the exact response body, no 1xx as the final response, reuse only when framing and `Connection` allow it | 9 | [summary](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/verification-summary.md), [findings](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/findings.md) | ReFlex team |
 | [actix-http](https://github.com/actix/actix-web/tree/main/actix-http) | Corrected port of the HTTP/1 codec at `8b0126c9`: the server's reading side, and both directions of the client; twelve fixes | HTTP/1.1 framing (RFC 9112); the requests and bodies delivered are the parse of the stream, no body where there is none, reuse only when framing allows it | 12 | [summary](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/verification-summary.md), [findings](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/findings.md) | ReFlex team |
+| [MongoDB Rust driver](https://github.com/mongodb/mongo-rust-driver) | Corrected port of server discovery and selection at `fcbb705d`: the topology description, its updates, and one attempt of a selection; six fixes | MongoDB's published discovery and selection rules, and a replica set that elects primaries; the newest election never goes back, no stale primary, a write goes to the primary that was known when the operation looked | 7 | [summary](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/verification-summary.md), [findings](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -58,6 +62,9 @@ not been reviewed by a person.
 The twelve actix-http findings are in the pinned commit, and the proof covers the corrected port. Four of them, F1 to F3 and F12, were
 already public and are fixed at upstream's head. The other eight are undisclosed security findings, so the case's repository is private and the
 links to it work only for those with access. The specification has not been reviewed by a person.
+
+The seven MongoDB driver findings were reproduced on the unmodified driver, at the pinned commit and at its head. The proof covers the corrected port, which fixes all but F5. F1 is a known issue
+([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)); the others have not been reported upstream. The specification has not been reviewed by a person.
 
 ### Bugs in the verified components
 
@@ -145,6 +152,13 @@ links to it work only for those with access. The specification has not been revi
 | actix-http | F3 | An HTTP/1.0 response that does not ask for it keeps the connection open (PR #4601). |
 | actix-http | F12 | An empty chunk from the caller writes the last chunk, so the rest of the request body is lost ([PR #4636](https://github.com/actix/actix-web/pull/4636)). |
 | actix-http | F4 to F11 | Undisclosed security findings. |
+| MongoDB driver | F1 | The driver compares setVersion before electionId for primaries from MongoDB 6.0 on, where the standard asks for the reverse. After a failover to a primary with a lower setVersion it refuses the new primary and sends writes to the old one ([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)). |
+| MongoDB driver | F2 | When the only primary answers as a secondary, the topology still counts as having a primary, so members that only the other servers list are not found for a time. |
+| MongoDB driver | F3 | A session timeout of more than 2^64/60 minutes in a server's reply overflows: a panic in a build with overflow checks, a much smaller timeout without. |
+| MongoDB driver | F4 | A `lastWriteDate` near the ends of its range overflows the staleness of a secondary: a panic in a build with overflow checks; without them a stale secondary can count as fresh. |
+| MongoDB driver | F5 | The logical session timeout of the topology is only ever lowered, while the standard asks for the least of the present servers (not fixed in the port). |
+| MongoDB driver | F6 | A seed given as `ServerAddress::Tcp` with a capital letter is never matched to its replies and stays Unknown. |
+| MongoDB driver | F7 | A reply with `isWritablePrimary: false` and `ismaster: true` counts as a primary's, against the standard. |
 
 ### Bugs in the code around them
 

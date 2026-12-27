@@ -8,3 +8,6 @@
 	path = cases/actix-http-ported
 	url = https://github.com/reflex-prover/actix-http-ported.git
 	update = none
+[submodule "cases/mongo-rust-driver-ported"]
+	path = cases/mongo-rust-driver-ported
+	url = https://github.com/reflex-prover/mongo-rust-driver-ported.git

@@ -27,9 +27,10 @@ PORTS = os.path.join(HERE, '..', 'src', 'ports')
 # them: the case's own checks run this lint with --case.
 MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube'),
            'ureq': os.path.join(HERE, '..', 'cases', 'ureq-proto-ported', 'src', 'ports', 'ureq'),
-           'actix': os.path.join(HERE, '..', 'cases', 'actix-http-ported', 'src', 'ports', 'actix')}
+           'actix': os.path.join(HERE, '..', 'cases', 'actix-http-ported', 'src', 'ports', 'actix'),
+           'sdam': os.path.join(HERE, '..', 'cases', 'mongo-rust-driver-ported', 'src', 'ports', 'sdam')}
 
-CASES = ['kube', 'ureq', 'actix', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -70,6 +71,15 @@ TABLE = {
     ('ureq', 'coupling.rs', 'Journal.sent'): ('IO', 'octets for the server and results for the caller'),
     ('ureq', 'coupling.rs', 'Journal.input'): ('IO', 'input crossings'),
     ('ureq', 'coupling.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('sdam', 'journal.rs', 'Journal.log'): ('H', 'what the client heard, forgot and sent'),
+    ('sdam', 'journal.rs', 'Journal.received'): ('IO', 'replies of the servers'),
+    ('sdam', 'journal.rs', 'Journal.sent'): ('IO', 'operations handed to a server'),
+    ('sdam', 'journal.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('sdam', 'journal.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('sdam', 'worker.rs', 'Worker.history'): ('H', 'every operation of the worker, with what the host said during it and the description it left'),
+    ('sdam', 'contracts.rs', 'Plain.told'): ('COMP', "what the example host has said: the clock's readings and its choices"),
+    ('sdam', 'contracts.rs', 'Plain.questions'): ('COMP', 'how often the example host has been asked for anything'),
+    ('sdam', 'server_selection.rs', 'SelectedServer.address'): ('MSG', 'the address that the selected server is filed under'),
     ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
     ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
     ('pqsee', 'coupling.rs', 'Journal.log'): ('H', 'one closed capture log per observer epoch'),

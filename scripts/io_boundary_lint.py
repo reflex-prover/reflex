@@ -34,7 +34,8 @@ LIB = 'src/protocol/ghost_log_io.rs'
 # Cases kept in their own repository and mounted as submodules under cases/: case -> its source tree. Reflex's CI
 # does not check them; the case's own checks run this lint with --case.
 MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/src',
-           'actix': 'cases/actix-http-ported/src'}
+           'actix': 'cases/actix-http-ported/src',
+           'sdam': 'cases/mongo-rust-driver-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
@@ -65,6 +66,12 @@ CASES = {
             fields=['Journal.input', 'Journal.output'],
             callers={'send_body': ['write'], 'drop_interim': ['try_read_100', 'try_response'],
                      'give_response': ['take_response'], 'give_body': ['read'], 'report': ['proceed']}),
+    },
+    # a reply crosses where the worker takes it in, an operation where the selection hands the server out
+    'sdam': {
+        'cases/mongo-rust-driver-ported/src/ports/sdam/journal.rs': dict(
+            wrappers=['record_action', 'hear', 'hand_out'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'record_action': ['hear', 'hand_out', 'note'], 'hear': ['update_server'], 'hand_out': ['select_server']}),
     },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(
