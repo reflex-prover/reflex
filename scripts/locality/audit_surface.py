@@ -17,6 +17,24 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import load, closure  # noqa: E402
 
 CASES = {
+    'actix': dict(
+        title='actix-http HTTP/1 codec: request parsing on the server, response bodies and reuse on the client', port='lib::ports::actix',
+        instance=(), spec=('lib::protocol::Http1Conn', 'lib::protocol::Http1'), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::actix::exec_bridge::theorem_exec_actix',
+                           'lib::protocol::Http1Conn::server::theorem_server_safe',
+                           'lib::protocol::Http1Conn::client::theorem_client_safe']
+                          + ['lib::ports::actix::published::' + f for f in (
+                              'views_fixed', 'names_fixed', 'parser_fixed', 'grammar_fixed', 'options_fixed',
+                              'server_records_fixed', 'client_records_fixed', 'streams_fixed', 'server_claim_fixed',
+                              'client_clauses_fixed', 'client_claim_fixed',
+                              'helpers_fixed', 'server_steps_fixed', 'client_steps_fixed', 'client_ends_fixed', 'theorem_stated', 'premise_fixed')],
+        names=[('views', r'^view$|^state$|^lift$|^field$|^fields$|^name_of$|^server_grammar$|^client_heads$|^req_of$|^heads_of$'),
+               ('coupling', r'^inv$|^agrees$|^state_match$|^did$|^stands$|^within$|^serves$|^ok$|^from$|^s$|^holds$|^cut$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^server_result$|^client_result$|^served_as$|^answered_as$|^asked$|^gave$')],
+        modules={'server_log': 'coupling', 'client_log': 'coupling', 'serve': 'bindings', 'ask': 'bindings', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::actix::{m}', f'cases/actix-http-ported/src/ports/actix/{m}.rs', []) for m in ('exec_bridge', 'serve', 'ask')],
+        host_traits=['lib::ports::actix::h1::decoder::HeadParser'], instance_types=['protocol::Http1Conn::server::S', 'protocol::Http1Conn::client::C'], trusted_kinds=[],
+    ),
     'kube': dict(
         title='kube-rs watcher (paginated and streaming lists), watch-line decoding and reflector',
         port='lib::ports::kube',

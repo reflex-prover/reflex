@@ -25,6 +25,17 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 CASES = {
+    # one row per side; the code forgets octets once they have crossed: most fields are the log's
+    'actix-server': dict(
+        spec=('cases/actix-http-ported/src/protocol/Http1Conn/server.rs', 'State'),
+        view=('cases/actix-http-ported/src/ports/actix/serve.rs', 'state'),
+        record_tie=('cases/actix-http-ported/src/ports/actix/serve.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    'actix-client': dict(
+        spec=('cases/actix-http-ported/src/protocol/Http1Conn/client.rs', 'State'),
+        view=('cases/actix-http-ported/src/ports/actix/ask.rs', 'state'),
+        record_tie=('cases/actix-http-ported/src/ports/actix/ask.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
     'kube': dict(
         spec=('cases/kube-rs-ported/src/protocol/Kube/mod.rs', 'State'),
         view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),

@@ -26,9 +26,10 @@ PORTS = os.path.join(HERE, '..', 'src', 'ports')
 # Cases kept in their own repository and mounted as submodules under cases/. Reflex's CI does not check
 # them: the case's own checks run this lint with --case.
 MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube'),
-           'ureq': os.path.join(HERE, '..', 'cases', 'ureq-proto-ported', 'src', 'ports', 'ureq')}
+           'ureq': os.path.join(HERE, '..', 'cases', 'ureq-proto-ported', 'src', 'ports', 'ureq'),
+           'actix': os.path.join(HERE, '..', 'cases', 'actix-http-ported', 'src', 'ports', 'actix')}
 
-CASES = ['kube', 'ureq', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -48,6 +49,17 @@ STRICT = {'raftrs': {'H', 'IO', 'K', 'MSG'}}
 
 # (case, file under the case's port, Struct.field) -> (kind, why)
 TABLE = {
+    ('actix', 'ask.rs', 'Answered.request'): ('MSG', 'the head of the request that went out, whose octets are in the output'),
+    ('actix', 'server_log.rs', 'Journal.log'): ('H', 'what the server did on one connection'),
+    ('actix', 'server_log.rs', 'Journal.received'): ('IO', 'octets from the client'),
+    ('actix', 'server_log.rs', 'Journal.sent'): ('IO', 'requests, content and refusals for the caller'),
+    ('actix', 'server_log.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('actix', 'server_log.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('actix', 'client_log.rs', 'Journal.log'): ('H', 'what the client did on one connection'),
+    ('actix', 'client_log.rs', 'Journal.received'): ('IO', 'octets from the server'),
+    ('actix', 'client_log.rs', 'Journal.sent'): ('IO', 'octets for the server and results for the caller'),
+    ('actix', 'client_log.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('actix', 'client_log.rs', 'Journal.output'): ('IO', 'output crossings'),
     ('kube', 'coupling.rs', 'Journal.log'): ('H', 'reflector state transitions'),
     ('kube', 'coupling.rs', 'Journal.received'): ('IO', 'events delivered by the watcher'),
     ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),
