@@ -73,7 +73,7 @@ In `reflex-src` and every repository you create, set a local identity before the
 5. **Resume** the `in progress` row from its `PROGRESS.md`, through its worker. Drop the `LOCK/pids` lines whose PID no
    longer runs your `timeout 10h` wrapper (`ps -o args= -p <pid>`), and wait for the rest. If one step has been resumed
    3 times without a new commit, treat it as an obligation out of time (Choices, below).
-6. **Next row.** First publish every finished row that has no pull request and is not held ("Publish a case"). Then take
+6. **Next row.** First publish every finished row that has no pull request ("Publish a case"). Then take
    the first `todo` row, set it to `in progress <date>`, and start its worker. If the table
    has rows and none is `todo`, write `QUEUE COMPLETE <date>` as line 1 of `QUEUE.md`, followed by one result line
    per row with its total tokens from `USAGE.md`, and stop. After a context compaction, restart from step 4.
@@ -253,7 +253,7 @@ error payloads away, and it read references through the port's own state. So:
 | A premise on what a remote party sends, or a `requires` the real caller cannot meet | Not allowed. Premises may cover only the local caller, the clock, storage, trusted dependencies and the protocol's own stated fault bound |
 | Code that cannot be ported with the allowed changes | Move it to the host under a written contract, and name it in the claim |
 | A failure that looks like an upstream bug | Write a test that shows it on unmodified upstream at the pin and at upstream's head. Fix it in the port with the smallest change and the two controls from rule 6, and record it in `findings.md`. If no test shows it within a day, fix it anyway and label it "unwitnessed": it is not a bug |
-| A bug an attacker might use (a lead the queue holds back counts), or one covered by upstream's `SECURITY.md`, that is not public | Keep its details, witness, triggering inputs, controls and their logs in `$WORK/<sys>/private/`, outside both repositories. Every committed mention reads `F<n>: undisclosed`. Finish the case as usual, and add `do not publish` to its status and to the top of `HANDOFF.md`. The port's fixes show the bug too, so the case is held ("Publish a case") |
+| A security bug that is not public: one an attacker might use (a lead the queue holds back counts), or one covered by upstream's `SECURITY.md` | The port's fix shows the bug too, so the case goes into a private repository ("Private cases"). Describe the bug there in full, with its witness, controls and logs. Finish the case as usual, and add `private` to its status and to the top of `HANDOFF.md`. In reflex, every mention reads `F<n>: undisclosed` |
 | One obligation still failing after 4 approaches or 2 days | List it under "open obligations" and go on |
 | A case past twice its row's Effort, or blocked only by open obligations | Commit what is proved, write the claim with the open obligations named, and set the row to `stuck <commit>: <obligations>` |
 | Upstream does not build, or the network fails | Record "not run: <reason>", retry later, and do offline work meanwhile |
@@ -281,17 +281,17 @@ When a row leaves `in progress`, delete `$WORK/<sys>/target`, `$WORK/<sys>/tmp` 
 
 ## Publish a case
 
-The manager does this for each row that is `done`, after checking it. Both repositories are ours and public. Nothing is
-sent to the upstream project: reporting a bug there is a person's decision.
+The manager does this for each row that is `done`, after checking it. Both repositories are ours. Reflex is public, and so
+is the case's repository unless the case is private. Nothing is sent to the upstream project: reporting a bug there is a
+person's decision.
 
-1. **Held cases.** If the status or `HANDOFF.md` says `do not publish`, do steps 2 and 3 locally, write the pull
-   request's text to `$WORK/<sys>/PR.md`, set the row to `done <commit>, held: undisclosed findings`, and stop there.
-   Push nothing: not the case repository, not the branch, not the case's name in a README. Tell the user that it is
-   held. Go on only when the user says that this case may be published.
-2. **Search what would be pushed.** Every commit of the case repository and of `work/<sys>-case` goes public, not only
-   the last. Search all of them for `$WORK` paths, personal details, credentials, compiled files, and anything that
-   describes an undisclosed finding. If a commit has any, publish a single squashed commit instead, rerun `check.sh` on
-   it, and correct the commit ids that the evidence and `HANDOFF.md` name.
+1. **Public or private.** Look up each finding again: upstream's issues, pull requests, advisories and commits since the
+   pin. One that has become public is described like any other, with a link. If a security bug is left that is not public,
+   the case is private: follow "Private cases" as well. A bug that is no security bug does not make a case private.
+2. **Search what would be pushed.** Every commit of the case repository and of `work/<sys>-case` is pushed, not only the
+   last. Search all of them for `$WORK` paths, personal details, credentials and compiled files, and those of
+   `work/<sys>-case` also for anything that describes an undisclosed finding. If a commit has any, publish a single
+   squashed commit instead, rerun `check.sh` on it, and correct the commit ids that the evidence and `HANDOFF.md` name.
 3. **The branch.** Merge `origin/main` into `work/<sys>-case`, and move the submodule pointer to the commit to be
    published. Against main it may change only `.gitmodules`, `cases/<sys>-ported`, the lint tables, and these lists:
    - `README.md`: the number of systems verified so far. Its table is for the paper's systems, so leave it as it is;
@@ -300,9 +300,9 @@ sent to the upstream project: reporting a bug there is a person's decision.
    - `cases/<sys>-ported/README.md`: what is verified, the claim, and how to check it.
 
    Say in each that the specification has not been reviewed by a person. Rerun `ci_local.sh lint`.
-4. **Push.** Create `reflex-prover/<sys>-ported` as a public repository if it is missing, and push its `main`. Clone
-   reflex at the branch into an empty directory, with the submodule from GitHub, and run `check.sh` there. Then push
-   the branch and open a pull request against reflex's `main`.
+4. **Push.** Create `reflex-prover/<sys>-ported` if it is missing, public or private as step 1 says, and push its
+   `main`. Clone reflex at the branch into an empty directory, with the submodule from GitHub, and run `check.sh` there.
+   Then push the branch and open a pull request against reflex's `main`.
 5. **The pull request** says what was verified, the claim with its assumptions, omissions and unproved clauses, the
    fixes in the port, the public findings, what ran (commits, commands, Verus version, counts, exit codes), what the
    case used (the total tokens and the number of subagent runs from `USAGE.md`, the days from `in progress` to `done`,
@@ -310,6 +310,34 @@ sent to the upstream project: reporting a bug there is a person's decision.
 6. **After opening it,** fix what reflex's CI rejects on the branch. Never merge it. Go on to the next row without
    waiting for a review, and at the start of each session answer review comments from the repository's maintainers with
    a commit.
+
+### Private cases
+
+A case with a security bug that is not public is published like any other, except that its repository is private. People
+may know that it exists and that it has undisclosed bugs. They must not learn what those are, or where.
+
+- **The repository.** Create `reflex-prover/<sys>-ported` with `gh repo create --private`, and confirm that it is private
+  before the first push. It holds the whole case with its history, each finding in full, and `security/REPORT-DRAFT.md`: a
+  report that a person can send upstream, with a small program that shows the bug on the newest release and at upstream's
+  head.
+- **The submodule must not block anyone.** Without this setting, `git clone --recurse-submodules` fails for everyone who
+  cannot read the repository, and so does the checkout of reflex's nightly job:
+
+  ```bash
+  git config -f .gitmodules submodule.cases/<sys>-ported.update none     # clones and CI skip it
+  git submodule update --init --checkout cases/<sys>-ported              # how those with access fetch it
+  ```
+
+  Reflex's build, tests and CI must pass without the case's files. Before pushing the branch, clone it with
+  `--recurse-submodules` where git has no login (`GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0`, no `GH_TOKEN`): it
+  exits 0 and skips the case. Run `ci_local.sh lint` in that clone.
+- **What reflex says.** The pull request opens with: "This case has <n> undisclosed security findings (<ids>). Its
+  repository is private until they are public." Its other text, the branch's commits, the lint tables and the lists give
+  no trigger, affected function or kind of bug. The row in `docs/verified-systems.md` says that the repository is private,
+  and the findings are one row: `<ids>: undisclosed security findings`.
+- **Merging.** Such a pull request may be merged like any other, by a person.
+- **Afterwards.** Tell the user which reports are waiting to be sent. Once every finding is public, a person decides to
+  make the repository public. The pull request that follows removes `update = none` and describes the findings.
 
 ## Never
 
@@ -323,6 +351,8 @@ sent to the upstream project: reporting a bug there is a person's decision.
 - **Weaken a proof:** `assume`, `admit` or `external_body` on protocol logic, a raised `rlimit`, an attribute the
   first gate rejects, or ported code outside `verus!{}`. Each item `trusted_manifest_lint.py` reports is listed in
   `trusted.txt`, with the `diff.sh` test that checks it.
+- **Make a private repository public,** or describe an undisclosed finding anywhere but in the case's private repository
+  and `$WORK`.
 - **Commit personal details or `$WORK` paths.**
 
 ## Sharing the machine
