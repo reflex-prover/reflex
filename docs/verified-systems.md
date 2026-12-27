@@ -47,9 +47,9 @@ proof rejects 5.3.0's behavior for each of them and covers the corrected port
 ([witnesses and fixes](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md)). KUBE-03 needs a server that refuses a watch request with HTTP 410,
 which the stock kube-apiserver does not do.
 
-The nine ureq-proto findings were reproduced on unmodified upstream, and the proof covers the corrected port. Only F8 is
-described. The other eight may matter for security and have not been reported upstream, so the
-[findings](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/findings.md) hold their details back. The specification has
+The nine ureq-proto findings were reproduced on unmodified upstream, and the proof covers the corrected port at `057355af`. Upstream has
+fixed six of them in 0.7.3; F6, F7 and F8 are open. The
+[findings](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/findings.md) have each with its report. The specification has
 not been reviewed by a person.
 
 ### Bugs in the verified components
@@ -125,8 +125,14 @@ not been reviewed by a person.
 | kube-rs | KUBE-01 | The watcher skips a watch event that the client cannot decode and keeps the watch open. A streaming initial sync then becomes ready without the object, a streaming relist drops an object that still exists, and a live watch resumes past a lost update or deletion (live case: [Issue #1280](https://github.com/kube-rs/kube/issues/1280), closed). |
 | kube-rs | KUBE-02 | That decode failure is reported as an API error with an all-default `Status` (code 0), and the serde error is lost. Open [PR #2197](https://github.com/kube-rs/kube/pull/2197) names the cause for another code path. |
 | kube-rs | KUBE-03 | A watch restart refused with HTTP 410 is retried at the same `resourceVersion` for as long as the server answers 410, with no relist ([Issue #2158](https://github.com/kube-rs/kube/issues/2158); [PR #2191](https://github.com/kube-rs/kube/pull/2191)). |
-| ureq-proto | F8 | A CONNECT request whose URI has no authority panics in the first `write`. The caller chooses both, so a server cannot cause it. |
-| ureq-proto | F1 to F7, F9 | Eight more, not reported upstream yet; details held back. |
+| ureq-proto | F1, F2 | A response with a transfer coding is framed by its Content-Length, and over HTTP/1.0 its connection is reused. [Reported](https://github.com/algesten/ureq-proto/issues/76), fixed in 0.7.3. |
+| ureq-proto | F3 | A 102 or 103 ends the call before the final response. [Reported](https://github.com/algesten/ureq-proto/issues/77), fixed in 0.7.3. |
+| ureq-proto | F4 | A chunk size may have a sign or other whitespace. [Reported by others](https://github.com/algesten/ureq-proto/issues/72), fixed in 0.7.3. |
+| ureq-proto | F5 | A header line with a non-ASCII octet is skipped, `Connection: close` included. [Reported](https://github.com/algesten/ureq-proto/issues/78), fixed in 0.7.3. |
+| ureq-proto | F6 | With exactly 5 octets of output left, the last chunk is written in the middle of a body, which the receiver takes as complete. [Reported](https://github.com/algesten/ureq-proto/issues/82), open. |
+| ureq-proto | F7 | An HTTP/1.0 request is sent with a chunked body. [Reported](https://github.com/algesten/ureq-proto/issues/83), open. |
+| ureq-proto | F8 | A CONNECT request whose URI has no authority panics in the first `write`. The caller chooses both, so a server cannot cause it. [Reported](https://github.com/algesten/ureq-proto/issues/84), open. |
+| ureq-proto | F9 | A redirect that drops the body keeps the transfer coding that the caller set. [Fixed by others](https://github.com/algesten/ureq-proto/pull/69) in 0.7.3. |
 
 ### Bugs in the code around them
 
