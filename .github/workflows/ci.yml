@@ -75,6 +75,9 @@ jobs:
       - name: raft-rs public surface (a host holds a Node and cannot reach into it, A26-2)
         working-directory: .
         run: python3 scripts/raftrs_node_gen.py --check && python3 scripts/raftrs_surface_lint.py && python3 scripts/raftrs_channel_lint.py && python3 scripts/openraft_channel_lint.py
+      - name: the trusted manifest lint finds every spelling of an assumption
+        working-directory: .
+        run: python3 scripts/test_trusted_manifest_lint.py
       - name: trusted manifest (every trusted contract of the port is listed with its reason, A16)
         working-directory: .
         run: python3 scripts/trusted_manifest_lint.py

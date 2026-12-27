@@ -26,9 +26,12 @@ PORTS = os.path.join(HERE, '..', 'src', 'ports')
 # Cases kept in their own repository and mounted as submodules under cases/. Reflex's CI does not check
 # them: the case's own checks run this lint with --case.
 MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube'),
+           'ureq': os.path.join(HERE, '..', 'cases', 'ureq-proto-ported', 'src', 'ports', 'ureq'),
+           'actix': os.path.join(HERE, '..', 'cases', 'actix-http-ported', 'src', 'ports', 'actix'),
+           'sdam': os.path.join(HERE, '..', 'cases', 'mongo-rust-driver-ported', 'src', 'ports', 'sdam'),
            'snow': os.path.join(HERE, '..', 'cases', 'snow-ported', 'src', 'ports', 'snow')}
 
-CASES = ['kube', 'snow', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -48,6 +51,17 @@ STRICT = {'raftrs': {'H', 'IO', 'K', 'MSG'}}
 
 # (case, file under the case's port, Struct.field) -> (kind, why)
 TABLE = {
+    ('actix', 'ask.rs', 'Answered.request'): ('MSG', 'the head of the request that went out, whose octets are in the output'),
+    ('actix', 'server_log.rs', 'Journal.log'): ('H', 'what the server did on one connection'),
+    ('actix', 'server_log.rs', 'Journal.received'): ('IO', 'octets from the client'),
+    ('actix', 'server_log.rs', 'Journal.sent'): ('IO', 'requests, content and refusals for the caller'),
+    ('actix', 'server_log.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('actix', 'server_log.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('actix', 'client_log.rs', 'Journal.log'): ('H', 'what the client did on one connection'),
+    ('actix', 'client_log.rs', 'Journal.received'): ('IO', 'octets from the server'),
+    ('actix', 'client_log.rs', 'Journal.sent'): ('IO', 'octets for the server and results for the caller'),
+    ('actix', 'client_log.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('actix', 'client_log.rs', 'Journal.output'): ('IO', 'output crossings'),
     ('snow', 'drive.rs', 'Party.journal'): ('H', 'the journal of the session (`journal.rs`): its log, the I/O records of its calls, encryptions and answers, and the ledger of what the host did'),
     ('snow', 'hosts.rs', 'ToyRandom.licence'): ('CONC', 'the token with which this host writes in the ledger of what it did (`Noise/ledger.rs`)'),
     ('snow', 'hosts.rs', 'ToyCipher.licence'): ('CONC', 'the same token'),
@@ -57,6 +71,20 @@ TABLE = {
     ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),
     ('kube', 'coupling.rs', 'Journal.input'): ('IO', 'input crossings'),
     ('kube', 'coupling.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('ureq', 'coupling.rs', 'Journal.log'): ('H', 'what the client did in one exchange'),
+    ('ureq', 'coupling.rs', 'Journal.received'): ('IO', 'octets taken from the server'),
+    ('ureq', 'coupling.rs', 'Journal.sent'): ('IO', 'octets for the server and results for the caller'),
+    ('ureq', 'coupling.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('ureq', 'coupling.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('sdam', 'journal.rs', 'Journal.log'): ('H', 'what the client heard, forgot and sent'),
+    ('sdam', 'journal.rs', 'Journal.received'): ('IO', 'replies of the servers'),
+    ('sdam', 'journal.rs', 'Journal.sent'): ('IO', 'operations handed to a server'),
+    ('sdam', 'journal.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('sdam', 'journal.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('sdam', 'worker.rs', 'Worker.history'): ('H', 'every operation of the worker, with what the host said during it and the description it left'),
+    ('sdam', 'contracts.rs', 'Plain.told'): ('COMP', "what the example host has said: the clock's readings and its choices"),
+    ('sdam', 'contracts.rs', 'Plain.questions'): ('COMP', 'how often the example host has been asked for anything'),
+    ('sdam', 'server_selection.rs', 'SelectedServer.address'): ('MSG', 'the address that the selected server is filed under'),
     ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
     ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
     ('pqsee', 'coupling.rs', 'Journal.log'): ('H', 'one closed capture log per observer epoch'),

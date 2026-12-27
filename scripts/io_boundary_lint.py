@@ -33,7 +33,10 @@ LIB = 'src/protocol/ghost_log_io.rs'
 
 # Cases kept in their own repository and mounted as submodules under cases/: case -> its source tree. Reflex's CI
 # does not check them; the case's own checks run this lint with --case.
-MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'snow': 'cases/snow-ported/src'}
+MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/src',
+           'actix': 'cases/actix-http-ported/src',
+           'sdam': 'cases/mongo-rust-driver-ported/src',
+           'snow': 'cases/snow-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
@@ -45,11 +48,39 @@ CASES = {
             callers={'begin': ['whole', 's_begins', 'payload_begins', 'send_begins', 'rekey_begins'], 'note': ['encrypt', 'rekey'],
                      'answer': ['whole', 'write_done', 'send_ends', 'rekey_ends'], 'draw': ['write_e']}),
     },
+    # the two drivers (`serve.rs`, `ask.rs`) hand octets to the codec and its results to the caller through these. The names
+    # are shared by the two journals, so `callers` covers both drivers
+    'actix': {
+        'cases/actix-http-ported/src/ports/actix/server_log.rs': dict(
+            wrappers=['receive', 'give_request', 'give_data', 'end', 'reject'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output'],
+            callers={'receive': ['read'], 'give_request': ['give_head'], 'give_data': ['give_content', 'take_part'],
+                     'reject': ['decode', 'give_up'], 'end': ['body_over', 'finish']}),
+        'cases/actix-http-ported/src/ports/actix/client_log.rs': dict(
+            wrappers=['receive', 'send_head', 'send_body', 'give_interim', 'give_response', 'give_data', 'end', 'report', 'reject'],
+            fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'send_head': ['put_head'], 'send_body': ['put_out'], 'give_interim': ['take_head'],
+                     'give_response': ['take_head'], 'report': ['release']}),
+    },
     'kube': {
         'cases/kube-rs-ported/src/ports/kube/coupling.rs': dict(
             wrappers=['begin', 'release_ready_signal'], fresh=['new'],
             fields=['Journal.input', 'Journal.output'],
             callers={'release_ready_signal': ['finish']}),
+    },
+    # every octet and result crosses in one of these, called where the client's buffers are read or written
+    'ureq': {
+        'cases/ureq-proto-ported/src/ports/ureq/coupling.rs': dict(
+            wrappers=['send_body', 'drop_interim', 'give_response', 'give_body', 'report'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output'],
+            callers={'send_body': ['write'], 'drop_interim': ['try_read_100', 'try_response'],
+                     'give_response': ['take_response'], 'give_body': ['read'], 'report': ['proceed']}),
+    },
+    # a reply crosses where the worker takes it in, an operation where the selection hands the server out
+    'sdam': {
+        'cases/mongo-rust-driver-ported/src/ports/sdam/journal.rs': dict(
+            wrappers=['record_action', 'hear', 'hand_out'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'record_action': ['hear', 'hand_out', 'note'], 'hear': ['update_server'], 'hand_out': ['select_server']}),
     },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(

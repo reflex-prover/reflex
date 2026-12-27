@@ -55,6 +55,12 @@ from audit_surface import CASES, load, rel  # noqa: E402
 # required before and restated after). `growth`: the growth of the log. `send` / `recv`: IOMatch's halves, reached
 # from the postcondition.
 STEPS = {
+    # the two drivers, one step per operation of the host; the client's growth is in `from`
+    'actix': dict(entries=[(f'lib::ports::actix::{m}', f'cases/actix-http-ported/src/ports/actix/{m}.rs', []) for m in ('serve', 'ask')],
+        inv=r'::(serve|ask)::impl&%\d+::ok$', growth=['log_grows', 'from'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['decode', 'send', 'write', 'release'], take=['read']),
     # one step per public function of the three session objects; the journal is an argument
     'snow': dict(entries=[(f'lib::ports::snow::{m}', f'cases/snow-ported/src/ports/snow/{m}.rs', []) for m in ('handshakestate', 'transportstate', 'stateless_transportstate')],
         inv=r'::stands$', growth=['did', 'installs'],   # `did`: one call more, which `log_grows` is part of
@@ -65,6 +71,19 @@ STEPS = {
         inv=r'::inv$', growth=['log_grows'],
         send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
         emit=['apply_watcher_event'], take=['apply_watcher_event']),
+    # one module per state of the call; `did` and `kept` (coupling.rs) state both directions and the growth
+    'ureq': dict(entries=[
+        (f'lib::ports::ureq::client::{m}', f'cases/ureq-proto-ported/src/ports/ureq/client/{m}.rs', [])
+        for m in ('prepare', 'sendreq', 'await100', 'sendbody', 'recvresp', 'recvbody', 'redirect')],
+        inv=r'::(prepared|sending|awaiting|sending_body|receiving|reading|over)$', growth=['did', 'kept'],   # each holds `log_grows`
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['write', 'try_response', 'read'], take=['try_read_100', 'try_response', 'read']),
+    # `did` (worker.rs) states both directions and the growth, through the journal's
+    'sdam': dict(entries=[('lib::ports::sdam::worker', 'cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', [])],
+        inv=r'::worker::impl&%\d+::inv$', growth=['log_grows'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['select_server'], take=['update_server', 'handle', 'start']),
     'pqsee': dict(entries=[
         ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],

@@ -7,9 +7,14 @@ found. To add a system you verified, see [Add your system](#add-your-system).
 
 These components share the ReFlex crate, except those whose case is in its own repository. Such a repository is mounted
 under `cases/` and has the scripts that check it:
-[kube-rs-ported](https://github.com/reflex-prover/kube-rs-ported) and
-[snow-ported](https://github.com/reflex-prover/snow-ported). The last is private until its finding is public. Clones and CI skip it, and nothing
-else here needs it. Those with access fetch it with `git submodule update --init --checkout cases/snow-ported`.
+[kube-rs-ported](https://github.com/reflex-prover/kube-rs-ported),
+[ureq-proto-ported](https://github.com/reflex-prover/ureq-proto-ported),
+[actix-http-ported](https://github.com/reflex-prover/actix-http-ported),
+[mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported) and
+[snow-ported](https://github.com/reflex-prover/snow-ported).
+
+`actix-http-ported` and `snow-ported` are private until their findings are public. Clones and CI skip them, and nothing else here
+needs them. Those with access fetch one with `git submodule update --init --checkout cases/<name>`.
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -24,6 +29,9 @@ else here needs it. Those with access fetch it with `git submodule update --init
 | [Qdrant](https://github.com/qdrant/qdrant) | `ConsensusStateMachine` (cluster metadata) | Metadata operations and the crash rule; replay after a crash, shard invariants, agreement | 13 | [summary](ghost-log/qdrant/verification-summary.md), [findings](ghost-log/qdrant/findings.md) | ReFlex team |
 | [PQSee](https://github.com/ncsa/pqsee) | Corrected pqsee-rs capture port | TCP chunk order and loss, TLS dispatch and suffixes, first-writer QUIC CRYPTO | 1 | [summary](ghost-log/pqsee/verification-summary.md), [finding](ghost-log/pqsee/findings.md) | [Phuong M. Cao](https://github.com/pmcao) (NCSA), [#38](https://github.com/reflex-prover/reflex/pull/38) |
 | [kube-rs](https://github.com/kube-rs/kube) | Corrected port of the kube-runtime 5.3.0 watcher (both initial list strategies) over kube-client's watch decoding, single-writer reflector; four fixes | Snapshot replacement, failed relist isolation, watch updates, deletion and readiness; the published map is what the server sent; 410 relists; a list follows the server's pages and a watch resumes where it stopped | 3 | [summary](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/verification-summary.md), [findings](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md), [demo](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/README.md) | ReFlex team |
+| [ureq-proto](https://github.com/algesten/ureq-proto) | Corrected port of the HTTP/1.1 client call (`Call<State>`) at `057355af`; nine fixes | HTTP/1.1 framing (RFC 9112); the exact response body, no 1xx as the final response, reuse only when framing and `Connection` allow it | 9 | [summary](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/verification-summary.md), [findings](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/findings.md) | ReFlex team |
+| [actix-http](https://github.com/actix/actix-web/tree/main/actix-http) | Corrected port of the HTTP/1 codec at `8b0126c9`: the server's reading side, and both directions of the client; twelve fixes | HTTP/1.1 framing (RFC 9112); the requests and bodies delivered are the parse of the stream, no body where there is none, reuse only when framing allows it | 12 | [summary](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/verification-summary.md), [findings](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/findings.md) | ReFlex team |
+| [MongoDB Rust driver](https://github.com/mongodb/mongo-rust-driver) | Corrected port of server discovery and selection at `fcbb705d`: the topology description, its updates, and one attempt of a selection; six fixes | MongoDB's published discovery and selection rules, and a replica set that elects primaries; the newest election never goes back, no stale primary, a write goes to the primary that was known when the operation looked | 7 | [summary](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/verification-summary.md), [findings](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/findings.md) | ReFlex team |
 | [snow](https://github.com/mcginty/snow) | Corrected port of one party's session at `0d4eb159`: the builder, the handshake and both transport modes; one fix | Noise Protocol Framework, revision 34; no key and nonce used for two encryptions, tokens in the order of the pattern, a refused call changes nothing | 1 | [summary](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/verification-summary.md), [findings](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
@@ -47,6 +55,18 @@ them. Each was reproduced on unmodified kube-rs 5.3.0 and `main` against scripte
 proof rejects 5.3.0's behavior for each of them and covers the corrected port
 ([witnesses and fixes](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md)). KUBE-03 needs a server that refuses a watch request with HTTP 410,
 which the stock kube-apiserver does not do.
+
+The nine ureq-proto findings were reproduced on unmodified upstream, and the proof covers the corrected port at `057355af`. Upstream has
+fixed six of them in 0.7.3; F6, F7 and F8 are open. The
+[findings](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/findings.md) have each with its report. The specification has
+not been reviewed by a person.
+
+The twelve actix-http findings are in the pinned commit, and the proof covers the corrected port. Four of them, F1 to F3 and F12, were
+already public and are fixed at upstream's head. The other eight are undisclosed security findings, so the case's repository is private and the
+links to it work only for those with access. The specification has not been reviewed by a person.
+
+The seven MongoDB driver findings were reproduced on the unmodified driver, at the pinned commit and at its head. The proof covers the corrected port, which fixes all but F5. F1 is a known issue
+([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)); the others have not been reported upstream. The specification has not been reviewed by a person.
 
 The snow case has one undisclosed security finding, F1, so its repository is private and the links to it work only for those with access. The proof covers the corrected port. The specification has not been
 reviewed by a person.
@@ -124,6 +144,26 @@ reviewed by a person.
 | kube-rs | KUBE-01 | The watcher skips a watch event that the client cannot decode and keeps the watch open. A streaming initial sync then becomes ready without the object, a streaming relist drops an object that still exists, and a live watch resumes past a lost update or deletion (live case: [Issue #1280](https://github.com/kube-rs/kube/issues/1280), closed). |
 | kube-rs | KUBE-02 | That decode failure is reported as an API error with an all-default `Status` (code 0), and the serde error is lost. Open [PR #2197](https://github.com/kube-rs/kube/pull/2197) names the cause for another code path. |
 | kube-rs | KUBE-03 | A watch restart refused with HTTP 410 is retried at the same `resourceVersion` for as long as the server answers 410, with no relist ([Issue #2158](https://github.com/kube-rs/kube/issues/2158); [PR #2191](https://github.com/kube-rs/kube/pull/2191)). |
+| ureq-proto | F1, F2 | A response with a transfer coding is framed by its Content-Length, and over HTTP/1.0 its connection is reused. [Reported](https://github.com/algesten/ureq-proto/issues/76), fixed in 0.7.3. |
+| ureq-proto | F3 | A 102 or 103 ends the call before the final response. [Reported](https://github.com/algesten/ureq-proto/issues/77), fixed in 0.7.3. |
+| ureq-proto | F4 | A chunk size may have a sign or other whitespace. [Reported by others](https://github.com/algesten/ureq-proto/issues/72), fixed in 0.7.3. |
+| ureq-proto | F5 | A header line with a non-ASCII octet is skipped, `Connection: close` included. [Reported](https://github.com/algesten/ureq-proto/issues/78), fixed in 0.7.3. |
+| ureq-proto | F6 | With exactly 5 octets of output left, the last chunk is written in the middle of a body, which the receiver takes as complete. [Reported](https://github.com/algesten/ureq-proto/issues/82), open. |
+| ureq-proto | F7 | An HTTP/1.0 request is sent with a chunked body. [Reported](https://github.com/algesten/ureq-proto/issues/83), open. |
+| ureq-proto | F8 | A CONNECT request whose URI has no authority panics in the first `write`. The caller chooses both, so a server cannot cause it. [Reported](https://github.com/algesten/ureq-proto/issues/84), open. |
+| ureq-proto | F9 | A redirect that drops the body keeps the transfer coding that the caller set. [Fixed by others](https://github.com/algesten/ureq-proto/pull/69) in 0.7.3. |
+| actix-http | F1 | An HTTP/1.1 response with neither Content-Length nor chunked coding is taken to have no body and the connection is kept, so the body is read as the next response ([PR #4601](https://github.com/actix/actix-web/pull/4601), merged). |
+| actix-http | F2 | A 2xx response to CONNECT is given a body by its header fields (PR #4601). |
+| actix-http | F3 | An HTTP/1.0 response that does not ask for it keeps the connection open (PR #4601). |
+| actix-http | F12 | An empty chunk from the caller writes the last chunk, so the rest of the request body is lost ([PR #4636](https://github.com/actix/actix-web/pull/4636)). |
+| actix-http | F4 to F11 | Undisclosed security findings. |
+| MongoDB driver | F1 | The driver compares setVersion before electionId for primaries from MongoDB 6.0 on, where the standard asks for the reverse. After a failover to a primary with a lower setVersion it refuses the new primary and sends writes to the old one ([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)). |
+| MongoDB driver | F2 | When the only primary answers as a secondary, the topology still counts as having a primary, so members that only the other servers list are not found for a time. |
+| MongoDB driver | F3 | A session timeout of more than 2^64/60 minutes in a server's reply overflows: a panic in a build with overflow checks, a much smaller timeout without. |
+| MongoDB driver | F4 | A `lastWriteDate` near the ends of its range overflows the staleness of a secondary: a panic in a build with overflow checks; without them a stale secondary can count as fresh. |
+| MongoDB driver | F5 | The logical session timeout of the topology is only ever lowered, while the standard asks for the least of the present servers (not fixed in the port). |
+| MongoDB driver | F6 | A seed given as `ServerAddress::Tcp` with a capital letter is never matched to its replies and stays Unknown. |
+| MongoDB driver | F7 | A reply with `isWritablePrimary: false` and `ismaster: true` counts as a primary's, against the standard. |
 | snow | F1 | Undisclosed security finding. |
 
 ### Bugs in the code around them

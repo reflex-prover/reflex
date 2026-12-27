@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """The trusted manifest of a port (A16 step 6): every contract the verifier takes on faith in the port's
-source tree is listed in its manifest with its reason, and the list only shrinks. Trusted = an
-`#[verifier::external_body]` function, an `assume_specification`, an `uninterp spec fn` (an axiom's
-subject), or a function whose body contains `admit()` (on its own line or inline, `{ admit(); }`).
+source tree is listed in its manifest with its reason, and the list only shrinks. Trusted = an item with an
+`external_body` attribute, an `assume_specification`, an `uninterp spec fn` (an axiom's subject), an
+`axiom fn`, or a function that calls `admit()` or `assume(..)`.
+
+The text is read without comments and strings and across line breaks, so the spelling does not matter:
+`assume (false)`, `assume_(false)`, `use vstd::prelude::admit as ok;`, a macro that is given the word `assume`,
+and `#[inline] #[verifier :: external_body]` are all found. A renamed `use` is listed under the name `use`. Not found: a
+word that a procedural macro puts together, and what code outside the port's directory assumes.
 
   python3 scripts/trusted_manifest_lint.py             # raft-rs: fail if something trusted is not listed,
                                                        # or something listed is no longer trusted (stale)
@@ -11,7 +16,8 @@ subject), or a function whose body contains `admit()` (on its own line or inline
 
 Manifest line: `<file>:<name>[*<count>]  <kind>  <reason>`; `#` starts a comment. The file is relative to
 the port directory; the count is for a name trusted more than once in a file (protobuf accessors of several
-message types); the kind is external_body / external_type (an `external_body` attribute on a type: a std type the shim hides) / assume_spec / uninterp / admit / assume (an `assume(..)` in a proof body) / unsafe_impl (an `unsafe impl Send/Sync for T`: a Rust-level claim the verifier does not check).
+message types); the kind is external_body / external_type (an `external_body` attribute on a type: a std type the shim hides) / assume_spec / uninterp / admit / axiom (an `axiom fn`) /
+assume (an `assume(..)` in a proof body) / unsafe_impl (an `unsafe impl Send/Sync for T`: a Rust-level claim the verifier does not check).
 """
 import glob, os, re, sys
 from collections import Counter
@@ -23,70 +29,107 @@ if '--port' in sys.argv:
     PORT = os.path.join(ROOT, sys.argv[sys.argv.index('--port') + 1])
 if '--manifest' in sys.argv:
     MANIFEST = os.path.join(ROOT, sys.argv[sys.argv.index('--manifest') + 1])
-FN = re.compile(r'\bfn\s+([A-Za-z_][A-Za-z0-9_]*)')
-CONST = re.compile(r'\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*:')
-TYPE = re.compile(r'\b(?:struct|enum|union)\s+([A-Za-z_][A-Za-z0-9_]*)')
+NAME = r'(?:r#)?(\$?[A-Za-z_][A-Za-z0-9_]*)'
+FN = re.compile(r'\bfn\s+' + NAME)
+# what an attribute can be on: a function, a type, or a constant (whose initializer the verifier does not read)
+ITEM = re.compile(rf'\bfn\s+{NAME}|\b(?:struct|enum|union)\s+{NAME}|\b(?:const|static)\s+{NAME}\s*:')
+WORD = re.compile(r'(?<![\w.])(assume_?|admit)\b')
+SKIP = re.compile(r"""//[^\n]*|/\*|\b(?:b|c)?r(\#*)".*?"\1|"(?:\\.|[^"\\])*"|'(?:\\[^\n']+|\\'|[^'\\\n])'""", re.S)
+BLOCK = re.compile(r'/\*|\*/')
+CLOSE = {'(': ')', '[': ']', '{': '}'}
 
 
-def scan():
+def code_only(text):
+    """The text with comments, strings and character literals blanked; positions and line breaks stay."""
+    out, i = [], 0
+    while True:
+        m = SKIP.search(text, i)
+        if not m:
+            return ''.join(out) + text[i:]
+        end = m.end()
+        if m.group() == '/*':                       # block comments nest
+            depth = 1
+            while depth and (n := BLOCK.search(text, end)):
+                depth += 1 if n.group() == '/*' else -1
+                end = n.end()
+            if depth:
+                end = len(text)
+        out.append(text[i:m.start()] + re.sub(r'[^\n]', ' ', text[m.start():end]))
+        i = end
+
+
+def closing(code, a):
+    """The position of the bracket that closes the one at `a`."""
+    depth = 0
+    for b in range(a, len(code)):
+        depth += (code[b] == code[a]) - (code[b] == CLOSE[code[a]])
+        if depth == 0:
+            return b
+    return len(code)
+
+
+def handed_to_macro(code, pos):
+    """Whether `pos` is an argument of a macro other than `verus!`, which can make a call of it."""
+    stack = []
+    for m in re.finditer(r'[()\[\]{}]', code[:pos]):
+        if m.group() in CLOSE:
+            stack.append(m.start())
+        elif stack:
+            stack.pop()
+    names = [re.search(r'(\w+)\s*!\s*$', code[:a]) for a in stack]
+    return any(m and m.group(1) != 'verus' for m in names)
+
+
+def trusted_items(code):
+    """(position, name, kind) of every trusted item in the text of a file without comments and strings."""
+    fns = [(m.start(), m.group(1)) for m in FN.finditer(code)]
+    owner = lambda pos: next((name for at, name in reversed(fns) if at < pos), 'top')
+    for m in re.finditer(r'#\s*!?\s*\[', code):
+        end = closing(code, m.end() - 1)
+        if re.search(r'\bexternal_body\b', code[m.end():end]):   # `cfg_attr(.., verifier::external_body)` too
+            item = ITEM.search(code, end)
+            if item:
+                yield m.start(), item.group(1) or item.group(2) or item.group(3), 'external_type' if item.group(2) else 'external_body'
+            else:
+                yield m.start(), 'top', 'external_body'
+    for m in re.finditer(r'\bassume_specification\b', code):
+        a = code.find('[', m.end())                 # the `[path]` after the generics
+        path = code[a + 1:closing(code, a)] if a >= 0 else '?'
+        while re.search(r'<[^<>]*>', path):         # strip the generics, nested ones included
+            path = re.sub(r'<[^<>]*>', '', path)
+        yield m.start(), [s.strip() for s in path.split('::') if s.strip()][-1], 'assume_spec'   # `get_mut::<Q>` leaves a trailing `::`
+    for m in re.finditer(r'\bunsafe\s+impl\b[^{;]*?\bfor\s+([A-Za-z_][A-Za-z0-9_]*)', code):   # a marker the verifier does not check
+        yield m.start(), m.group(1), 'unsafe_impl'
+    for m in re.finditer(rf'\buninterp\s+spec\b[^;{{]*?\bfn\s+{NAME}', code):
+        yield m.start(), m.group(1), 'uninterp'
+    for m in re.finditer(rf'\baxiom\s+fn\s+{NAME}', code):
+        yield m.start(), m.group(1), 'axiom'
+    for m in WORD.finditer(code):
+        kind = 'admit' if m.group(1) == 'admit' else 'assume'
+        before, after = code[:m.start()], code[m.end():]
+        if re.search(r'\bfn\s+(?:r#)?$', before):   # a function of the port with that name
+            continue
+        if re.search(r'\buse\s[^;]*$', before[-2000:]):
+            yield m.start(), 'use', kind
+        # `admit(x)` is a function of the port: the verifier's takes nothing (`admit($($x)*)` in a macro may be it)
+        elif re.match(r'\s*\(\s*[)$]' if kind == 'admit' else r'\s*\(', after) or handed_to_macro(code, m.start()):
+            yield m.start(), owner(m.start()), kind
+
+
+def scan(port=None):
     found = Counter()   # (file, name, kind) -> count
     docs = {}
-    for path in sorted(glob.glob(os.path.join(PORT, '**', '*.rs'), recursive=True)):
-        rel = os.path.relpath(path, PORT)
-        lines = open(path).read().split('\n')
-        for i, l in enumerate(lines):
-            s = l.strip()
-            if s.startswith('#[verifier::external_body]') or s.startswith('#[verifier(external_body)]'):
-                j = i + 1
-                # the item the attribute is on: the next function, or the next type (a struct the shim hides)
-                while (j < len(lines) and not FN.search(lines[j].split('//')[0]) and not TYPE.search(lines[j].split('//')[0])
-                       and not CONST.search(lines[j].split('//')[0])):
-                    j += 1
-                code = lines[j].split('//')[0]
-                m = FN.search(code) or (None if TYPE.search(code) else CONST.search(code))   # a const whose initializer the verifier does not read
-                if m:
-                    found[(rel, m.group(1), 'external_body')] += 1
-                    docs.setdefault((rel, m.group(1)), doc_at(lines, i))
-                else:
-                    name = TYPE.search(lines[j].split('//')[0]).group(1)
-                    found[(rel, name, 'external_type')] += 1
-                    docs.setdefault((rel, name), doc_at(lines, i))
-            elif 'assume_specification' in s and not s.startswith('//'):
-                text = ' '.join(lines[i:i+30])
-                a = text.find('[', text.find('assume_specification'))   # the `[path]` after the generics
-                depth = 0; b = a
-                for b in range(a, len(text)):                            # the matching bracket (`[T; N]` inside)
-                    depth += (text[b] == '[') - (text[b] == ']')
-                    if depth == 0: break
-                path = text[a + 1:b] if a >= 0 else '?'
-                while re.search(r'<[^<>]*>', path):      # strip the generics, nested ones included
-                    path = re.sub(r'<[^<>]*>', '', path)
-                name = [s.strip() for s in path.split('::') if s.strip()][-1]   # `get_mut::<Q>` leaves a trailing `::`
-                found[(rel, name, 'assume_spec')] += 1
-                docs.setdefault((rel, name), doc_at(lines, i))
-            elif re.match(r'unsafe impl\b', s):                 # `unsafe impl<..> Send/Sync for T<..>`: a marker the verifier does not check
-                m = re.search(r'\bfor\s+([A-Za-z_][A-Za-z0-9_]*)', s.split('//')[0])
-                if m:
-                    found[(rel, m.group(1), 'unsafe_impl')] += 1
-                    docs.setdefault((rel, m.group(1)), doc_at(lines, i))
-            elif re.match(r'(pub(\([a-z]+\))? )?uninterp spec fn', s):
-                name = FN.search(s).group(1)
-                found[(rel, name, 'uninterp')] += 1
-                docs.setdefault((rel, name), doc_at(lines, i))
-            elif re.search(r'\bassume\(', s.split('//')[0]):     # an `assume(..)` in a proof: a stated hypothesis (A17b)
-                j = i
-                while j >= 0 and not FN.search(lines[j].split('//')[0]):
-                    j -= 1
-                name = FN.search(lines[j].split('//')[0]).group(1)
-                found[(rel, name, 'assume')] += 1
-                docs.setdefault((rel, name), doc_at(lines, j))
-            elif re.search(r'\badmit\(\)', s.split('//')[0]):   # anywhere on the line (`{ admit(); }` too), not in a comment
-                j = i
-                while j >= 0 and not FN.search(lines[j].split('//')[0]):
-                    j -= 1
-                name = FN.search(lines[j].split('//')[0]).group(1)
-                found[(rel, name, 'admit')] += 1
-                docs.setdefault((rel, name), doc_at(lines, j))
+    port = port or PORT
+    for path in sorted(glob.glob(os.path.join(port, '**', '*.rs'), recursive=True)):
+        rel = os.path.relpath(path, port)
+        with open(path) as f:
+            text = f.read()
+        lines, code = text.split('\n'), code_only(text)
+        for pos, name, kind in sorted(trusted_items(code)):
+            found[(rel, name, kind)] += 1
+            if kind in ('assume', 'admit') and name != 'use':    # the comment of the function around it
+                pos = max((m.start() for m in FN.finditer(code, 0, pos)), default=pos)
+            docs.setdefault((rel, name), doc_at(lines, code.count('\n', 0, pos)))
     return found, docs
 
 
