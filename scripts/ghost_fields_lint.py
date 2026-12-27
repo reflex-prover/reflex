@@ -29,9 +29,10 @@ MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'p
            'ureq': os.path.join(HERE, '..', 'cases', 'ureq-proto-ported', 'src', 'ports', 'ureq'),
            'actix': os.path.join(HERE, '..', 'cases', 'actix-http-ported', 'src', 'ports', 'actix'),
            'sdam': os.path.join(HERE, '..', 'cases', 'mongo-rust-driver-ported', 'src', 'ports', 'sdam'),
-           'snow': os.path.join(HERE, '..', 'cases', 'snow-ported', 'src', 'ports', 'snow')}
+           'snow': os.path.join(HERE, '..', 'cases', 'snow-ported', 'src', 'ports', 'snow'),
+           'restate': os.path.join(HERE, '..', 'cases', 'sdk-shared-core-ported', 'src', 'ports', 'restate')}
 
-CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -66,6 +67,12 @@ TABLE = {
     ('snow', 'hosts.rs', 'ToyRandom.licence'): ('CONC', 'the token with which this host writes in the ledger of what it did (`Noise/ledger.rs`)'),
     ('snow', 'hosts.rs', 'ToyCipher.licence'): ('CONC', 'the same token'),
     ('snow', 'hosts.rs', 'ToyResolver.licence'): ('CONC', 'the same token, for the objects it makes'),
+    ('restate', 'vm_log.rs', 'Journal.log'): ('H', 'every attempt the endpoint ran'),
+    ('restate', 'vm_log.rs', 'Journal.received'): ('IO', 'messages from the runtime'),
+    ('restate', 'vm_log.rs', 'Journal.sent'): ('IO', 'messages for the runtime'),
+    ('restate', 'vm_log.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('restate', 'vm_log.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('restate', 'vm_log.rs', 'Journal.flushed'): ('AUX', 'how many messages of the attempt the host has taken: they are logged when written, and cross later'),
     ('kube', 'coupling.rs', 'Journal.log'): ('H', 'reflector state transitions'),
     ('kube', 'coupling.rs', 'Journal.received'): ('IO', 'events delivered by the watcher'),
     ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),

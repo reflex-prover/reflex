@@ -10,8 +10,9 @@ under `cases/` and has the scripts that check it:
 [kube-rs-ported](https://github.com/reflex-prover/kube-rs-ported),
 [ureq-proto-ported](https://github.com/reflex-prover/ureq-proto-ported),
 [actix-http-ported](https://github.com/reflex-prover/actix-http-ported),
-[mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported) and
-[snow-ported](https://github.com/reflex-prover/snow-ported).
+[mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported),
+[snow-ported](https://github.com/reflex-prover/snow-ported) and
+[sdk-shared-core-ported](https://github.com/reflex-prover/sdk-shared-core-ported).
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -30,6 +31,7 @@ under `cases/` and has the scripts that check it:
 | [actix-http](https://github.com/actix/actix-web/tree/main/actix-http) | Corrected port of the HTTP/1 codec at `8b0126c9`: the server's reading side, and both directions of the client; twelve fixes | HTTP/1.1 framing (RFC 9112); the requests and bodies delivered are the parse of the stream, no body where there is none, reuse only when framing allows it | 12 | [summary](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/verification-summary.md), [findings](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/findings.md) | ReFlex team |
 | [MongoDB Rust driver](https://github.com/mongodb/mongo-rust-driver) | Corrected port of server discovery and selection at `fcbb705d`: the topology description, its updates, and one attempt of a selection; six fixes | MongoDB's published discovery and selection rules, and a replica set that elects primaries; the newest election never goes back, no stale primary, a write goes to the primary that was known when the operation looked | 7 | [summary](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/verification-summary.md), [findings](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/findings.md) | ReFlex team |
 | [snow](https://github.com/mcginty/snow) | Corrected port of one party's session at `0d4eb159`: the builder, the handshake and both transport modes; one fix | Noise Protocol Framework, revision 34; no key and nonce used for two encryptions, tokens in the order of the pattern, a refused call changes nothing | 1 | [summary](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/verification-summary.md), [findings](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md) | ReFlex team |
+| [Restate sdk-shared-core](https://github.com/restatedev/sdk-shared-core) | Corrected port of the state machine of one invocation (`CoreVM`) at `6037dc30`: journal, replay, notifications; seven fixes | Restate's service protocol; each result delivered once, a replay sees the order of the live run, a diverged replay writes nothing and ends with 570 | 7 | [summary](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/verification-summary.md), [findings](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -69,6 +71,10 @@ The seven MongoDB driver findings were reproduced on the unmodified driver, at t
 
 The snow finding, F1, is in the newest release, 0.10.3, and is reported ([#230](https://github.com/mcginty/snow/issues/230)). We know of no way to use it ([details](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md)). The proof covers the corrected port. The specification has not been
 reviewed by a person.
+
+The seven sdk-shared-core findings were reproduced on unmodified upstream at the pinned commit, which is also its head. The proof covers the corrected port. F1 and F7 were already public, and the other five are not reported.
+F3 and F4 may look like security bugs. We treat them as ordinary, because only the runtime can cause them and the harm shown is that the attempt fails ([details](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/findings.md)). That a replay sees the order of the live run
+is not proved for a program that does something else while an await is open. The specification has not been reviewed by a person.
 
 ### Bugs in the verified components
 
@@ -171,6 +177,13 @@ reviewed by a person.
 | MongoDB driver | F6 | A seed given as `ServerAddress::Tcp` with a capital letter is never matched to its replies and stays Unknown. Every operation then times out. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1933), open. |
 | MongoDB driver | F7 | A reply with `isWritablePrimary: false` and `ismaster: true` counts as a primary's, against the standard. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
 | snow | F1 | A handshake message that fails after its static key was encrypted encrypts that key again under the same key and nonce when it is written once more. The text is the same both times. |
+| Restate sdk-shared-core | F1 | While a cancellation waits for the invocation ids of the child calls, an await for something else returns, so a replay can see the cancellation and a result in another order than the live run. [Reported by others](https://github.com/restatedev/sdk-shared-core/issues/132), a [fix](https://github.com/restatedev/sdk-shared-core/pull/134) is open. |
+| Restate sdk-shared-core | F2 | A program that ends while the journal still has commands gets 571, not 570. Not reported. |
+| Restate sdk-shared-core | F3 | If the completion for a child call's invocation id carries another kind of result, the VM panics. Only the runtime, or someone in its place, can send it. Not reported. |
+| Restate sdk-shared-core | F4 | A second start message in one stream resets the attempt: results that had arrived are lost, and it ends with 570 or a panic. Only the runtime, or someone in its place, can send it. Not reported. |
+| Restate sdk-shared-core | F5 | A second completion with the same id replaces the first if that was not taken yet. The documented runtime sends none. Not reported. |
+| Restate sdk-shared-core | F6 | The list of state keys has keys that this invocation has cleared, if the state map was complete. Not reported. |
+| Restate sdk-shared-core | F7 | With the payload checks off, a replay still compares the value of a signal, so an invocation whose codec encrypts cannot get past it. Public upstream, a [fix](https://github.com/restatedev/sdk-shared-core/pull/136) is open. |
 
 ### Bugs in the code around them
 
