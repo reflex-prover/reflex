@@ -13,9 +13,6 @@ under `cases/` and has the scripts that check it:
 [mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported) and
 [snow-ported](https://github.com/reflex-prover/snow-ported).
 
-`snow-ported` is private until its finding is public. Clones and CI skip it, and nothing else here needs it. Those with access
-fetch it with `git submodule update --init --checkout cases/snow-ported`.
-
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
 | [raft-rs](https://github.com/tikv/raft-rs) | Raft core: elections, replication, membership, snapshots, restart | Raft; safety and read output | 8 | [summary](ghost-log/raftrs/verification-summary.md), [findings](ghost-log/raftrs/findings.md) | ReFlex team |
@@ -70,7 +67,7 @@ been reviewed by a person.
 The seven MongoDB driver findings were reproduced on the unmodified driver, at the pinned commit and at its head. The proof covers the corrected port, which fixes all but F5. F1 is a known issue
 ([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)) that upstream closed without a change to the driver's code. All seven are reported and open. The specification has not been reviewed by a person.
 
-The snow case has one undisclosed security finding, F1, so its repository is private and the links to it work only for those with access. The proof covers the corrected port. The specification has not been
+The snow finding, F1, is in the newest release, 0.10.3, and has not been reported. We know of no way to use it ([details](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md)). The proof covers the corrected port. The specification has not been
 reviewed by a person.
 
 ### Bugs in the verified components
@@ -173,7 +170,7 @@ reviewed by a person.
 | MongoDB driver | F5 | The logical session timeout of the topology is only ever lowered, while the standard asks for the least of the present servers (not fixed in the port). [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
 | MongoDB driver | F6 | A seed given as `ServerAddress::Tcp` with a capital letter is never matched to its replies and stays Unknown. Every operation then times out. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1933), open. |
 | MongoDB driver | F7 | A reply with `isWritablePrimary: false` and `ismaster: true` counts as a primary's, against the standard. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
-| snow | F1 | Undisclosed security finding. |
+| snow | F1 | A handshake message that fails after its static key was encrypted encrypts that key again under the same key and nonce when it is written once more. The text is the same both times. |
 
 ### Bugs in the code around them
 

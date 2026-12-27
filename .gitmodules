@@ -13,4 +13,3 @@
 [submodule "cases/snow-ported"]
 	path = cases/snow-ported
 	url = https://github.com/reflex-prover/snow-ported.git
-	update = none
