@@ -8,7 +8,8 @@ found. To add a system you verified, see [Add your system](#add-your-system).
 These components share the ReFlex crate, except those whose case is in its own repository. Such a repository is mounted
 under `cases/` and has the scripts that check it:
 [kube-rs-ported](https://github.com/reflex-prover/kube-rs-ported) and
-[snow-ported](https://github.com/reflex-prover/snow-ported).
+[snow-ported](https://github.com/reflex-prover/snow-ported). The last is private until its finding is public. Clones and CI skip it, and nothing
+else here needs it. Those with access fetch it with `git submodule update --init --checkout cases/snow-ported`.
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -47,8 +48,8 @@ proof rejects 5.3.0's behavior for each of them and covers the corrected port
 ([witnesses and fixes](https://github.com/reflex-prover/kube-rs-ported/blob/main/docs/ghost-log/kube/findings.md)). KUBE-03 needs a server that refuses a watch request with HTTP 410,
 which the stock kube-apiserver does not do.
 
-The snow finding is in the pinned commit and at upstream's head, and the proof covers the corrected port. It may matter for security and has not been reported upstream, so the
-[findings](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md) hold its details back. The specification has not been reviewed by a person.
+The snow case has one undisclosed security finding, F1, so its repository is private and the links to it work only for those with access. The proof covers the corrected port. The specification has not been
+reviewed by a person.
 
 ### Bugs in the verified components
 
@@ -123,7 +124,7 @@ The snow finding is in the pinned commit and at upstream's head, and the proof c
 | kube-rs | KUBE-01 | The watcher skips a watch event that the client cannot decode and keeps the watch open. A streaming initial sync then becomes ready without the object, a streaming relist drops an object that still exists, and a live watch resumes past a lost update or deletion (live case: [Issue #1280](https://github.com/kube-rs/kube/issues/1280), closed). |
 | kube-rs | KUBE-02 | That decode failure is reported as an API error with an all-default `Status` (code 0), and the serde error is lost. Open [PR #2197](https://github.com/kube-rs/kube/pull/2197) names the cause for another code path. |
 | kube-rs | KUBE-03 | A watch restart refused with HTTP 410 is retried at the same `resourceVersion` for as long as the server answers 410, with no relist ([Issue #2158](https://github.com/kube-rs/kube/issues/2158); [PR #2191](https://github.com/kube-rs/kube/pull/2191)). |
-| snow | F1 | Not reported upstream yet; details held back. |
+| snow | F1 | Undisclosed security finding. |
 
 ### Bugs in the code around them
 
