@@ -314,6 +314,19 @@ pub struct PushSite {
     pub element: String,
 }
 
+/// Tracks an indexed read from an Arc-wrapped `Vec<u64>` field, e.g.
+/// `history[version - 1]`, so we can emit `lemma_seq_index_value(source@, idx)`
+/// in the proof block. The concrete value `field[idx]` maps, under the Seq view
+/// and the `|i, x: u64| x as int` map, to the abstract element at `idx`, which
+/// Verus does not derive automatically.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeqIndexSite {
+    /// The view of the source Vec field, e.g. "s.history@".
+    pub source_view: String,
+    /// The abstract (int) index expression, e.g. "*version - 1".
+    pub index_int: String,
+}
+
 /// Analysis of what proof helpers a function body needs.
 /// Used when `generate_proofs` is enabled to determine which
 /// lemma calls and broadcast uses to emit in proof blocks.
@@ -333,12 +346,22 @@ pub struct ProofNeeds {
     pub has_vec_push: bool,
     /// Specific push sites with source vec and element info
     pub push_sites: Vec<PushSite>,
+    /// Indexed reads from Arc-wrapped Vec<u64> fields (need `lemma_seq_index_value`).
+    pub seq_index_sites: Vec<SeqIndexSite>,
     /// Map field names that have HashMap::new() assigned (need lemma_abstractify_empty_{prefix})
     pub map_field_empty_sites: Vec<String>,
     /// Tuple contains a VecLit with message-type elements — needs `assert(result.N@.map(...) =~= ...)`
     /// Each entry is (tuple_index, element_count, element_type_name).
     /// element_type_name is the concrete type (e.g., "CTPCMessage") extracted from variant paths.
     pub tuple_vec_lit_sites: Vec<(usize, usize, Option<String>)>,
+    /// Tuple contains a conditional message vector:
+    /// `if cond { vec![..] } else { vec![..] }` (a send that happens on only one
+    /// branch, e.g. CRAQ's TailCommit acking only when it has a predecessor).
+    /// A flat `=~=` assert is wrong — each branch has its own length — so the
+    /// proof must be `if cond { assert ... } else { assert ... }`.
+    /// Each entry is (tuple_index, printed_condition, then_count, else_count,
+    /// element_type_name).
+    pub tuple_cond_vec_lit_sites: Vec<(usize, String, usize, usize, Option<String>)>,
     /// Body has an If/Else where some branches return Tuple (with VecLit) and others return
     /// a Call (sub-action delegation). When true, global proof assertions are incorrect —
     /// inline branch-local proofs are needed instead.
@@ -353,8 +376,10 @@ impl ProofNeeds {
             || !self.remove_sites.is_empty()
             || self.has_empty_vec
             || self.has_vec_push
-            || !self.map_field_empty_sites.is_empty()
             || !self.tuple_vec_lit_sites.is_empty()
+            || !self.tuple_cond_vec_lit_sites.is_empty()
+            || !self.map_field_empty_sites.is_empty()
+            || !self.seq_index_sites.is_empty()
     }
 
     /// Scan an ExecExpr tree to determine what proof helpers are needed.
@@ -404,6 +429,7 @@ impl ProofNeeds {
                 //   Let { "mut __X" = clone_hashset(&s.field) }
                 //   __X.remove(element)
                 self.scan_block_for_mutation_sites(stmts);
+                self.scan_block_for_seq_index_sites(stmts);
                 for stmt in stmts {
                     self.scan_expr(stmt);
                 }
@@ -468,6 +494,38 @@ impl ProofNeeds {
                             }
                         });
                         self.tuple_vec_lit_sites.push((idx, elems.len(), elem_type));
+                    }
+                    // Conditional message vector: `if cond { vec![..] } else { vec![..] }`.
+                    // A send that fires on only one branch. Record the condition and
+                    // both branch lengths so the proof can be branch-aware.
+                    if let ExecExpr::If {
+                        cond,
+                        then_branch,
+                        else_branch: Some(else_branch),
+                    } = e
+                    {
+                        if let (ExecExpr::VecLit(then_elems), ExecExpr::VecLit(else_elems)) =
+                            (then_branch.as_ref(), else_branch.as_ref())
+                        {
+                            let find_ty = |elems: &[ExecExpr]| {
+                                elems.iter().find_map(|el| match el {
+                                    ExecExpr::Var(name) | ExecExpr::Struct { name, .. } => {
+                                        name.split("::").next().map(|s| s.to_string())
+                                    }
+                                    _ => None,
+                                })
+                            };
+                            let elem_type = find_ty(then_elems).or_else(|| find_ty(else_elems));
+                            let mut printer = crate::printer::Printer::default();
+                            let cond_str = printer.print_expr_to_string(cond);
+                            self.tuple_cond_vec_lit_sites.push((
+                                idx,
+                                cond_str,
+                                then_elems.len(),
+                                else_elems.len(),
+                                elem_type,
+                            ));
+                        }
                     }
                 }
                 for e in exprs {
@@ -623,6 +681,99 @@ impl ProofNeeds {
 
             // Detect: __X.remove(element) or __X.push(element)
             self.scan_stmt_for_mutations(stmt, &tmp_to_source);
+        }
+    }
+
+    /// Detect indexed reads from an Arc-wrapped Vec<u64> field.
+    ///
+    /// The transpiler lowers `history[idx]` on an Arc-wrapped Vec into a block
+    /// binding a reference then indexing and cloning:
+    /// ```ignore
+    /// { let __arc_ref = &*s.history; __arc_ref[index].clone() }
+    /// ```
+    /// The concrete value `history[index]` under the Seq view and the
+    /// `|i, x: u64| x as int` map is the abstract element at `index`; Verus does
+    /// not derive this on its own, so we record a proof site and later emit
+    /// `lemma_seq_index_value(source@, index_int)`.
+    fn scan_block_for_seq_index_sites(&mut self, stmts: &[ExecExpr]) {
+        if stmts.len() < 2 {
+            return;
+        }
+        // First statement: let __arc_ref = &*s.field
+        let ref_var = match &stmts[0] {
+            ExecExpr::Let { pattern, value, .. } => {
+                let source = match value.as_ref() {
+                    ExecExpr::Unary { op, expr } if op == "&" => Self::extract_field_source(expr),
+                    _ => None,
+                };
+                match source {
+                    Some(src) => (pattern.clone(), src),
+                    None => return,
+                }
+            }
+            _ => return,
+        };
+        // Second (or later) statement: __arc_ref[index].clone()
+        for stmt in &stmts[1..] {
+            if let ExecExpr::Clone(inner) = stmt {
+                if let ExecExpr::MethodCall {
+                    receiver,
+                    method,
+                    args,
+                } = inner.as_ref()
+                {
+                    if method == "index" && args.len() == 1 {
+                        if let ExecExpr::Var(rv) = receiver.as_ref() {
+                            if *rv == ref_var.0 {
+                                // The index is cast as usize in exec code; in proof
+                                // context we need the abstract int index.
+                                let idx_int = Self::index_expr_to_proof_int(&args[0]);
+                                self.seq_index_sites.push(SeqIndexSite {
+                                    source_view: format!("{}@", ref_var.1),
+                                    index_int: idx_int,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Convert a Vec index ExecExpr into an abstract int expression for proofs.
+    /// The exec code casts to usize (e.g. `(*version - 1) as usize`); the proof
+    /// needs the index in the int domain that the spec uses, i.e.
+    /// `(*version as int) - 1` rather than the u64 arithmetic `(*version - 1) as
+    /// int`. This matches `s.history[version - 1]` in the abstract spec, where
+    /// `version` is an `int` and the subtraction is `int` subtraction.
+    fn index_expr_to_proof_int(expr: &ExecExpr) -> String {
+        match expr {
+            // Strip the usize/u64 cast the exec index introduces.
+            ExecExpr::Cast(inner, _) => Self::index_expr_to_proof_int(inner),
+            ExecExpr::Binary { lhs, op, rhs } => format!(
+                "({} {} {})",
+                Self::index_expr_to_proof_int(lhs),
+                op,
+                Self::index_expr_to_proof_int(rhs)
+            ),
+            ExecExpr::Unary { op, expr } => {
+                if op == "*" {
+                    // Deref a u64 `&u64` parameter and cast to int:
+                    // `*version` (u64) -> `(*<name> as int)`.
+                    format!("(*{} as int)", Self::index_expr_to_proof_int(expr))
+                } else {
+                    format!("{}{}", op, Self::index_expr_to_proof_int(expr))
+                }
+            }
+            ExecExpr::Var(name) => {
+                // A bare variable in the index (e.g. a u64 loop/bind value).
+                name.clone()
+            }
+            ExecExpr::Literal(lit) => lit.clone(),
+            _ => {
+                // Fallback: best effort via the generic proof-arg renderer.
+                Self::expr_to_proof_arg(expr)
+            }
         }
     }
 
@@ -925,6 +1076,21 @@ impl ProofNeeds {
             });
         }
 
+        // Emit `lemma_seq_index_value(source@, index)` for indexed reads from
+        // Arc-wrapped Vec<u64> fields. This lets Verus conclude that the
+        // concrete element read (`Vec<u64>[idx]`) maps, under the Seq view and
+        // the `|i, x: u64| x as int` map, to the abstract element at `idx`.
+        for site in &self.seq_index_sites {
+            stmts.push(ExecExpr::Call {
+                func: "lemma_seq_index_value".to_string(),
+                args: vec![
+                    ExecExpr::Var(site.source_view.clone()),
+                    // `index_int` is already in the abstract int domain.
+                    ExecExpr::Var(site.index_int.clone()),
+                ],
+            });
+        }
+
         // Emit lemma_abstractify_empty_{prefix}(result.field) for map_fields with HashMap::new()
         for field_name in &self.map_field_empty_sites {
             if let Some((_exec_type, prefix, _val_type)) = map_fields.get(field_name) {
@@ -1009,6 +1175,42 @@ impl ProofNeeds {
                 // (Verus can usually verify this automatically)
                 let assertion = format!("result.{}@.len() == 0", idx);
                 stmts.push(ExecExpr::Assert(Box::new(ExecExpr::Var(assertion))));
+            }
+        }
+
+        // Branch-aware assertions for conditional message vectors
+        // (`if cond { vec![..] } else { vec![..] }`). Each branch has its own
+        // length, so the view-equality must be proved under the matching guard:
+        //   if cond { assert(result.N@.map(..) =~= <then seq>); }
+        //   else    { assert(result.N@.map(..) =~= <else seq>); }
+        // A flat assertion would name an out-of-range index in the empty branch.
+        for (idx, cond_str, then_n, else_n, elem_type) in &self.tuple_cond_vec_lit_sites {
+            if let Some(type_name) = elem_type {
+                let build_seq = |count: usize| -> String {
+                    if count == 0 {
+                        "Seq::empty()".to_string()
+                    } else if count == 1 {
+                        format!("Seq::empty().push(result.{}@[0]@)", idx)
+                    } else {
+                        let elems: Vec<String> = (0..count)
+                            .map(|i| format!("result.{}@[{}]@", idx, i))
+                            .collect();
+                        format!("seq![{}]", elems.join(", "))
+                    }
+                };
+                let mk_assert = |count: usize| {
+                    ExecExpr::Block(vec![ExecExpr::Assert(Box::new(ExecExpr::Var(format!(
+                        "result.{}@.map(|i: int, p: {}| p@) =~= {}",
+                        idx,
+                        type_name,
+                        build_seq(count)
+                    ))))])
+                };
+                stmts.push(ExecExpr::If {
+                    cond: Box::new(ExecExpr::Var(cond_str.clone())),
+                    then_branch: Box::new(mk_assert(*then_n)),
+                    else_branch: Some(Box::new(mk_assert(*else_n))),
+                });
             }
         }
 
@@ -12572,6 +12774,37 @@ impl Translator {
     ///
     /// Excludes outputs that have already been bound (e.g., by helper calls).
     /// Returns: (Vec of output expressions with their param name, Vec of other expressions)
+    /// If `expr` is `out == rhs` (either order) for an output parameter that is
+    /// not excluded, return `(out, rhs)`. A single-element `&&&` conjunction
+    /// wrapping the equality is unwrapped, so an `if` branch written as one
+    /// conjunct is handled too.
+    fn match_output_eq<'e>(
+        &self,
+        expr: &'e Expr,
+        ctx: &TransformContext,
+        exclude_outputs: &HashSet<String>,
+    ) -> Option<(String, &'e Expr)> {
+        let (lhs, rhs) = match expr {
+            Expr::Eq(l, r) => (l.as_ref(), r.as_ref()),
+            Expr::Conjunction(v) if v.len() == 1 => match &v[0] {
+                Expr::Eq(l, r) => (l.as_ref(), r.as_ref()),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        if let Expr::Ident(name) = lhs {
+            if ctx.is_output(name) && !exclude_outputs.contains(name) {
+                return Some((name.clone(), rhs));
+            }
+        }
+        if let Expr::Ident(name) = rhs {
+            if ctx.is_output(name) && !exclude_outputs.contains(name) {
+                return Some((name.clone(), lhs));
+            }
+        }
+        None
+    }
+
     fn categorize_output_assignments_with_exclusions(
         &self,
         exprs: &[Expr],
@@ -12582,6 +12815,39 @@ impl Translator {
         let mut other_exprs: Vec<ExecExpr> = Vec::new();
 
         for expr in exprs {
+            // A conditional output assignment:
+            //   if cond { out == A } else { out == B }
+            // assigns `out = if cond { A } else { B }`. Without this the whole
+            // conjunct is skipped and the output (e.g. `sent_packets`) is dropped,
+            // so an action that sends a message only on one branch generates a
+            // body that omits the message vector entirely (issue #44, bug 1).
+            if let Expr::If {
+                cond,
+                then_branch,
+                else_branch: Some(else_branch),
+            } = expr
+            {
+                if let (Some((then_name, then_rhs)), Some((else_name, else_rhs))) = (
+                    self.match_output_eq(then_branch, ctx, exclude_outputs),
+                    self.match_output_eq(else_branch, ctx, exclude_outputs),
+                ) {
+                    if then_name == else_name {
+                        let cond_expr = self.transform_expr(cond, ctx)?;
+                        let then_expr = self.transform_expr(then_rhs, ctx)?;
+                        let else_expr = self.transform_expr(else_rhs, ctx)?;
+                        output_exprs.push((
+                            then_name,
+                            ExecExpr::If {
+                                cond: Box::new(cond_expr),
+                                then_branch: Box::new(then_expr),
+                                else_branch: Some(Box::new(else_expr)),
+                            },
+                        ));
+                        continue;
+                    }
+                }
+            }
+
             if let Expr::Eq(lhs, rhs) = expr {
                 // Check if LHS is an output parameter: s_ == expr or sent_packets == expr
                 if let Expr::Ident(name) = lhs.as_ref() {
@@ -13427,6 +13693,31 @@ impl Translator {
                         continue;
                     }
                 }
+
+                // None of the field-level conditional patterns matched. If both
+                // branches assign the same *direct* output (e.g. `sent_packets`),
+                // keep the whole `if` as an other-expr so the direct-output
+                // handler further below turns it into `out = if cond { A } else
+                // { B }`. Without this the conjunct is dropped here and an action
+                // that sends a message on only one branch never emits its message
+                // vector (issue #44, bug 1). Any other unmatched `if` keeps the
+                // previous behaviour of being dropped.
+                if let Expr::If {
+                    then_branch,
+                    else_branch: Some(else_branch),
+                    ..
+                } = expr
+                {
+                    let empty = HashSet::new();
+                    if let (Some((then_name, _)), Some((else_name, _))) = (
+                        self.match_output_eq(then_branch, ctx, &empty),
+                        self.match_output_eq(else_branch, ctx, &empty),
+                    ) {
+                        if then_name == else_name {
+                            other_exprs.push(expr.clone());
+                        }
+                    }
+                }
             }
             // Pattern 7: Implication group for conditional field assignment
             // (condition ==> output.field is Variant) for multiple conditions
@@ -13791,6 +14082,38 @@ impl Translator {
                 if let Expr::Ident(name) = &expr {
                     if !ctx.is_input(name) && !ctx.is_output(name) {
                         continue;
+                    }
+                }
+
+                // A conditional output assignment left over beside a struct:
+                //   if cond { out == A } else { out == B }
+                // Here `out` is a direct output (e.g. `sent_packets`), not an
+                // `s_.field`, so the field-assignment patterns above do not
+                // catch it and it lands in `other_exprs`. Emit it as the output
+                // value `if cond { A } else { B }` so the action returns the
+                // message vector, not just the post-state (issue #44, bug 1).
+                if let Expr::If {
+                    cond,
+                    then_branch,
+                    else_branch: Some(else_branch),
+                } = &expr
+                {
+                    let empty = HashSet::new();
+                    if let (Some((then_name, then_rhs)), Some((else_name, else_rhs))) = (
+                        self.match_output_eq(then_branch, ctx, &empty),
+                        self.match_output_eq(else_branch, ctx, &empty),
+                    ) {
+                        if then_name == else_name {
+                            let cond_expr = self.transform_expr(cond, ctx)?;
+                            let then_expr = self.transform_expr(then_rhs, ctx)?;
+                            let else_expr = self.transform_expr(else_rhs, ctx)?;
+                            results.push(ExecExpr::If {
+                                cond: Box::new(cond_expr),
+                                then_branch: Box::new(then_expr),
+                                else_branch: Some(Box::new(else_expr)),
+                            });
+                            continue;
+                        }
                     }
                 }
 

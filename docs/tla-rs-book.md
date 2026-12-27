@@ -288,21 +288,21 @@ the transpiler's Cargo dependencies, and Verus.
 
 ### Prerequisites
 
-The versions below are the versions pinned by the current CI workflow, not a
-promise that unrelated future releases will behave identically.
+Use the latest stable Verus release; 0.2026.08.02.b677dd5, which tla-rs once pinned,
+no longer compiles the crate.
 
-| Tool | Current tested version or role |
+| Tool | Version or role |
 |---|---|
 | Platform | Linux x86-64; CI verification runs on Ubuntu 24.04 |
-| Verus | `0.2026.08.02.b677dd5` |
-| Rust for that Verus release | `1.97.1` |
+| Verus | The latest stable release, installed as the [quick start](quickstart.md) does |
+| Rust for that Verus release | The toolchain named in the release's `version.json`; the quick start installs it |
 | Rust for the transpiler | A recent stable toolchain |
 | OpenSSL and pkg-config | Native identity generation and TLS; Ubuntu packages `libssl-dev pkg-config` |
 | Python and SCons | Needed only for the integrated build; on Ubuntu 24.04 use `sudo apt install scons` because system `pip` is PEP 668-managed |
 
-The pinned Verus Linux binary links against glibc 2.39, which is why the CI
-verification job uses Ubuntu 24.04. Download the matching Verus release, make
-its `verus` binary executable, and point `VERUS_PATH` at the binary itself:
+The Verus Linux binaries link against glibc 2.39, which is why CI verifies on
+Ubuntu 24.04. Install the latest stable release and its Rust toolchain as the
+[quick start](quickstart.md) does, and point `VERUS_PATH` at the binary itself:
 
 ```bash
 export VERUS_PATH=/absolute/path/to/verus/verus
@@ -2143,7 +2143,7 @@ be misconfigured, and the OS-facing runtime is a trusted boundary.
 
 ### Build the native service tools
 
-Install the pinned Rust/Verus toolchain from Chapter 2, plus `pkg-config` and
+Install Verus and its Rust toolchain as in Chapter 2, plus `pkg-config` and
 OpenSSL development headers (`libssl-dev` on Ubuntu). `VERUS_PATH` names the
 Verus executable, not its directory.
 
@@ -2899,7 +2899,7 @@ or a proof of the entire deployment stack. Plan around these boundaries:
 | Some mature protocol/refinement paths still have explicit assumptions or special generation configuration | Scope claims to the modules actually checked and audit each boundary |
 | Native host scheduling, marshalling, networking, clocks, files, and OS behavior are not automatically covered by action contracts | Test them and describe them as trusted unless a specific refinement theorem covers them |
 | The native workload client supports five of the ten server protocols | Add a protocol-specific client before claiming functional end-to-end coverage for another selector |
-| The maintained integrated path is Linux x86-64 with direct Rust linkage and the pinned CI toolchain | Treat other platforms/tool versions as new validation work |
+| The maintained integrated path is Linux x86-64 with direct Rust linkage and the latest stable Verus with its Rust toolchain | Treat other platforms/tool versions as new validation work |
 
 ### Report a reproducible failure
 
@@ -3314,10 +3314,9 @@ and evidence-drift review.
 ### Two Rust toolchains
 
 The transpiler is an ordinary Rust 2021 Cargo package and is built with a recent stable
-toolchain. Verus verification uses the Rust version against which the pinned Verus
-release was built. At the time of this draft, CI pins Verus
-`0.2026.08.02.b677dd5` and Rust `1.97.1`. Treat `.github/workflows/ci.yml` as
-authoritative when these values change.
+toolchain. Verus verification uses the Rust version against which the Verus
+release was built. Use the latest stable Verus release and the toolchain named in
+its `version.json`; the [quick start](quickstart.md) installs both.
 
 The other native build dependencies are OpenSSL, pkg-config, and optionally Python 3 with SCons. The current
 Verus release launcher requires a glibc 2.39 environment, so CI uses Ubuntu 24.04 for

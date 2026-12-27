@@ -10,6 +10,11 @@ are all rejected, and its documents state the scope and the trusted contracts
 ([what a finished case contains](docs/ghost-log/verification-guide.md)). Add it, and the bugs you
 found, to the [list of verified systems](docs/verified-systems.md#add-your-system).
 
+If the case has security bugs that are not public yet, keep it in a private repository. Its pull request
+can still be merged. It says how many undisclosed security findings there are, without describing them, and
+its submodule has `update = none` in `.gitmodules`, so that everyone can clone, build and test reflex
+without it ([private cases](docs/ghost-log/autonomous-case-prompt.md#private-cases)).
+
 ## Ground rules
 
 - Use the library's existing interfaces and lemmas where you can before adding a new proof mechanism.
@@ -33,7 +38,7 @@ Force pushes to `main` and deleting it are disabled.
 
 GitHub runs formatting, lints, the transpiler tests and the model checks on every pull request. The
 Verus verification of the whole crate takes about four CPU-hours, too long for every pull request on
-GitHub's runners. It runs there every night against the newest Verus release (the `Verus` workflow,
+GitHub's runners. It runs there every night against the newest rolling Verus build (the `Verus` workflow,
 which can also be started by hand). Before merging a change that touches verified code, a maintainer
 runs it on our server (`scripts/ci_local.sh`), and the result appears on the commit as `ci-local/*`
 statuses.
