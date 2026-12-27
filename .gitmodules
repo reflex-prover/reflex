@@ -11,3 +11,7 @@
 [submodule "cases/mongo-rust-driver-ported"]
 	path = cases/mongo-rust-driver-ported
 	url = https://github.com/reflex-prover/mongo-rust-driver-ported.git
+[submodule "cases/snow-ported"]
+	path = cases/snow-ported
+	url = https://github.com/reflex-prover/snow-ported.git
+	update = none

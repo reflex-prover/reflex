@@ -35,10 +35,19 @@ LIB = 'src/protocol/ghost_log_io.rs'
 # does not check them; the case's own checks run this lint with --case.
 MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/src',
            'actix': 'cases/actix-http-ported/src',
-           'sdam': 'cases/mongo-rust-driver-ported/src'}
+           'sdam': 'cases/mongo-rust-driver-ported/src',
+           'snow': 'cases/snow-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
+    # every call of the application (`begin`), use of the cipher (`note`) and answer crosses here; a drawn key pair (`draw`) is in the
+    # host's ledger, as each use of the cipher is
+    'snow': {
+        'cases/snow-ported/src/ports/snow/journal.rs': dict(
+            wrappers=['begin', 'note', 'answer'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'begin': ['whole', 's_begins', 'payload_begins', 'send_begins', 'rekey_begins'], 'note': ['encrypt', 'rekey'],
+                     'answer': ['whole', 'write_done', 'send_ends', 'rekey_ends'], 'draw': ['write_e']}),
+    },
     # the two drivers (`serve.rs`, `ask.rs`) hand octets to the codec and its results to the caller through these. The names
     # are shared by the two journals, so `callers` covers both drivers
     'actix': {

@@ -9,11 +9,12 @@ These components share the ReFlex crate, except those whose case is in its own r
 under `cases/` and has the scripts that check it:
 [kube-rs-ported](https://github.com/reflex-prover/kube-rs-ported),
 [ureq-proto-ported](https://github.com/reflex-prover/ureq-proto-ported),
-[actix-http-ported](https://github.com/reflex-prover/actix-http-ported) and
-[mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported).
+[actix-http-ported](https://github.com/reflex-prover/actix-http-ported),
+[mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported) and
+[snow-ported](https://github.com/reflex-prover/snow-ported).
 
-`actix-http-ported` is private until its findings are public. Clones and CI skip it, and nothing else here needs it. Those with access
-fetch it with `git submodule update --init --checkout cases/actix-http-ported`.
+`actix-http-ported` and `snow-ported` are private until their findings are public. Clones and CI skip them, and nothing else here
+needs them. Those with access fetch one with `git submodule update --init --checkout cases/<name>`.
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -31,6 +32,7 @@ fetch it with `git submodule update --init --checkout cases/actix-http-ported`.
 | [ureq-proto](https://github.com/algesten/ureq-proto) | Corrected port of the HTTP/1.1 client call (`Call<State>`) at `057355af`; nine fixes | HTTP/1.1 framing (RFC 9112); the exact response body, no 1xx as the final response, reuse only when framing and `Connection` allow it | 9 | [summary](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/verification-summary.md), [findings](https://github.com/reflex-prover/ureq-proto-ported/blob/main/docs/ghost-log/ureq/findings.md) | ReFlex team |
 | [actix-http](https://github.com/actix/actix-web/tree/main/actix-http) | Corrected port of the HTTP/1 codec at `8b0126c9`: the server's reading side, and both directions of the client; twelve fixes | HTTP/1.1 framing (RFC 9112); the requests and bodies delivered are the parse of the stream, no body where there is none, reuse only when framing allows it | 12 | [summary](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/verification-summary.md), [findings](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/findings.md) | ReFlex team |
 | [MongoDB Rust driver](https://github.com/mongodb/mongo-rust-driver) | Corrected port of server discovery and selection at `fcbb705d`: the topology description, its updates, and one attempt of a selection; six fixes | MongoDB's published discovery and selection rules, and a replica set that elects primaries; the newest election never goes back, no stale primary, a write goes to the primary that was known when the operation looked | 7 | [summary](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/verification-summary.md), [findings](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/findings.md) | ReFlex team |
+| [snow](https://github.com/mcginty/snow) | Corrected port of one party's session at `0d4eb159`: the builder, the handshake and both transport modes; one fix | Noise Protocol Framework, revision 34; no key and nonce used for two encryptions, tokens in the order of the pattern, a refused call changes nothing | 1 | [summary](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/verification-summary.md), [findings](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -65,6 +67,9 @@ links to it work only for those with access. The specification has not been revi
 
 The seven MongoDB driver findings were reproduced on the unmodified driver, at the pinned commit and at its head. The proof covers the corrected port, which fixes all but F5. F1 is a known issue
 ([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)); the others have not been reported upstream. The specification has not been reviewed by a person.
+
+The snow case has one undisclosed security finding, F1, so its repository is private and the links to it work only for those with access. The proof covers the corrected port. The specification has not been
+reviewed by a person.
 
 ### Bugs in the verified components
 
@@ -159,6 +164,7 @@ The seven MongoDB driver findings were reproduced on the unmodified driver, at t
 | MongoDB driver | F5 | The logical session timeout of the topology is only ever lowered, while the standard asks for the least of the present servers (not fixed in the port). |
 | MongoDB driver | F6 | A seed given as `ServerAddress::Tcp` with a capital letter is never matched to its replies and stays Unknown. |
 | MongoDB driver | F7 | A reply with `isWritablePrimary: false` and `ismaster: true` counts as a primary's, against the standard. |
+| snow | F1 | Undisclosed security finding. |
 
 ### Bugs in the code around them
 

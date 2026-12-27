@@ -28,9 +28,10 @@ PORTS = os.path.join(HERE, '..', 'src', 'ports')
 MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube'),
            'ureq': os.path.join(HERE, '..', 'cases', 'ureq-proto-ported', 'src', 'ports', 'ureq'),
            'actix': os.path.join(HERE, '..', 'cases', 'actix-http-ported', 'src', 'ports', 'actix'),
-           'sdam': os.path.join(HERE, '..', 'cases', 'mongo-rust-driver-ported', 'src', 'ports', 'sdam')}
+           'sdam': os.path.join(HERE, '..', 'cases', 'mongo-rust-driver-ported', 'src', 'ports', 'sdam'),
+           'snow': os.path.join(HERE, '..', 'cases', 'snow-ported', 'src', 'ports', 'snow')}
 
-CASES = ['kube', 'ureq', 'actix', 'sdam', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -61,6 +62,10 @@ TABLE = {
     ('actix', 'client_log.rs', 'Journal.sent'): ('IO', 'octets for the server and results for the caller'),
     ('actix', 'client_log.rs', 'Journal.input'): ('IO', 'input crossings'),
     ('actix', 'client_log.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('snow', 'drive.rs', 'Party.journal'): ('H', 'the journal of the session (`journal.rs`): its log, the I/O records of its calls, encryptions and answers, and the ledger of what the host did'),
+    ('snow', 'hosts.rs', 'ToyRandom.licence'): ('CONC', 'the token with which this host writes in the ledger of what it did (`Noise/ledger.rs`)'),
+    ('snow', 'hosts.rs', 'ToyCipher.licence'): ('CONC', 'the same token'),
+    ('snow', 'hosts.rs', 'ToyResolver.licence'): ('CONC', 'the same token, for the objects it makes'),
     ('kube', 'coupling.rs', 'Journal.log'): ('H', 'reflector state transitions'),
     ('kube', 'coupling.rs', 'Journal.received'): ('IO', 'events delivered by the watcher'),
     ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),
