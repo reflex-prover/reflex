@@ -25,6 +25,12 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 CASES = {
+    # after a call the code forgets how it came to its keys: all but the phase is the log's
+    'snow': dict(
+        spec=('cases/snow-ported/src/protocol/Noise/session.rs', 'State'),
+        view=('cases/snow-ported/src/ports/snow/drive.rs', 'state'),
+        record_tie=('cases/snow-ported/src/ports/snow/drive.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output|draws)'),
     'kube': dict(
         spec=('cases/kube-rs-ported/src/protocol/Kube/mod.rs', 'State'),
         view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),

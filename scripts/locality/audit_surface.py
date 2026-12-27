@@ -17,6 +17,21 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import load, closure  # noqa: E402
 
 CASES = {
+    'snow': dict(
+        title='snow: a Noise session from its builder to its last message', port='lib::ports::snow',
+        instance=(), spec=('lib::protocol::Noise',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::snow::exec_bridge::theorem_exec_snow',
+                           'lib::protocol::Noise::safety::theorem_noise_safe'],
+        names=[('views', r'^view$|^arrow_Pattern_0$|^state$|^s$|^setup$|^setup_for$|^suite_for$|^refusal$|^name_of$|^modified$|^chosen$|^octets_of$|^pair_of$|^phase_held$|^wished$|^calls$|^ad_of$'),
+               ('coupling', r'^inv$|^ready$|^within$|^did$|^stands$|^holds$|^ok$|^state_match$|^gained$|^recorded$|^unchanged$|^as_was$|^mid$|^keys$|^splits$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^told$|^runs$|^op_at$|^op_did$|^shows$|^replies$|^safe$|^clauses$|^octets_apart$|^seals_in$|^answers$|^unfit$|^sound$|^fits$')],
+        modules={'types': 'obligations', 'resolvers': 'obligations', 'utils': 'views', 'constants': 'views', 'params': 'views', 'builder': 'views', 'handshakestate': 'coupling', 'symmetricstate': 'coupling',
+                 'cipherstate': 'coupling', 'journal': 'coupling', 'write_proof': 'coupling', 'read_proof': 'coupling', 'transport_proof': 'coupling', 'drive': 'bindings', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::snow::{m}', f'cases/snow-ported/src/ports/snow/{m}.rs', []) for m in ('exec_bridge', 'builder', 'handshakestate', 'transportstate', 'stateless_transportstate')],
+        host_traits=['lib::ports::snow::types::Random', 'lib::ports::snow::types::Dh', 'lib::ports::snow::types::Cipher', 'lib::ports::snow::types::Hash',
+                     'lib::ports::snow::resolvers::CryptoResolver'],
+        instance_types=['protocol::Noise::session::P'], trusted_kinds=[],
+    ),
     'kube': dict(
         title='kube-rs watcher (paginated and streaming lists), watch-line decoding and reflector',
         port='lib::ports::kube',

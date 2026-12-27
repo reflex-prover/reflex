@@ -55,6 +55,11 @@ from audit_surface import CASES, load, rel  # noqa: E402
 # required before and restated after). `growth`: the growth of the log. `send` / `recv`: IOMatch's halves, reached
 # from the postcondition.
 STEPS = {
+    # one step per public function of the three session objects; the journal is an argument
+    'snow': dict(entries=[(f'lib::ports::snow::{m}', f'cases/snow-ported/src/ports/snow/{m}.rs', []) for m in ('handshakestate', 'transportstate', 'stateless_transportstate')],
+        inv=r'::stands$', growth=['did', 'installs'],   # `did`: one call more, which `log_grows` is part of
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['write_message', 'read_message', 'set_psk'], take=['write_message', 'read_message', 'set_psk']),
     'kube': dict(entries=[
         ('lib::ports::kube::reflector::store', 'cases/kube-rs-ported/src/ports/kube/reflector/store.rs', ['apply_watcher_event'])],
         inv=r'::inv$', growth=['log_grows'],

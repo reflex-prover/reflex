@@ -25,9 +25,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORTS = os.path.join(HERE, '..', 'src', 'ports')
 # Cases kept in their own repository and mounted as submodules under cases/. Reflex's CI does not check
 # them: the case's own checks run this lint with --case.
-MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube')}
+MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube'),
+           'snow': os.path.join(HERE, '..', 'cases', 'snow-ported', 'src', 'ports', 'snow')}
 
-CASES = ['kube', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'snow', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -47,6 +48,10 @@ STRICT = {'raftrs': {'H', 'IO', 'K', 'MSG'}}
 
 # (case, file under the case's port, Struct.field) -> (kind, why)
 TABLE = {
+    ('snow', 'drive.rs', 'Party.journal'): ('H', 'the journal of the session (`journal.rs`): its log, the I/O records of its calls, encryptions and answers, and the ledger of what the host did'),
+    ('snow', 'hosts.rs', 'ToyRandom.licence'): ('CONC', 'the token with which this host writes in the ledger of what it did (`Noise/ledger.rs`)'),
+    ('snow', 'hosts.rs', 'ToyCipher.licence'): ('CONC', 'the same token'),
+    ('snow', 'hosts.rs', 'ToyResolver.licence'): ('CONC', 'the same token, for the objects it makes'),
     ('kube', 'coupling.rs', 'Journal.log'): ('H', 'reflector state transitions'),
     ('kube', 'coupling.rs', 'Journal.received'): ('IO', 'events delivered by the watcher'),
     ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),

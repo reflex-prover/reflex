@@ -1,3 +1,6 @@
 [submodule "cases/kube-rs-ported"]
 	path = cases/kube-rs-ported
 	url = https://github.com/reflex-prover/kube-rs-ported.git
+[submodule "cases/snow-ported"]
+	path = cases/snow-ported
+	url = https://github.com/reflex-prover/snow-ported.git
