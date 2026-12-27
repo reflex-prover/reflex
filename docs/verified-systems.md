@@ -13,8 +13,8 @@ under `cases/` and has the scripts that check it:
 [mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported) and
 [snow-ported](https://github.com/reflex-prover/snow-ported).
 
-`actix-http-ported` and `snow-ported` are private until their findings are public. Clones and CI skip them, and nothing else here
-needs them. Those with access fetch one with `git submodule update --init --checkout cases/<name>`.
+`snow-ported` is private until its finding is public. Clones and CI skip it, and nothing else here needs it. Those with access
+fetch it with `git submodule update --init --checkout cases/snow-ported`.
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -62,8 +62,10 @@ fixed six of them in 0.7.3; F6, F7 and F8 are open. The
 not been reviewed by a person.
 
 The twelve actix-http findings are in the pinned commit, and the proof covers the corrected port. Four of them, F1 to F3 and F12, were
-already public and are fixed at upstream's head. The other eight are undisclosed security findings, so the case's repository is private and the
-links to it work only for those with access. The specification has not been reviewed by a person.
+already public and are fixed at upstream's head. The other eight are also in actix-http 3.24.0. We did not report them, because actix's
+[`SECURITY.md`](https://github.com/actix/.github/blob/main/SECURITY.md) does not accept fully AI-generated reports; the
+[findings](https://github.com/reflex-prover/actix-http-ported/blob/main/docs/ghost-log/actix/findings.md) describe them. The specification has not
+been reviewed by a person.
 
 The seven MongoDB driver findings were reproduced on the unmodified driver, at the pinned commit and at its head. The proof covers the corrected port, which fixes all but F5. F1 is a known issue
 ([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)) that upstream closed without a change to the driver's code. All seven are reported and open. The specification has not been reviewed by a person.
@@ -156,7 +158,14 @@ reviewed by a person.
 | actix-http | F2 | A 2xx response to CONNECT is given a body by its header fields (PR #4601). |
 | actix-http | F3 | An HTTP/1.0 response that does not ask for it keeps the connection open (PR #4601). |
 | actix-http | F12 | An empty chunk from the caller writes the last chunk, so the rest of the request body is lost ([PR #4636](https://github.com/actix/actix-web/pull/4636)). |
-| actix-http | F4 to F11 | Undisclosed security findings. |
+| actix-http | F4 | `Transfer-Encoding` in an HTTP/1.0 response is ignored: `Content-Length` decides the body, and the connection is kept. |
+| actix-http | F5 | With `Transfer-Encoding: identity` and `Content-Length` in a response, the length decides and the connection is kept ([GHSA-h336](https://github.com/actix/actix-web/security/advisories/GHSA-h336-38jf-xhjx), whose fix left this out). |
+| actix-http | F6 | A streamed body in an HTTP/1.0 request is sent with chunked coding, which such a server may not know. |
+| actix-http | F7 | A 101 response with `Content-Length` is given a body, and the connection is kept. |
+| actix-http | F8 | `Connection: close` is lost if its line has an octet that is not text, so the connection is kept. |
+| actix-http | F9 | An `Upgrade: websocket` in an HTTP/1.0 request goes to the upgrade handler; it must be ignored. |
+| actix-http | F10 | The connection is kept after a 101 response to HEAD. |
+| actix-http | F11 | With `no_chunking`, a streamed request body goes out with no length, or past the length the caller gave. |
 | MongoDB driver | F1 | The driver compares setVersion before electionId for primaries from MongoDB 6.0 on, where the standard asks for the reverse. After a failover to a primary with a lower setVersion it refuses the new primary and sends writes to the old one ([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)). [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1931), open. |
 | MongoDB driver | F2 | When the only primary answers as a secondary, the topology still counts as having a primary, so members that only the other servers list are not found for a time. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1932), open. |
 | MongoDB driver | F3 | A session timeout of more than 2^64/60 minutes in a server's reply overflows: a panic in a build with overflow checks, a much smaller timeout without. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
