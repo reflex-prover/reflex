@@ -67,7 +67,7 @@ been reviewed by a person.
 The seven MongoDB driver findings were reproduced on the unmodified driver, at the pinned commit and at its head. The proof covers the corrected port, which fixes all but F5. F1 is a known issue
 ([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)) that upstream closed without a change to the driver's code. All seven are reported and open. The specification has not been reviewed by a person.
 
-The snow finding, F1, is in the newest release, 0.10.3, and has not been reported. We know of no way to use it ([details](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md)). The proof covers the corrected port. The specification has not been
+The snow finding, F1, is in the newest release, 0.10.3, and is reported ([#230](https://github.com/mcginty/snow/issues/230)). We know of no way to use it ([details](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md)). The proof covers the corrected port. The specification has not been
 reviewed by a person.
 
 ### Bugs in the verified components
