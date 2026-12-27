@@ -7,3 +7,4 @@
 [submodule "cases/actix-http-ported"]
 	path = cases/actix-http-ported
 	url = https://github.com/reflex-prover/actix-http-ported.git
+	update = none
