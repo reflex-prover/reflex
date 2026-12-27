@@ -144,8 +144,8 @@ The [verification guide](verification-guide.md) gives the full workflow:
 6. **Package the evidence.** Run the required verification and fidelity checks. Publish the review
    definitions, trusted assumptions, scope, commands, versions, and results together.
 
-To begin with the shared-core toy, run this from the repository root using an installed Verus binary
-and its matching Rust toolchain:
+To begin with the shared-core toy, run this from the repository root using the latest stable Verus and
+its matching Rust toolchain, installed as the [quick start](../quickstart.md) does:
 
 ```bash
 VERUS_BIN=/absolute/path/to/verus
