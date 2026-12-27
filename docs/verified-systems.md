@@ -66,7 +66,7 @@ already public and are fixed at upstream's head. The other eight are undisclosed
 links to it work only for those with access. The specification has not been reviewed by a person.
 
 The seven MongoDB driver findings were reproduced on the unmodified driver, at the pinned commit and at its head. The proof covers the corrected port, which fixes all but F5. F1 is a known issue
-([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)); the others have not been reported upstream. The specification has not been reviewed by a person.
+([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)) that upstream closed without a change to the driver's code. All seven are reported and open. The specification has not been reviewed by a person.
 
 The snow case has one undisclosed security finding, F1, so its repository is private and the links to it work only for those with access. The proof covers the corrected port. The specification has not been
 reviewed by a person.
@@ -157,13 +157,13 @@ reviewed by a person.
 | actix-http | F3 | An HTTP/1.0 response that does not ask for it keeps the connection open (PR #4601). |
 | actix-http | F12 | An empty chunk from the caller writes the last chunk, so the rest of the request body is lost ([PR #4636](https://github.com/actix/actix-web/pull/4636)). |
 | actix-http | F4 to F11 | Undisclosed security findings. |
-| MongoDB driver | F1 | The driver compares setVersion before electionId for primaries from MongoDB 6.0 on, where the standard asks for the reverse. After a failover to a primary with a lower setVersion it refuses the new primary and sends writes to the old one ([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)). |
-| MongoDB driver | F2 | When the only primary answers as a secondary, the topology still counts as having a primary, so members that only the other servers list are not found for a time. |
-| MongoDB driver | F3 | A session timeout of more than 2^64/60 minutes in a server's reply overflows: a panic in a build with overflow checks, a much smaller timeout without. |
-| MongoDB driver | F4 | A `lastWriteDate` near the ends of its range overflows the staleness of a secondary: a panic in a build with overflow checks; without them a stale secondary can count as fresh. |
-| MongoDB driver | F5 | The logical session timeout of the topology is only ever lowered, while the standard asks for the least of the present servers (not fixed in the port). |
-| MongoDB driver | F6 | A seed given as `ServerAddress::Tcp` with a capital letter is never matched to its replies and stays Unknown. |
-| MongoDB driver | F7 | A reply with `isWritablePrimary: false` and `ismaster: true` counts as a primary's, against the standard. |
+| MongoDB driver | F1 | The driver compares setVersion before electionId for primaries from MongoDB 6.0 on, where the standard asks for the reverse. After a failover to a primary with a lower setVersion it refuses the new primary and sends writes to the old one ([RUST-1081](https://jira.mongodb.org/browse/RUST-1081)). [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1931), open. |
+| MongoDB driver | F2 | When the only primary answers as a secondary, the topology still counts as having a primary, so members that only the other servers list are not found for a time. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1932), open. |
+| MongoDB driver | F3 | A session timeout of more than 2^64/60 minutes in a server's reply overflows: a panic in a build with overflow checks, a much smaller timeout without. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
+| MongoDB driver | F4 | A `lastWriteDate` near the ends of its range overflows the staleness of a secondary: a panic in a build with overflow checks; without them a stale secondary can count as fresh. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
+| MongoDB driver | F5 | The logical session timeout of the topology is only ever lowered, while the standard asks for the least of the present servers (not fixed in the port). [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
+| MongoDB driver | F6 | A seed given as `ServerAddress::Tcp` with a capital letter is never matched to its replies and stays Unknown. Every operation then times out. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1933), open. |
+| MongoDB driver | F7 | A reply with `isWritablePrimary: false` and `ismaster: true` counts as a primary's, against the standard. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
 | snow | F1 | Undisclosed security finding. |
 
 ### Bugs in the code around them
