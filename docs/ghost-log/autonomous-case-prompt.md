@@ -253,12 +253,46 @@ error payloads away, and it read references through the port's own state. So:
 | A premise on what a remote party sends, or a `requires` the real caller cannot meet | Not allowed. Premises may cover only the local caller, the clock, storage, trusted dependencies and the protocol's own stated fault bound |
 | Code that cannot be ported with the allowed changes | Move it to the host under a written contract, and name it in the claim |
 | A failure that looks like an upstream bug | Write a test that shows it on unmodified upstream at the pin and at upstream's head. Fix it in the port with the smallest change and the two controls from rule 6, and record it in `findings.md`. If no test shows it within a day, fix it anyway and label it "unwitnessed": it is not a bug |
-| A security bug that is not public: one an attacker might use (a lead the queue holds back counts), or one covered by upstream's `SECURITY.md` | The port's fix shows the bug too, so the case goes into a private repository ("Private cases"). Describe the bug there in full, with its witness, controls and logs. Finish the case as usual, and add `private` to its status and to the top of `HANDOFF.md`. In reflex, every mention reads `F<n>: undisclosed` |
+| A bug that might be a security bug | Treat it as an ordinary bug and describe it in full, unless it is high-risk ("Ordinary bug or security bug") |
+| A high-risk security bug that is not public | The port's fix shows the bug too, so the case goes into a private repository ("Private cases"). Describe the bug there in full, with its witness, controls and logs. Finish the case as usual, and add `private` to its status and to the top of `HANDOFF.md`. In reflex, every mention reads `F<n>: undisclosed` |
 | One obligation still failing after 4 approaches or 2 days | List it under "open obligations" and go on |
 | A case past twice its row's Effort, or blocked only by open obligations | Commit what is proved, write the claim with the open obligations named, and set the row to `stuck <commit>: <obligations>` |
 | Upstream does not build, or the network fails | Record "not run: <reason>", retry later, and do offline work meanwhile |
 
 A day is 8 hours of logged session time. A week is 5 days.
+
+### Ordinary bug or security bug
+
+Do not over-treat bugs as security bugs. Almost every bug a case finds is an ordinary one: it is described in full, and
+the case is public. Only a **high-risk** bug counts as a security bug here. It meets both conditions:
+
+- A test on unmodified upstream shows an attack. The attacker controls only what the component meets in ordinary use, such
+  as a peer's messages or a file, and the application uses the component as its documentation says.
+- The attack does serious harm to someone else: it runs code, corrupts memory, reveals a secret, gets past authentication or
+  access control, reads or changes another user's data, or stops a server with little effort.
+
+If you cannot show the attack, the bug is ordinary. These alone do not make one a security bug:
+
+- it breaks a standard, or a rule of good cryptography, and no way to use it is known;
+- it needs a peer that misbehaves and harms only its own connection, or an unusual use of the API;
+- upstream's `SECURITY.md` covers this kind of bug, or a similar one had an advisory;
+- the queue calls it a lead that is held back.
+
+State in `findings.md` what a bug can do and what it needs, and link similar advisories. In the pull request, name each
+finding that upstream might call a security bug, and say in one sentence why it is ordinary, so that a person can
+disagree.
+
+### Upstreams that refuse AI-generated reports
+
+Look for upstream's rule in `SECURITY.md`, `CONTRIBUTING.md`, an AI policy, and the same files of its organization's
+`.github` repository. If it does not accept AI-generated reports, we do not report the bugs. Say so at the top of
+`findings.md`, and in the case's paragraph in `docs/verified-systems.md`, with a link to the rule:
+
+> We did not report these to <project>: its [`SECURITY.md`](<link>) does not accept AI-generated reports.
+
+A rule against fully AI-generated reports counts, because ours are; say "fully" if the rule does. A rule that only asks to
+disclose the use of AI does not count. If upstream has no such rule, write only that the bugs have not been reported. For
+a private case, tell the user about the rule: a person can still write a report of their own.
 
 ## Finish a case
 
@@ -286,8 +320,9 @@ is the case's repository unless the case is private. Nothing is sent to the upst
 person's decision.
 
 1. **Public or private.** Look up each finding again: upstream's issues, pull requests, advisories and commits since the
-   pin. One that has become public is described like any other, with a link. If a security bug is left that is not public,
-   the case is private: follow "Private cases" as well. A bug that is no security bug does not make a case private.
+   pin. One that has become public is described like any other, with a link. If a high-risk security bug is left that is
+   not public, the case is private: follow "Private cases" as well. No other bug makes a case private. Read the text of
+   the published advisories, not only their titles.
 2. **Search what would be pushed.** Every commit of the case repository and of `work/<sys>-case` is pushed, not only the
    last. Search all of them for `$WORK` paths, personal details, credentials and compiled files, and those of
    `work/<sys>-case` also for anything that describes an undisclosed finding. If a commit has any, publish a single
@@ -306,14 +341,15 @@ person's decision.
 5. **The pull request** says what was verified, the claim with its assumptions, omissions and unproved clauses, the
    fixes in the port, the public findings, what ran (commits, commands, Verus version, counts, exit codes), what the
    case used (the total tokens and the number of subagent runs from `USAGE.md`, the days from `in progress` to `done`,
-   and what the total leaves out), and that nothing was reported upstream. Put its number in the row's status.
+   and what the total leaves out), and that nothing was reported upstream, with the reason if upstream refuses
+   AI-generated reports. Put its number in the row's status.
 6. **After opening it,** fix what reflex's CI rejects on the branch. Never merge it. Go on to the next row without
    waiting for a review, and at the start of each session answer review comments from the repository's maintainers with
    a commit.
 
 ### Private cases
 
-A case with a security bug that is not public is published like any other, except that its repository is private. People
+A case with a high-risk security bug that is not public is published like any other, except that its repository is private. People
 may know that it exists and that it has undisclosed bugs. They must not learn what those are, or where.
 
 - **The repository.** Create `reflex-prover/<sys>-ported` with `gh repo create --private`, and confirm that it is private
