@@ -10,6 +10,11 @@ are all rejected, and its documents state the scope and the trusted contracts
 ([what a finished case contains](docs/ghost-log/verification-guide.md)). Add it, and the bugs you
 found, to the [list of verified systems](docs/verified-systems.md#add-your-system).
 
+If the case has security bugs that are not public yet, keep it in a private repository. Its pull request
+can still be merged. It says how many undisclosed security findings there are, without describing them, and
+its submodule has `update = none` in `.gitmodules`, so that everyone can clone, build and test reflex
+without it ([private cases](docs/ghost-log/autonomous-case-prompt.md#private-cases)).
+
 ## Ground rules
 
 - Use the library's existing interfaces and lemmas where you can before adding a new proof mechanism.
