@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Lines of the trusted items of a port, read from the source.
 
-The items are the ones scripts/trusted_manifest_lint.py finds (same detection): an `external_body`
+The items are the ones scripts/trusted_manifest_lint.py finds, in the spellings the ports use (this script reads
+line by line, the lint also finds others, such as `assume (..)`): an `external_body`
 function, an `assume_specification`, an `uninterp spec fn`, a function whose body is `admit()`, an
 `assume(..)`, an `unsafe impl`. For each one this script measures two things:
 
