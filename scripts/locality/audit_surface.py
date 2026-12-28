@@ -135,6 +135,26 @@ CASES = {
                            'client::recvresp', 'client::recvbody', 'client::redirect')],
         host_traits=['lib::ports::ureq::parser::HeadParser'], instance_types=['protocol::Http1::P'], trusted_kinds=[],
     ),
+    'forkchoice': dict(
+        title="Lighthouse's fork choice against the Fulu specification", port='lib::ports::forkchoice',
+        instance=(), spec=('lib::protocol::ForkChoice',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::forkchoice::claim::claim', 'lib::ports::forkchoice::claim::balances_of_state', 'lib::ports::forkchoice::claim::next_call', 'lib::ports::forkchoice::claim::left_can_go_on', 'lib::ports::forkchoice::claim::next_start', 'lib::ports::forkchoice::exec_bridge::theorem_exec_forkchoice', 'lib::protocol::ForkChoice::inv::lemma_one_reply']
+                          + ['lib::ports::forkchoice::published::' + f for f in (
+                              'views_fixed', 'block_fixed', 'inputs_fixed', 'calls_fixed', 'premise_fixed', 'operations_fixed', 'anchor_fixed',
+                              'answers_fixed', 'answers_settled', 'reasons_fixed', 'values_fixed', 'claim_fixed', 'pruned_fixed', 'failure_fixed', 'asked_fixed', 'call_fixed', 'stops_fixed', 'parts_fixed', 'node_fixed', 'kept_fixed', 'copy_fixed',
+                              'heard_fixed', 'run_fixed', 'behavior_fixed', 'host_fixed', 'stopped_fixed', 'balances_fixed', 'records_fixed')]
+                          + ['lib::protocol::ForkChoice::run::' + f for f in ('lemma_block_votes_count', 'lemma_import_keeps_votes')],
+        names=[('views', r'^view$|^state$|^chain$|^with_state$|^nats$|^has_slashings$|^op$|^block_op$|^happenings?$|^reply$|^counted_balances$|^counted$|^is$|^now$|^actions$|_explained$|^explained$|^local_target$'),
+               ('obligations', r'^local_ok$|^state_ok$|^calls_ok$|^in_registry$|^VALIDATOR_REGISTRY_LIMIT$|^DEFAULT_PRUNE_THRESHOLD$|^ok$|^failed$|^is_state_after$|^no_state$'),
+               ('coupling', r'^inv$|^state_match$|^blocks_match$|^did$|^couples$|^holds$|^host_holds$|^holds_but_justified$|^same_indices$|^s$|^stands$|^keeps$|^copies$|^pruned$|^tidy$|^rises$|^short_after_prune$|^time_stopped$|^block_stopped$|^import_failed$'),
+               ('bindings', r'^io_ok$|^calls$|^answers$|^says$|^refusal$|^refused_for$|^told$|^served_right$|^behaves$|^started$|^run_ok$|^run_told$|^handed_out$|^heard$|^failed_at$|^all_explained$')],
+        modules={'claim': 'obligations', 'published': 'views', 'journal': 'coupling', 'node': 'bindings', 'life': 'bindings', 'drive': 'bindings', 'exec_bridge': 'bindings', 'host': 'obligations', 'weights': 'coupling', 'proto_array': 'coupling',
+                 'proto_array_fork_choice': 'coupling', 'ssz_container': 'coupling', 'fork_choice': 'coupling', 'fork_choice_store': 'obligations'},
+        entries=[(f'lib::ports::forkchoice::{m}', f'cases/lighthouse-ported/src/ports/forkchoice/{m}.rs', []) for m in ('exec_bridge', 'drive')],
+        host_traits=['lib::ports::forkchoice::claim::HostContract', 'lib::ports::forkchoice::claim::StoreContract',
+                     'lib::ports::forkchoice::host::BeaconHost', 'lib::ports::forkchoice::fork_choice_store::ForkChoiceStore'],
+        instance_types=['protocol::ForkChoice::step::Fc'], trusted_kinds=[('platform', r'VERUS_layout_of_usize$')],
+    ),
     'pqsee': dict(
         title='PQSee capture streams', port='lib::ports::pqsee',
         instance=('lib::protocol::Pqsee::compose',), spec=('lib::protocol::Pqsee',), spec_generated=r'^arrow_',

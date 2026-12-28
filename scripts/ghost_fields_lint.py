@@ -30,9 +30,10 @@ MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'p
            'actix': os.path.join(HERE, '..', 'cases', 'actix-http-ported', 'src', 'ports', 'actix'),
            'sdam': os.path.join(HERE, '..', 'cases', 'mongo-rust-driver-ported', 'src', 'ports', 'sdam'),
            'snow': os.path.join(HERE, '..', 'cases', 'snow-ported', 'src', 'ports', 'snow'),
-           'restate': os.path.join(HERE, '..', 'cases', 'sdk-shared-core-ported', 'src', 'ports', 'restate')}
+           'restate': os.path.join(HERE, '..', 'cases', 'sdk-shared-core-ported', 'src', 'ports', 'restate'),
+           'forkchoice': os.path.join(HERE, '..', 'cases', 'lighthouse-ported', 'src', 'ports', 'forkchoice')}
 
-CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -92,6 +93,20 @@ TABLE = {
     ('sdam', 'contracts.rs', 'Plain.told'): ('COMP', "what the example host has said: the clock's readings and its choices"),
     ('sdam', 'contracts.rs', 'Plain.questions'): ('COMP', 'how often the example host has been asked for anything'),
     ('sdam', 'server_selection.rs', 'SelectedServer.address'): ('MSG', 'the address that the selected server is filed under'),
+    ('forkchoice', 'journal.rs', 'Journal.log'): ('H', 'the calls and what each did'),
+    ('forkchoice', 'journal.rs', 'Journal.received'): ('IO', 'calls in the log'),
+    ('forkchoice', 'journal.rs', 'Journal.sent'): ('IO', 'answers in the log'),
+    ('forkchoice', 'journal.rs', 'Journal.input'): ('IO', 'input crossings since the process started'),
+    ('forkchoice', 'journal.rs', 'Journal.output'): ('IO', 'output crossings since the process started'),
+    ('forkchoice', 'journal.rs', 'Journal.kept'): ('K', 'the log that the process started from'),
+    ('forkchoice', 'drive.rs', 'Ran.replies'): ('MSG', "the specification's reply for each answer of a run"),
+    ('forkchoice', 'drive.rs', 'Ran.run'): ('MSG', 'the finished run, in the form of the run model'),
+    ('forkchoice', 'drive.rs', 'Ran.ahead'): ('MSG', 'how many blocks the array held before the finalized one after each operation, read off the array'),
+    ('forkchoice', 'drive.rs', 'Next.trace'): ('MSG', 'the replies, the kept log and the run so far, handed from one operation to the next'),
+    ('forkchoice', 'contracts.rs', 'MemoryStore.chain'): ('K', "the memory host's configuration"),
+    ('forkchoice', 'contracts.rs', 'MemoryStore.verified'): ('COMP', 'the blocks that the memory host was told of'),
+    ('forkchoice', 'contracts.rs', 'MemoryHost.chain'): ('K', "the memory host's configuration"),
+    ('forkchoice', 'contracts.rs', 'SavedStore.balances'): ('MSG', 'the balances of the state that a copy names'),
     ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
     ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
     ('pqsee', 'coupling.rs', 'Journal.log'): ('H', 'one closed capture log per observer epoch'),

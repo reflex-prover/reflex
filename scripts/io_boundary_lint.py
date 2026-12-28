@@ -37,7 +37,8 @@ MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/
            'actix': 'cases/actix-http-ported/src',
            'sdam': 'cases/mongo-rust-driver-ported/src',
            'snow': 'cases/snow-ported/src',
-           'restate': 'cases/sdk-shared-core-ported/src'}
+           'restate': 'cases/sdk-shared-core-ported/src',
+           'forkchoice': 'cases/lighthouse-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
@@ -88,6 +89,12 @@ CASES = {
         'cases/sdk-shared-core-ported/src/ports/restate/vm_log.rs': dict(
             wrappers=['hear', 'flush'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
             callers={'hear': ['read_frame'], 'flush': ['take_output']}),
+    },
+    # every call is recorded with its answer, by the boundary function that made it
+    'forkchoice': {
+        'cases/lighthouse-ported/src/ports/forkchoice/journal.rs': dict(
+            wrappers=['answer'], fresh=['new', 'resume'], fields=['Journal.input', 'Journal.output'],
+            callers={'answer': ['start', 'resume', 'call', 'persist']}),
     },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(
