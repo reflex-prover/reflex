@@ -66,6 +66,12 @@ STEPS = {
         inv=r'::stands$', growth=['did', 'installs'],   # `did`: one call more, which `log_grows` is part of
         send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
         emit=['write_message', 'read_message', 'set_psk'], take=['write_message', 'read_message', 'set_psk']),
+    # the endpoint: every call of the host is a step, and `later` and `did` hold `log_grows`. Messages cross in `notify_input` and in `take_output`
+    'restate': dict(entries=[('lib::ports::restate::endpoint', 'cases/sdk-shared-core-ported/src/ports/restate/endpoint.rs', [])],
+        inv=r'endpoint::impl&%\d+::inv$', growth=['later', 'did'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['take_output'], take=['notify_input']),
     'kube': dict(entries=[
         ('lib::ports::kube::reflector::store', 'cases/kube-rs-ported/src/ports/kube/reflector/store.rs', ['apply_watcher_event'])],
         inv=r'::inv$', growth=['log_grows'],

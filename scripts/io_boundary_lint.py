@@ -36,7 +36,8 @@ LIB = 'src/protocol/ghost_log_io.rs'
 MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/src',
            'actix': 'cases/actix-http-ported/src',
            'sdam': 'cases/mongo-rust-driver-ported/src',
-           'snow': 'cases/snow-ported/src'}
+           'snow': 'cases/snow-ported/src',
+           'restate': 'cases/sdk-shared-core-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
@@ -81,6 +82,12 @@ CASES = {
         'cases/mongo-rust-driver-ported/src/ports/sdam/journal.rs': dict(
             wrappers=['record_action', 'hear', 'hand_out'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
             callers={'record_action': ['hear', 'hand_out', 'note'], 'hear': ['update_server'], 'hand_out': ['select_server']}),
+    },
+    # the endpoint hands the transport's messages to the state machine, and its output to the host, through these two
+    'restate': {
+        'cases/sdk-shared-core-ported/src/ports/restate/vm_log.rs': dict(
+            wrappers=['hear', 'flush'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'hear': ['read_frame'], 'flush': ['take_output']}),
     },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(

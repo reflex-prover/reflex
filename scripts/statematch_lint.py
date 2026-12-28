@@ -42,6 +42,11 @@ CASES = {
         view=('cases/snow-ported/src/ports/snow/drive.rs', 'state'),
         record_tie=('cases/snow-ported/src/ports/snow/drive.rs', 'state_match'),
         replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output|draws)'),
+    # the state of one attempt: all code. What an attempt sent, took and was told is in the log alone
+    'restate': dict(
+        spec=('cases/sdk-shared-core-ported/src/protocol/Restate/core.rs', 'Core'),
+        view=('cases/sdk-shared-core-ported/src/ports/restate/vm.rs', 'parts'),
+        record_tie=None, replay=r'(?!)', forbid=r'journal\.(log|received|sent|input|output|flushed)|\bsdk\('),
     'kube': dict(
         spec=('cases/kube-rs-ported/src/protocol/Kube/mod.rs', 'State'),
         view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),

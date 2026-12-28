@@ -13,3 +13,6 @@
 [submodule "cases/snow-ported"]
 	path = cases/snow-ported
 	url = https://github.com/reflex-prover/snow-ported.git
+[submodule "cases/sdk-shared-core-ported"]
+	path = cases/sdk-shared-core-ported
+	url = https://github.com/reflex-prover/sdk-shared-core-ported.git

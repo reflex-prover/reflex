@@ -68,6 +68,27 @@ CASES = {
                      'lib::ports::snow::resolvers::CryptoResolver'],
         instance_types=['protocol::Noise::session::P'], trusted_kinds=[],
     ),
+    'restate': dict(
+        title='restate sdk-shared-core, the state machine of one invocation: journal, replay and notifications', port='lib::ports::restate',
+        instance=(), spec=('lib::protocol::Restate',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::restate::exec_bridge::theorem_exec_restate',
+                           'lib::ports::restate::exec_bridge::theorem_exec_attempt',
+                           'lib::protocol::Restate::proto::theorem_model',
+                           'lib::ports::restate::contracts::stated_attempt', 'lib::ports::restate::contracts::stated_invocation']
+                          + ['lib::ports::restate::published::' + f for f in (
+                              'values_fixed', 'results_fixed', 'targets_fixed', 'commands_fixed_1', 'commands_fixed_2', 'command_fixed',
+                              'messages_fixed', 'futures_fixed', 'wf_fixed', 'endings_fixed', 'phase_fixed', 'parts_fixed', 'opts_fixed', 'asks_fixed', 'calls_fixed',
+                              'refusals_fixed', 'answers_fixed', 'outcomes_fixed', 'log_fixed', 'journal_fixed', 'action_fixed', 'endpoint_fixed', 'frames_fixed',
+                              'runs_fixed', 'premises_fixed')],
+        names=[('views', r'^m$|^cmd$|^models$|^phase$|^parts$|^core$|^out$|^opts$|^tree$|^fut$|^named$|^octets$|^keys$|^signal_arg$|^target_(args|of)$|^ask_of$|^issue$|^one$|^tries$|^ending$|^state_as$'),
+               ('obligations', r'^calls_ok$|^runtime_ok$|^timing_ok$|^net_ok$|^decides$|^pauses$'),
+               ('coupling', r'^inv$|^wf$|^did$|^later$|^acted$|^told$|^can$'),
+               ('bindings', r'^rx$|^has_sent$|^all_sent$|^senders_named$|^waiting$|^leaving$|^gained$|^all_gained$|^frames_read$|^read_as$|_it$|^read_taken$|^says_end$|^outcome_of$|^handles_of$|^refuses$|^refusal$|^reported$|^listened$|^stopped$'
+                            r'|^ask_done$|^read_done$|^tells_(end|await)$|^says_over$|^ends_once$|^last_error$|^taken_as$|^rated$|(^|_)bar$|^(void|unfit)_args$|^settles_run$|^tries_with$|^executes$|^failure_metadata$|^read_ends$')],
+        modules={'vm_log': 'coupling', 'endpoint': 'bindings', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::restate::{m}', f'cases/sdk-shared-core-ported/src/ports/restate/{m}.rs', []) for m in ('exec_bridge', 'endpoint')],
+        host_traits=['lib::ports::restate::runs::RetryPolicy'], instance_types=['protocol::Restate::proto::RestateP'], trusted_kinds=[],
+    ),
     'kube': dict(
         title='kube-rs watcher (paginated and streaming lists), watch-line decoding and reflector',
         port='lib::ports::kube',
