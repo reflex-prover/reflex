@@ -72,7 +72,7 @@ The seven MongoDB driver findings were reproduced on the unmodified driver, at t
 The snow finding, F1, is in the newest release, 0.10.3, and is reported ([#230](https://github.com/mcginty/snow/issues/230)). We know of no way to use it ([details](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md)). The proof covers the corrected port. The specification has not been
 reviewed by a person.
 
-The seven sdk-shared-core findings were reproduced on unmodified upstream at the pinned commit, which is also its head. The proof covers the corrected port. F1 and F7 were already public, and the other five are not reported.
+The seven sdk-shared-core findings were reproduced on unmodified upstream at the pinned commit, which is also its head. The proof covers the corrected port. F1 and F7 were already public, and the other five are reported and open.
 F3 and F4 may look like security bugs. We treat them as ordinary, because only the runtime can cause them and the harm shown is that the attempt fails ([details](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/findings.md)). That a replay sees the order of the live run
 is not proved for a program that does something else while an await is open. The specification has not been reviewed by a person.
 
@@ -178,11 +178,11 @@ is not proved for a program that does something else while an await is open. The
 | MongoDB driver | F7 | A reply with `isWritablePrimary: false` and `ismaster: true` counts as a primary's, against the standard. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
 | snow | F1 | A handshake message that fails after its static key was encrypted encrypts that key again under the same key and nonce when it is written once more. The text is the same both times. |
 | Restate sdk-shared-core | F1 | While a cancellation waits for the invocation ids of the child calls, an await for something else returns, so a replay can see the cancellation and a result in another order than the live run. [Reported by others](https://github.com/restatedev/sdk-shared-core/issues/132), a [fix](https://github.com/restatedev/sdk-shared-core/pull/134) is open. |
-| Restate sdk-shared-core | F2 | A program that ends while the journal still has commands gets 571, not 570. Not reported. |
-| Restate sdk-shared-core | F3 | If the completion for a child call's invocation id carries another kind of result, the VM panics. Only the runtime, or someone in its place, can send it. Not reported. |
-| Restate sdk-shared-core | F4 | A second start message in one stream resets the attempt: results that had arrived are lost, and it ends with 570 or a panic. Only the runtime, or someone in its place, can send it. Not reported. |
-| Restate sdk-shared-core | F5 | A second completion with the same id replaces the first if that was not taken yet. The documented runtime sends none. Not reported. |
-| Restate sdk-shared-core | F6 | The list of state keys has keys that this invocation has cleared, if the state map was complete. Not reported. |
+| Restate sdk-shared-core | F2 | A program that ends while the journal still has commands gets 571, not 570. [Reported](https://github.com/restatedev/sdk-shared-core/issues/138), open. |
+| Restate sdk-shared-core | F3 | If the completion for a child call's invocation id carries another kind of result, the VM panics. Only the runtime, or someone in its place, can send it. [Reported](https://github.com/restatedev/sdk-shared-core/issues/139), open. |
+| Restate sdk-shared-core | F4 | A second start message in one stream resets the attempt: results that had arrived are lost, and it ends with 570 or a panic. Only the runtime, or someone in its place, can send it. [Reported](https://github.com/restatedev/sdk-shared-core/issues/139), open. |
+| Restate sdk-shared-core | F5 | A second completion with the same id replaces the first if that was not taken yet. The documented runtime sends none. [Reported](https://github.com/restatedev/sdk-shared-core/issues/139), open. |
+| Restate sdk-shared-core | F6 | The list of state keys has keys that this invocation has cleared, if the state map was complete. [Reported](https://github.com/restatedev/sdk-shared-core/issues/137), open. |
 | Restate sdk-shared-core | F7 | With the payload checks off, a replay still compares the value of a signal, so an invocation whose codec encrypts cannot get past it. Public upstream, a [fix](https://github.com/restatedev/sdk-shared-core/pull/136) is open. |
 
 ### Bugs in the code around them
