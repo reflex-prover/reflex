@@ -11,8 +11,9 @@ under `cases/` and has the scripts that check it:
 [ureq-proto-ported](https://github.com/reflex-prover/ureq-proto-ported),
 [actix-http-ported](https://github.com/reflex-prover/actix-http-ported),
 [mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported),
-[snow-ported](https://github.com/reflex-prover/snow-ported) and
-[sdk-shared-core-ported](https://github.com/reflex-prover/sdk-shared-core-ported).
+[snow-ported](https://github.com/reflex-prover/snow-ported),
+[sdk-shared-core-ported](https://github.com/reflex-prover/sdk-shared-core-ported) and
+[lighthouse-ported](https://github.com/reflex-prover/lighthouse-ported).
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -32,6 +33,7 @@ under `cases/` and has the scripts that check it:
 | [MongoDB Rust driver](https://github.com/mongodb/mongo-rust-driver) | Corrected port of server discovery and selection at `fcbb705d`: the topology description, its updates, and one attempt of a selection; six fixes | MongoDB's published discovery and selection rules, and a replica set that elects primaries; the newest election never goes back, no stale primary, a write goes to the primary that was known when the operation looked | 7 | [summary](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/verification-summary.md), [findings](https://github.com/reflex-prover/mongo-rust-driver-ported/blob/main/docs/ghost-log/sdam/findings.md) | ReFlex team |
 | [snow](https://github.com/mcginty/snow) | Corrected port of one party's session at `0d4eb159`: the builder, the handshake and both transport modes; one fix | Noise Protocol Framework, revision 34; no key and nonce used for two encryptions, tokens in the order of the pattern, a refused call changes nothing | 1 | [summary](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/verification-summary.md), [findings](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md) | ReFlex team |
 | [Restate sdk-shared-core](https://github.com/restatedev/sdk-shared-core) | Corrected port of the state machine of one invocation (`CoreVM`) at `6037dc30`: journal, replay, notifications; seven fixes | Restate's service protocol; each result delivered once, a replay sees the order of the live run, a diverged replay writes nothing and ends with 570 | 7 | [summary](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/verification-summary.md), [findings](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/findings.md) | ReFlex team |
+| [Lighthouse](https://github.com/sigp/lighthouse) | Corrected port of the fork choice at `e619d062` (`proto_array` and `fork_choice`), for the forks up to Fulu; six fixes | Ethereum's consensus specifications at Fulu; each head, latest message and refusal is the one that the specification gives for a node that may drop blocks which finality has excluded, through any crashes | 6 | [summary](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/verification-summary.md), [findings](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -72,9 +74,13 @@ The seven MongoDB driver findings were reproduced on the unmodified driver, at t
 The snow finding, F1, is in the newest release, 0.10.3, and is reported ([#230](https://github.com/mcginty/snow/issues/230)). We know of no way to use it ([details](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md)). The proof covers the corrected port. The specification has not been
 reviewed by a person.
 
-The seven sdk-shared-core findings were reproduced on unmodified upstream at the pinned commit, which is also its head. The proof covers the corrected port. F1 and F7 were already public, and the other five are not reported.
+The seven sdk-shared-core findings were reproduced on unmodified upstream at the pinned commit, which is also its head. The proof covers the corrected port. F1 and F7 were already public, and the other five are reported and open.
 F3 and F4 may look like security bugs. We treat them as ordinary, because only the runtime can cause them and the harm shown is that the attempt fails ([details](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/findings.md)). That a replay sees the order of the live run
 is not proved for a program that does something else while an await is open. The specification has not been reviewed by a person.
+
+The six Lighthouse findings were reproduced on unmodified upstream, at the pinned commit and at its head of 2026-12-25, by calling the two crates and not on a whole beacon node. The proof covers the corrected port. F1 was already public, and the other five are not reported.
+F6 may look like a security bug, since a node without a head cannot follow the chain. We treat it as ordinary: it needs a finalized fork that the node had not seen, it ends with the slot, and no attack was shown ([details](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/findings.md)).
+Once the node has pruned a block, it refuses an attestation that names it, where the specification takes it, so its latest messages and its head can differ from the specification's text. For that case the property is not proved, and it does not hold upstream either. The specification has not been reviewed by a person.
 
 ### Bugs in the verified components
 
@@ -178,12 +184,18 @@ is not proved for a program that does something else while an await is open. The
 | MongoDB driver | F7 | A reply with `isWritablePrimary: false` and `ismaster: true` counts as a primary's, against the standard. [Reported](https://github.com/mongodb/mongo-rust-driver/issues/1934), open. |
 | snow | F1 | A handshake message that fails after its static key was encrypted encrypts that key again under the same key and nonce when it is written once more. The text is the same both times. |
 | Restate sdk-shared-core | F1 | While a cancellation waits for the invocation ids of the child calls, an await for something else returns, so a replay can see the cancellation and a result in another order than the live run. [Reported by others](https://github.com/restatedev/sdk-shared-core/issues/132), a [fix](https://github.com/restatedev/sdk-shared-core/pull/134) is open. |
-| Restate sdk-shared-core | F2 | A program that ends while the journal still has commands gets 571, not 570. Not reported. |
-| Restate sdk-shared-core | F3 | If the completion for a child call's invocation id carries another kind of result, the VM panics. Only the runtime, or someone in its place, can send it. Not reported. |
-| Restate sdk-shared-core | F4 | A second start message in one stream resets the attempt: results that had arrived are lost, and it ends with 570 or a panic. Only the runtime, or someone in its place, can send it. Not reported. |
-| Restate sdk-shared-core | F5 | A second completion with the same id replaces the first if that was not taken yet. The documented runtime sends none. Not reported. |
-| Restate sdk-shared-core | F6 | The list of state keys has keys that this invocation has cleared, if the state map was complete. Not reported. |
+| Restate sdk-shared-core | F2 | A program that ends while the journal still has commands gets 571, not 570. [Reported](https://github.com/restatedev/sdk-shared-core/issues/138), open. |
+| Restate sdk-shared-core | F3 | If the completion for a child call's invocation id carries another kind of result, the VM panics. Only the runtime, or someone in its place, can send it. [Reported](https://github.com/restatedev/sdk-shared-core/issues/139), open. |
+| Restate sdk-shared-core | F4 | A second start message in one stream resets the attempt: results that had arrived are lost, and it ends with 570 or a panic. Only the runtime, or someone in its place, can send it. [Reported](https://github.com/restatedev/sdk-shared-core/issues/139), open. |
+| Restate sdk-shared-core | F5 | A second completion with the same id replaces the first if that was not taken yet. The documented runtime sends none. [Reported](https://github.com/restatedev/sdk-shared-core/issues/139), open. |
+| Restate sdk-shared-core | F6 | The list of state keys has keys that this invocation has cleared, if the state map was complete. [Reported](https://github.com/restatedev/sdk-shared-core/issues/137), open. |
 | Restate sdk-shared-core | F7 | With the payload checks off, a replay still compares the value of a signal, so an invocation whose codec encrypts cannot get past it. Public upstream, a [fix](https://github.com/restatedev/sdk-shared-core/pull/136) is open. |
+| Lighthouse | F1 | Before Gloas, a validator's latest message is replaced by one of a later slot, where the specification asks for a later target epoch. A second attestation in the same epoch, which is slashable, can move the head until the slashing is processed. [Public upstream](https://github.com/sigp/lighthouse/issues/10089). |
+| Lighthouse | F2 | The latest message of a validator that has equivocated goes on changing. No head depends on it. Not reported. |
+| Lighthouse | F3 | A new block is compared with the head that was computed last in the slot, not with the head after the votes since then. It can get the proposer boost, or miss it, against the specification, and the head can differ until the slot ends. Not reported. |
+| Lighthouse | F4 | After a start from a checkpoint whose first slot was skipped, an attestation is taken that names the anchor as the target of an earlier epoch. No head depends on it. Not reported. |
+| Lighthouse | F5 | A node that restarts after its justified balances have changed, and before the next `get_head`, has wrong weights. The head can be wrong, and a later `get_head` can fail once. Not reported. |
+| Lighthouse | F6 | If finality excludes the boosted block and it or an ancestor of it is pruned in the same slot, `get_head` fails until the next slot. Not reported. |
 
 ### Bugs in the code around them
 

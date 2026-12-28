@@ -16,3 +16,6 @@
 [submodule "cases/sdk-shared-core-ported"]
 	path = cases/sdk-shared-core-ported
 	url = https://github.com/reflex-prover/sdk-shared-core-ported.git
+[submodule "cases/lighthouse-ported"]
+	path = cases/lighthouse-ported
+	url = https://github.com/reflex-prover/lighthouse-ported.git

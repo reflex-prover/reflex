@@ -63,6 +63,17 @@ CASES = {
         view=('cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', 'state'),
         record_tie=('cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', 'state_match'),
         replay=r'self\.journal\.state\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)|history'),
+    # one row for the store and one for its chain part; the port has no value for what the proof keeps in the log's form
+    'forkchoice': dict(
+        spec=('cases/lighthouse-ported/src/protocol/ForkChoice/store.rs', 'Store'),
+        view=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'state'),
+        record_tie=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    'forkchoice-chain': dict(
+        spec=('cases/lighthouse-ported/src/protocol/ForkChoice/store.rs', 'Chain'),
+        view=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'chain'),
+        record_tie=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'blocks_match'),
+        replay=r'self\.s\(\)\.chain\.{f}', forbid=r'journal\.(received|sent|input|output)'),
     'pqsee-tcp': dict(
         spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
         view=('src/ports/pqsee/coupling.rs', 'tcp_view'),
