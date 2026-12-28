@@ -19,3 +19,6 @@
 [submodule "cases/lighthouse-ported"]
 	path = cases/lighthouse-ported
 	url = https://github.com/reflex-prover/lighthouse-ported.git
+[submodule "cases/tough-ported"]
+	path = cases/tough-ported
+	url = https://github.com/reflex-prover/tough-ported.git

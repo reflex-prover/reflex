@@ -155,6 +155,21 @@ CASES = {
                      'lib::ports::forkchoice::host::BeaconHost', 'lib::ports::forkchoice::fork_choice_store::ForkChoiceStore'],
         instance_types=['protocol::ForkChoice::step::Fc'], trusted_kinds=[('platform', r'VERUS_layout_of_usize$')],
     ),
+    'tuf': dict(
+        title='tough: the client of The Update Framework', port='lib::ports::tuf',
+        instance=(), spec=('lib::protocol::Tuf',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::tuf::exec_bridge::theorem_exec_tuf', 'lib::ports::tuf::contracts::claim',
+                           'lib::protocol::Tuf::safety::theorem_safe']
+                          + [p for p in by if p.startswith('lib::ports::tuf::published::')],
+        names=[('views', r'^view$|^state$|^tree$|^kids$|^roles_kids$|^stored$|^file_says$|^ids$|^names$|^entries_map$|^doc_of$|^says$|^at$'),
+               ('coupling', r'^inv$|^state_match$|^follows$|^did$|^same$|^s$|^c$|^log$|^env$|^of$|^live$|^still$|^kept$|^tidy$|^plain$|^starts$|^quiet$|^root_files$'
+                            r'|^role_bytes$|^bytes_of$|^reserved$|^role_file$|^hash_of$|^state_of$|^took$|^gave$|^plus$|^on_disk$'),
+               ('bindings', r'^result$|^told$|^answered$|^given$|^progress$|^nothing$|^no_target$|^saved_one$|^one_saved$|^saved_as$|^more_out$|^only_files$'
+                            r'|^shipped_in$|^lax_in$|^cfg_of$|^msgs$|^files_of$|^read_right$|^own_datastore$|^target_of$|^consts_in$|^allowed$')],
+        modules={'coupling': 'coupling', 'exec_bridge': 'bindings', 'client': 'bindings', 'given': 'bindings'},
+        entries=[(f'lib::ports::tuf::{m}', f'cases/tough-ported/src/ports/tuf/{m}.rs', []) for m in ('exec_bridge', 'client', 'repository', 'cache', 'target_name')],
+        host_traits=['lib::ports::tuf::host::Host'], instance_types=['protocol::Tuf::client::P'], trusted_kinds=[],
+    ),
     'pqsee': dict(
         title='PQSee capture streams', port='lib::ports::pqsee',
         instance=('lib::protocol::Pqsee::compose',), spec=('lib::protocol::Pqsee',), spec_generated=r'^arrow_',
