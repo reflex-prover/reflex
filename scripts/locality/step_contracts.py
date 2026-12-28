@@ -94,6 +94,11 @@ STEPS = {
         inv=r'node::impl&%\d+::inv$', growth=['log_grows'],
         send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
         emit=['call', 'persist'], take=['call', 'persist']),
+    # one step per use of the API; `follows` holds `log_grows`
+    'tuf': dict(entries=[('lib::ports::tuf::client', 'cases/tough-ported/src/ports/tuf/client.rs', [])],
+        inv=r'::client::impl&%\d+::inv$', growth=['follows'],
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['step'], take=['step']),
     'pqsee': dict(entries=[
         ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],

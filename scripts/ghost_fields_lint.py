@@ -31,9 +31,10 @@ MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'p
            'sdam': os.path.join(HERE, '..', 'cases', 'mongo-rust-driver-ported', 'src', 'ports', 'sdam'),
            'snow': os.path.join(HERE, '..', 'cases', 'snow-ported', 'src', 'ports', 'snow'),
            'restate': os.path.join(HERE, '..', 'cases', 'sdk-shared-core-ported', 'src', 'ports', 'restate'),
-           'forkchoice': os.path.join(HERE, '..', 'cases', 'lighthouse-ported', 'src', 'ports', 'forkchoice')}
+           'forkchoice': os.path.join(HERE, '..', 'cases', 'lighthouse-ported', 'src', 'ports', 'forkchoice'),
+           'tuf': os.path.join(HERE, '..', 'cases', 'tough-ported', 'src', 'ports', 'tuf')}
 
-CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'tuf', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -107,6 +108,19 @@ TABLE = {
     ('forkchoice', 'contracts.rs', 'MemoryStore.verified'): ('COMP', 'the blocks that the memory host was told of'),
     ('forkchoice', 'contracts.rs', 'MemoryHost.chain'): ('K', "the memory host's configuration"),
     ('forkchoice', 'contracts.rs', 'SavedStore.balances'): ('MSG', 'the balances of the state that a copy names'),
+    ('tuf', 'coupling.rs', 'Journal.log'): ('H', 'what the client did'),
+    ('tuf', 'coupling.rs', 'Journal.input'): ('IO', 'files, cut-off files, failures and readings of the clock that came in'),
+    ('tuf', 'coupling.rs', 'Journal.before'): ('K', 'what the host had given before the client began'),
+    ('tuf', 'coupling.rs', 'Journal.asked'): ('K', 'what the host had been asked for before the client began'),
+    ('tuf', 'coupling.rs', 'Journal.put'): ('K', 'what the host had put into the caller\'s directories before the client began'),
+    ('tuf', 'coupling.rs', 'Journal.output'): ('IO', 'targets, copies and answers that went out'),
+    ('tuf', 'contracts.rs', 'Small.heard'): ('IO', 'what the example host has given'),
+    ('tuf', 'contracts.rs', 'Small.asked'): ('IO', 'what the example host was asked for'),
+    ('tuf', 'contracts.rs', 'Small.put'): ('IO', 'what the example host has put into the caller\'s directories'),
+    ('tuf', 'contracts.rs', 'Flow.by'): ('K', 'the action of the log that asked for this download'),
+    ('tuf', 'contracts.rs', 'Flow.on'): ('IO', 'whether the download has ended'),
+    ('tuf', 'repository.rs', 'TargetStream.name'): ('K', 'the target the stream is of'),
+    ('tuf', 'repository.rs', 'TargetStream.info'): ('K', 'what the metadata lists for it'),
     ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
     ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
     ('pqsee', 'coupling.rs', 'Journal.log'): ('H', 'one closed capture log per observer epoch'),

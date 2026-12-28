@@ -12,8 +12,9 @@ under `cases/` and has the scripts that check it:
 [actix-http-ported](https://github.com/reflex-prover/actix-http-ported),
 [mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported),
 [snow-ported](https://github.com/reflex-prover/snow-ported),
-[sdk-shared-core-ported](https://github.com/reflex-prover/sdk-shared-core-ported) and
-[lighthouse-ported](https://github.com/reflex-prover/lighthouse-ported).
+[sdk-shared-core-ported](https://github.com/reflex-prover/sdk-shared-core-ported),
+[lighthouse-ported](https://github.com/reflex-prover/lighthouse-ported) and
+[tough-ported](https://github.com/reflex-prover/tough-ported).
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -34,6 +35,7 @@ under `cases/` and has the scripts that check it:
 | [snow](https://github.com/mcginty/snow) | Corrected port of one party's session at `0d4eb159`: the builder, the handshake and both transport modes; one fix | Noise Protocol Framework, revision 34; no key and nonce used for two encryptions, tokens in the order of the pattern, a refused call changes nothing | 1 | [summary](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/verification-summary.md), [findings](https://github.com/reflex-prover/snow-ported/blob/main/docs/ghost-log/snow/findings.md) | ReFlex team |
 | [Restate sdk-shared-core](https://github.com/restatedev/sdk-shared-core) | Corrected port of the state machine of one invocation (`CoreVM`) at `6037dc30`: journal, replay, notifications; seven fixes | Restate's service protocol; each result delivered once, a replay sees the order of the live run, a diverged replay writes nothing and ends with 570 | 7 | [summary](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/verification-summary.md), [findings](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/findings.md) | ReFlex team |
 | [Lighthouse](https://github.com/sigp/lighthouse) | Corrected port of the fork choice at `e619d062` (`proto_array` and `fork_choice`), for the forks up to Fulu; six fixes | Ethereum's consensus specifications at Fulu; each head, latest message and refusal is the one that the specification gives for a node that may drop blocks which finality has excluded, through any crashes | 6 | [summary](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/verification-summary.md), [findings](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/findings.md) | ReFlex team |
+| [tough](https://github.com/awslabs/tough) | Corrected port of the client at `a2728e85` (0.24.1), Bottlerocket's implementation of The Update Framework (TUF); nine fixes | TUF 1.0.37; whatever a repository or the network sends, a target is handed out only if the trusted metadata names it, and trusted versions do not go back, through any crashes | 10 | [summary](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/verification-summary.md), [findings](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -81,6 +83,10 @@ is not proved for a program that does something else while an await is open. The
 The six Lighthouse findings were reproduced on unmodified upstream, at the pinned commit and at its head of 2026-12-25, by calling the two crates and not on a whole beacon node. The proof covers the corrected port. F1 was already public, and the other five are not reported.
 F6 may look like a security bug, since a node without a head cannot follow the chain. We treat it as ordinary: it needs a finalized fork that the node had not seen, it ends with the slot, and no attack was shown ([details](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/findings.md)).
 Once the node has pruned a block, it refuses an attestation that names it, where the specification takes it, so its latest messages and its head can differ from the specification's text. For that case the property is not proved, and it does not hold upstream either. The specification has not been reviewed by a person.
+
+Of the ten tough findings, F1 is fixed in the pinned commit, which is also upstream's head of 2026-12-28. The other nine are in it and were reproduced on the unmodified library, not on Bottlerocket or another application. F2, F3 and F10 were already public, and the other six are not reported.
+F4 and F9 may look like security bugs. We treat them as ordinary: to pass off a forged file, F4 needs stolen keys and control of the client's downloads, and F9 needs a publisher that the repository already trusts ([details](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/findings.md)). The proof covers the corrected port.
+Two clauses are not proved: that no version goes back when the root changes a role in a way that TUF does not describe, and that a file is as long as listed, not only no longer. The specification has not been reviewed by a person.
 
 ### Bugs in the verified components
 
@@ -196,6 +202,16 @@ Once the node has pruned a block, it refuses an attestation that names it, where
 | Lighthouse | F4 | After a start from a checkpoint whose first slot was skipped, an attestation is taken that names the anchor as the target of an earlier epoch. No head depends on it. Not reported. |
 | Lighthouse | F5 | A node that restarts after its justified balances have changed, and before the next `get_head`, has wrong weights. The head can be wrong, and a later `get_head` can fail once. Not reported. |
 | Lighthouse | F6 | If finality excludes the boosted block and it or an ancestor of it is pruned in the same slot, `get_head` fails until the next slot. Not reported. |
+| tough | F1 | `cache` fetched the metadata again and wrote it without a check. [Fixed upstream](https://github.com/awslabs/tough/pull/963) in 0.24.1. |
+| tough | F2 | A delegated role that the snapshot does not list ends the loading of the roles after it, so their targets are reported as absent. [Public upstream](https://github.com/awslabs/tough/issues/960). |
+| tough | F3 | Metadata that expires at the very moment of the update is accepted. [Discussed upstream](https://github.com/awslabs/tough/issues/287). |
+| tough | F4 | Every load begins with the root that the application ships, not with the newer one that the client has stored. If the newer root is hidden from the client, it trusts keys again that were revoked. Not reported. |
+| tough | F5 | A role that two delegations name is loaded under the first only, so a later role can answer for its targets. Not reported. |
+| tough | F6 | Without consistent snapshots, the file of a delegated role with a reserved name overwrites a file that the client relies on. Not reported. |
+| tough | F7 | A write to the datastore that stops in the middle leaves a part of a file, and an older timestamp is then accepted. Not reported. |
+| tough | F8 | The targets of a delegated role that has expired since the load are still given. Not reported. |
+| tough | F9 | A wildcard in the paths of a delegation matches `/`, against tough's documentation, so a publisher can give targets outside its directory. Not reported. |
+| tough | F10 | With consistent snapshots, a target in a directory is asked for at the wrong address. [Public upstream](https://github.com/awslabs/tough/issues/969). |
 
 ### Bugs in the code around them
 

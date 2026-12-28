@@ -38,10 +38,18 @@ MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/
            'sdam': 'cases/mongo-rust-driver-ported/src',
            'snow': 'cases/snow-ported/src',
            'restate': 'cases/sdk-shared-core-ported/src',
-           'forkchoice': 'cases/lighthouse-ported/src'}
+           'forkchoice': 'cases/lighthouse-ported/src',
+           'tuf': 'cases/tough-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
+    # a file comes in with the end of its download, a failure and a reading at once (`receive`); targets, copies and answers go
+    # out in the other three
+    'tuf': {
+        'cases/tough-ported/src/ports/tuf/coupling.rs': dict(
+            wrappers=['receive', 'answer', 'persist', 'write_out'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output']),
+    },
     # every call of the application (`begin`), use of the cipher (`note`) and answer crosses here; a drawn key pair (`draw`) is in the
     # host's ledger, as each use of the cipher is
     'snow': {

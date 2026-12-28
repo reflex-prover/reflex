@@ -74,6 +74,12 @@ CASES = {
         view=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'chain'),
         record_tie=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'blocks_match'),
         replay=r'self\.s\(\)\.chain\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    # the durable fields are the datastore's files; the cycle is the log's, and the repository in memory is held to it
+    'tuf': dict(
+        spec=('cases/tough-ported/src/protocol/Tuf/client.rs', 'Client'),
+        view=('cases/tough-ported/src/ports/tuf/client.rs', 'state'),
+        record_tie=('cases/tough-ported/src/ports/tuf/client.rs', 'state_match'),
+        replay=r'self\.io\.s\(\)\.{f}', forbid=r'journal\.(input|output)'),
     'pqsee-tcp': dict(
         spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
         view=('src/ports/pqsee/coupling.rs', 'tcp_view'),
