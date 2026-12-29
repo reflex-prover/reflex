@@ -13,8 +13,9 @@ under `cases/` and has the scripts that check it:
 [mongo-rust-driver-ported](https://github.com/reflex-prover/mongo-rust-driver-ported),
 [snow-ported](https://github.com/reflex-prover/snow-ported),
 [sdk-shared-core-ported](https://github.com/reflex-prover/sdk-shared-core-ported),
-[lighthouse-ported](https://github.com/reflex-prover/lighthouse-ported) and
-[tough-ported](https://github.com/reflex-prover/tough-ported).
+[lighthouse-ported](https://github.com/reflex-prover/lighthouse-ported),
+[tough-ported](https://github.com/reflex-prover/tough-ported) and
+[gotatun-ported](https://github.com/reflex-prover/gotatun-ported).
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -36,6 +37,7 @@ under `cases/` and has the scripts that check it:
 | [Restate sdk-shared-core](https://github.com/restatedev/sdk-shared-core) | Corrected port of the state machine of one invocation (`CoreVM`) at `6037dc30`: journal, replay, notifications; seven fixes | Restate's service protocol; each result delivered once, a replay sees the order of the live run, a diverged replay writes nothing and ends with 570 | 7 | [summary](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/verification-summary.md), [findings](https://github.com/reflex-prover/sdk-shared-core-ported/blob/main/docs/ghost-log/restate/findings.md) | ReFlex team |
 | [Lighthouse](https://github.com/sigp/lighthouse) | Corrected port of the fork choice at `e619d062` (`proto_array` and `fork_choice`), for the forks up to Fulu; six fixes | Ethereum's consensus specifications at Fulu; each head, latest message and refusal is the one that the specification gives for a node that may drop blocks which finality has excluded, through any crashes | 6 | [summary](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/verification-summary.md), [findings](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/findings.md) | ReFlex team |
 | [tough](https://github.com/awslabs/tough) | Corrected port of the client at `a2728e85` (0.24.1), Bottlerocket's implementation of The Update Framework (TUF); nine fixes | TUF 1.0.37; whatever a repository or the network sends, a target is handed out only if the trusted metadata names it, and trusted versions do not go back, through any crashes | 10 | [summary](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/verification-summary.md), [findings](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/findings.md) | ReFlex team |
+| [GotaTun](https://github.com/mullvad/gotatun) | Corrected port of the session layer `gotatun-noise` at `5cd41ce4` (0.11.0), Mullvad's WireGuard: handshakes, sessions, timers and the table of indices; one fix | WireGuard's paper; a received counter is accepted once, sent counters only grow, both stay below the limit, a responder sends data only after key confirmation, and live receiver indices are unique among the tunnels | 1 | [summary](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/verification-summary.md), [findings](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -87,6 +89,9 @@ Once the node has pruned a block, it refuses an attestation that names it, where
 Of the ten tough findings, F1 is fixed in the pinned commit, which is also upstream's head of 2026-12-28. The other nine are in it and were reproduced on the unmodified library, not on Bottlerocket or another application. F2, F3 and F10 were already public, and the other six are not reported.
 F4 and F9 may look like security bugs. We treat them as ordinary: to pass off a forged file, F4 needs stolen keys and control of the client's downloads, and F9 needs a publisher that the repository already trusts ([details](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/findings.md)). The proof covers the corrected port.
 Two clauses are not proved: that no version goes back when the root changes a role in a way that TUF does not describe, and that a file is as long as listed, not only no longer. The specification has not been reviewed by a person.
+
+The GotaTun finding was reproduced on the unmodified library, in one process and not on a running VPN. F1 may look like a security bug, since someone outside the tunnel can bring it about. We treat it as ordinary: the harm we know is lost traffic, and we found no way to read or forge any ([details](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/findings.md)). It is not reported. Mullvad [requires a human behind every submission](https://github.com/mullvad/gotatun/blob/main/CONTRIBUTING.md#ai-assisted-contributions). The proof covers the corrected port.
+One clause is not proved: that the timestamps of the handshakes a tunnel starts strictly increase. They never go back, but two are equal if the clock gives the same reading twice. The specification has not been reviewed by a person.
 
 ### Bugs in the verified components
 
@@ -212,6 +217,7 @@ Two clauses are not proved: that no version goes back when the root changes a ro
 | tough | F8 | The targets of a delegated role that has expired since the load are still given. Not reported. |
 | tough | F9 | A wildcard in the paths of a delegation matches `/`, against tough's documentation, so a publisher can give targets outside its directory. Not reported. |
 | tough | F10 | With consistent snapshots, a target in a directory is asked for at the wrong address. [Public upstream](https://github.com/awslabs/tough/issues/969). |
+| GotaTun | F1 | The responder puts a new session into the slot in use at the first handshake, and again when eight handshakes in a row are not completed. It then sends data before the initiator has shown that it has the keys, and the data can be lost. Not reported. |
 
 ### Bugs in the code around them
 

@@ -32,9 +32,10 @@ MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'p
            'snow': os.path.join(HERE, '..', 'cases', 'snow-ported', 'src', 'ports', 'snow'),
            'restate': os.path.join(HERE, '..', 'cases', 'sdk-shared-core-ported', 'src', 'ports', 'restate'),
            'forkchoice': os.path.join(HERE, '..', 'cases', 'lighthouse-ported', 'src', 'ports', 'forkchoice'),
-           'tuf': os.path.join(HERE, '..', 'cases', 'tough-ported', 'src', 'ports', 'tuf')}
+           'tuf': os.path.join(HERE, '..', 'cases', 'tough-ported', 'src', 'ports', 'tuf'),
+           'wg': os.path.join(HERE, '..', 'cases', 'gotatun-ported', 'src', 'ports', 'wg')}
 
-CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'tuf', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'tuf', 'wg', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -75,6 +76,17 @@ TABLE = {
     ('restate', 'vm_log.rs', 'Journal.input'): ('IO', 'input crossings'),
     ('restate', 'vm_log.rs', 'Journal.output'): ('IO', 'output crossings'),
     ('restate', 'vm_log.rs', 'Journal.flushed'): ('AUX', 'how many messages of the attempt the host has taken: they are logged when written, and cross later'),
+    ('wg', 'journal.rs', 'Journal.log'): ('H', 'what one tunnel did'),
+    ('wg', 'journal.rs', 'Journal.received'): ('IO', "messages, packets, keys and readings taken"),
+    ('wg', 'journal.rs', 'Journal.sent'): ('IO', 'messages for the network, packets for the caller, refusals'),
+    ('wg', 'journal.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('wg', 'journal.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('wg', 'index_table.rs', 'Table.tokens'): ('CONC', 'the authority over the tokens of the indices in use, inside the lock'),
+    ('wg', 'index_table.rs', 'Index.token'): ('CONC', 'the one token of this index'),
+    ('wg', 'index_table.rs', 'Table.book'): ('CONC', "the authority over the numbers that each tunnel took from the generator, inside the lock"),
+    ('wg', 'index_table.rs', 'Table.observed'): ('CONC', "the authority matching the caller's receipt for the complete generator history under the lock"),
+    ('wg', 'journal.rs', 'Journal.page'): ('CONC', "this tunnel's part of that book: the numbers behind the indices of its actions"),
+    ('wg', 'tunn.rs', 'Tunn.turn'): ('CONC', "whether the thread in a call on this tunnel holds the table's lock"),
     ('kube', 'coupling.rs', 'Journal.log'): ('H', 'reflector state transitions'),
     ('kube', 'coupling.rs', 'Journal.received'): ('IO', 'events delivered by the watcher'),
     ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),

@@ -89,6 +89,26 @@ CASES = {
         entries=[(f'lib::ports::restate::{m}', f'cases/sdk-shared-core-ported/src/ports/restate/{m}.rs', []) for m in ('exec_bridge', 'endpoint')],
         host_traits=['lib::ports::restate::runs::RetryPolicy'], instance_types=['protocol::Restate::proto::RestateP'], trusted_kinds=[],
     ),
+    'wg': dict(
+        title="GotaTun's WireGuard sessions: replay window, session rotation, timers and index table", port='lib::ports::wg',
+        instance=(), spec=('lib::protocol::WireGuard',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::wg::exec_bridge::theorem_exec_wg', 'lib::protocol::WireGuard::safety::theorem_wireguard_safe']
+                          + ['lib::protocol::WireGuard::safety::' + f for f in ('stamps_increase', 'counters_once', 'counters_increase', 'offers_increase')]
+                          + ['lib::ports::wg::lock::lock_views']
+                          + sorted(p for p in by if p.startswith('lib::ports::wg::definitions::') and by[p]['mode'] == 'Proof')
+                          + ['lib::ports::wg::published::' + f for f in (
+                              'views_fixed', 'fields_fixed', 'kinds_fixed', 'errors_fixed', 'given_fixed', 'rows_fixed', 'fed_fixed', 'sending_fixed', 'timers_fixed', 'taking_fixed',
+                              'answers_fixed', 'opening_fixed', 'runs_fixed', 'calls_fixed', 'apart_fixed', 'theirs_fixed', 'logs_fixed',
+                              'projections_fixed', 'did_fixed', 'ran_fixed', 'indexes_fixed', 'draws_fixed', 'passed_fixed', 'history_fixed', 'chosen_fixed', 'settings_fixed',
+                              'concrete_fixed', 'step_fixed', 'device_call_fixed', 'boundaries_fixed', 'send_time_fixed', 'clock_only_fixed', 'party_fixed', 'attempts_fixed', 'slots_fixed', 'times_fixed', 'counts_fixed', 'octets_fixed',
+                              'safe_fixed', 'offered_fixed', 'indices_fixed', 'theorem_stated')],
+        names=[('views', r'^view$|^state$|^id$|^latest$|^pending$|^trying$|^asked$|^cookie$|^at$|^sent$|^index_in$|^why$|^num$'),
+               ('coupling', r'^inv$|^state_match$|^ring_ok$|^held$|^is_one$|^is$|^wf$|^ok$|^ready$|^did$|^s$|^named$|^present$|^bit$|^taking$|^timely$|^tried$|^sent_between$|^sent_at$|^round_trip$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^events$|^given$|^answers$|^fed$|^took$|^ran$')],
+        modules={'journal': 'coupling', 'ring': 'coupling', 'notes': 'coupling', 'run': 'bindings', 'exec_bridge': 'bindings', 'tunn': 'bindings'},
+        entries=[(f'lib::ports::wg::{m}', f'cases/gotatun-ported/src/ports/wg/{m}.rs', []) for m in ('exec_bridge', 'run', 'tunn', 'timers', 'handshake', 'index_table', 'psk')],
+        host_traits=['lib::ports::wg::host::Host', 'lib::ports::wg::host::Rng'], instance_types=['protocol::WireGuard::state::T'], trusted_kinds=[],
+    ),
     'kube': dict(
         title='kube-rs watcher (paginated and streaming lists), watch-line decoding and reflector',
         port='lib::ports::kube',

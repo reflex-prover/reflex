@@ -39,7 +39,8 @@ MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/
            'snow': 'cases/snow-ported/src',
            'restate': 'cases/sdk-shared-core-ported/src',
            'forkchoice': 'cases/lighthouse-ported/src',
-           'tuf': 'cases/tough-ported/src'}
+           'tuf': 'cases/tough-ported/src',
+           'wg': 'cases/gotatun-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
@@ -49,6 +50,15 @@ CASES = {
         'cases/tough-ported/src/ports/tuf/coupling.rs': dict(
             wrappers=['receive', 'answer', 'persist', 'write_out'], fresh=['new'],
             fields=['Journal.input', 'Journal.output']),
+    },
+    # every message, packet, key and reading crosses in `pass`, with the action that takes it or hands it out; `act_with` is for the
+    # actions that give an index, and takes the generator's number behind it
+    'wg': {
+        'cases/gotatun-ported/src/ports/wg/journal.rs': dict(
+            wrappers=['pass'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'pass': ['act', 'act_with'], 'act_with': ['handle_handshake_init', 'format_handshake_initiation'], 'act': ['new_with_rng', 'reset', 'set_static_private', 'set_preshared_key', 'encapsulate_with_session',
+                             'handle_incoming_packet', 'handle_handshake_init', 'handle_handshake_response', 'handle_cookie_reply',
+                             'decapsulate_with_session', 'format_handshake_initiation', 'queue_packet', 'update_timers']}),
     },
     # every call of the application (`begin`), use of the cipher (`note`) and answer crosses here; a drawn key pair (`draw`) is in the
     # host's ledger, as each use of the cipher is

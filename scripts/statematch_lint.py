@@ -47,6 +47,11 @@ CASES = {
         spec=('cases/sdk-shared-core-ported/src/protocol/Restate/core.rs', 'Core'),
         view=('cases/sdk-shared-core-ported/src/ports/restate/vm.rs', 'parts'),
         record_tie=None, replay=r'(?!)', forbid=r'journal\.(log|received|sent|input|output|flushed)|\bsdk\('),
+    'wg': dict(
+        spec=('cases/gotatun-ported/src/protocol/WireGuard/state.rs', 'State'),
+        view=('cases/gotatun-ported/src/ports/wg/tunn.rs', 'state'),
+        record_tie=('cases/gotatun-ported/src/ports/wg/tunn.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
     'kube': dict(
         spec=('cases/kube-rs-ported/src/protocol/Kube/mod.rs', 'State'),
         view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),
