@@ -14,8 +14,9 @@ under `cases/` and has the scripts that check it:
 [snow-ported](https://github.com/reflex-prover/snow-ported),
 [sdk-shared-core-ported](https://github.com/reflex-prover/sdk-shared-core-ported),
 [lighthouse-ported](https://github.com/reflex-prover/lighthouse-ported),
-[tough-ported](https://github.com/reflex-prover/tough-ported) and
-[gotatun-ported](https://github.com/reflex-prover/gotatun-ported).
+[tough-ported](https://github.com/reflex-prover/tough-ported),
+[gotatun-ported](https://github.com/reflex-prover/gotatun-ported) and
+[malachite-ported](https://github.com/reflex-prover/malachite-ported).
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -38,6 +39,7 @@ under `cases/` and has the scripts that check it:
 | [Lighthouse](https://github.com/sigp/lighthouse) | Corrected port of the fork choice at `e619d062` (`proto_array` and `fork_choice`), for the forks up to Fulu; six fixes | Ethereum's consensus specifications at Fulu; each head, latest message and refusal is the one that the specification gives for a node that may drop blocks which finality has excluded, through any crashes | 6 | [summary](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/verification-summary.md), [findings](https://github.com/reflex-prover/lighthouse-ported/blob/main/docs/ghost-log/forkchoice/findings.md) | ReFlex team |
 | [tough](https://github.com/awslabs/tough) | Corrected port of the client at `a2728e85` (0.24.1), Bottlerocket's implementation of The Update Framework (TUF); nine fixes | TUF 1.0.37; whatever a repository or the network sends, a target is handed out only if the trusted metadata names it, and trusted versions do not go back, through any crashes | 10 | [summary](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/verification-summary.md), [findings](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/findings.md) | ReFlex team |
 | [GotaTun](https://github.com/mullvad/gotatun) | Corrected port of the session layer `gotatun-noise` at `5cd41ce4` (0.11.0), Mullvad's WireGuard: handshakes, sessions, timers and the table of indices; one fix | WireGuard's paper; a received counter is accepted once, sent counters only grow, both stay below the limit, a responder sends data only after key confirmation, and live receiver indices are unique among the tunnels | 1 | [summary](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/verification-summary.md), [findings](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/findings.md) | ReFlex team |
+| [Malachite](https://github.com/circlefin/malachite) | Corrected port of the consensus core at `0a7347f3`, Circle's Tendermint engine: the driver, the vote keeper and the round state machine; one fix | Tendermint's Algorithm 1 with weighted votes and Byzantine validators; correct validators decide the same value ID at a height, vote once per step of a round, and keep locks and decisions through errors | 3 | [summary](https://github.com/reflex-prover/malachite-ported/blob/main/docs/ghost-log/malachite/verification-summary.md), [findings](https://github.com/reflex-prover/malachite-ported/blob/main/docs/ghost-log/malachite/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -92,6 +94,9 @@ Two clauses are not proved: that no version goes back when the root changes a ro
 
 The GotaTun finding was reproduced on the unmodified library, in one process and not on a running VPN. F1 may look like a security bug, since someone outside the tunnel can bring it about. We treat it as ordinary: the harm we know is lost traffic, and we found no way to read or forge any ([details](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/findings.md)). It is not reported. Mullvad [requires a human behind every submission](https://github.com/mullvad/gotatun/blob/main/CONTRIBUTING.md#ai-assisted-contributions). The proof covers the corrected port.
 One clause is not proved: that the timestamps of the handshakes a tunnel starts strictly increase. They never go back, but two are equal if the clock gives the same reading twice. The specification has not been reviewed by a person.
+
+Of the three Malachite findings, F1 was in v0.6.0-rc.3 and is fixed in the pinned commit. F2 and F3 are in the pinned commit, which was still upstream's head on 2026-12-29, and were reproduced on the unmodified library. They are ordinary bugs: no attack is known that uses one of them to do serious harm ([details](https://github.com/reflex-prover/malachite-ported/blob/main/docs/ghost-log/malachite/findings.md)). They are not reported.
+Two clauses are not proved as first written. A correct validator can precommit another value in a later round, as Algorithm 1 allows. The lock and the valid value follow a variant of Algorithm 1, not its text. That validators agree on whole values, not only on their IDs, needs IDs that are unique. The specification has not been reviewed by a person.
 
 ### Bugs in the verified components
 
@@ -218,6 +223,9 @@ One clause is not proved: that the timestamps of the handshakes a tunnel starts 
 | tough | F9 | A wildcard in the paths of a delegation matches `/`, against tough's documentation, so a publisher can give targets outside its directory. Not reported. |
 | tough | F10 | With consistent snapshots, a target in a directory is asked for at the wrong address. [Public upstream](https://github.com/awslabs/tough/issues/969). |
 | GotaTun | F1 | The responder puts a new session into the slot in use at the first handshake, and again when eight handshakes in a row are not completed. It then sends data before the initiator has shown that it has the keys, and the data can be lost. Not reported. |
+| Malachite | F1 | `NewRound` with a proposer that is no validator loses the lock, the valid value and the decision, so the validator can vote for another value. [Fixed upstream](https://github.com/circlefin/malachite/pull/1552). |
+| Malachite | F2 | When a round has two proposals and the first is given again with another verdict, the evidence against the proposer is that proposal twice, which proves nothing. Not reported. |
+| Malachite | F3 | In builds with debug assertions, a certificate that replaces the votes of validators without voting power can panic the vote keeper. A release build gives the right result. Not reported. |
 
 ### Bugs in the code around them
 

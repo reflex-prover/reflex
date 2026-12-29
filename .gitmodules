@@ -25,3 +25,6 @@
 [submodule "cases/gotatun-ported"]
 	path = cases/gotatun-ported
 	url = https://github.com/reflex-prover/gotatun-ported.git
+[submodule "cases/malachite-ported"]
+	path = cases/malachite-ported
+	url = https://github.com/reflex-prover/malachite-ported.git

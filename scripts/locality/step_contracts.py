@@ -109,6 +109,11 @@ STEPS = {
         inv=r'::client::impl&%\d+::inv$', growth=['follows'],
         send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
         emit=['step'], take=['step']),
+    # the machine is the call boundary: `process` takes an input and hands outputs out, the calls about evidence do neither
+    'malachite': dict(entries=[('lib::ports::malachite::machine', 'cases/malachite-ported/src/ports/malachite/machine.rs', [])],
+        inv=r'::machine::impl&%\d+::ok$', growth=['log_grows'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True, emit=['process'], take=['process']),
     'pqsee': dict(entries=[
         ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],

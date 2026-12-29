@@ -26,6 +26,7 @@ PORTS = os.path.join(HERE, '..', 'src', 'ports')
 # Cases kept in their own repository and mounted as submodules under cases/. Reflex's CI does not check
 # them: the case's own checks run this lint with --case.
 MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'ports', 'kube'),
+           'malachite': os.path.join(HERE, '..', 'cases', 'malachite-ported', 'src', 'ports', 'malachite'),
            'ureq': os.path.join(HERE, '..', 'cases', 'ureq-proto-ported', 'src', 'ports', 'ureq'),
            'actix': os.path.join(HERE, '..', 'cases', 'actix-http-ported', 'src', 'ports', 'actix'),
            'sdam': os.path.join(HERE, '..', 'cases', 'mongo-rust-driver-ported', 'src', 'ports', 'sdam'),
@@ -35,7 +36,7 @@ MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'p
            'tuf': os.path.join(HERE, '..', 'cases', 'tough-ported', 'src', 'ports', 'tuf'),
            'wg': os.path.join(HERE, '..', 'cases', 'gotatun-ported', 'src', 'ports', 'wg')}
 
-CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'tuf', 'wg', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'tuf', 'wg', 'malachite', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -133,6 +134,11 @@ TABLE = {
     ('tuf', 'contracts.rs', 'Flow.on'): ('IO', 'whether the download has ended'),
     ('tuf', 'repository.rs', 'TargetStream.name'): ('K', 'the target the stream is of'),
     ('tuf', 'repository.rs', 'TargetStream.info'): ('K', 'what the metadata lists for it'),
+    ('malachite', 'driver/driver.rs', 'Driver.log'): ('H', 'the rules of Algorithm 1 this process has followed at this height'),
+    ('malachite', 'driver/driver.rs', 'Driver.orderly'): ('PREMISE', 'the host began a round before giving anything else; only the claim that nothing is left undone needs it'),
+    ('malachite', 'machine.rs', 'Machine.run'): ('AUX', 'the calls made since the height began, with the driver at every call boundary'),
+    ('malachite', 'machine.rs', 'Machine.given'): ('IO', 'the inputs the host gave'),
+    ('malachite', 'machine.rs', 'Machine.gave'): ('IO', 'the outputs the host was handed'),
     ('pqsee', 'io.rs', 'Channel.host'): ('IO', 'ordered host bytes and results'),
     ('pqsee', 'io.rs', 'Channel.boundary'): ('IO', 'library crossing record'),
     ('pqsee', 'coupling.rs', 'Journal.log'): ('H', 'one closed capture log per observer epoch'),
