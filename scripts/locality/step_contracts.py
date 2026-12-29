@@ -82,6 +82,16 @@ STEPS = {
         take=['handle_incoming_packet', 'handle_outgoing_packet', 'dangerously_handle_outgoing_packet', 'encapsulate_with_session',
               'decapsulate_with_session', 'next_queued_packet', 'format_handshake_initiation', 'update_timers', 'reset',
               'set_static_private', 'set_preshared_key']),
+    # the solver's public calls, and the driver that makes them; `unit_propagation`'s inner steps are private
+    'pubgrub': dict(entries=[('lib::ports::pubgrub::core', 'cases/pubgrub-ported/src/ports/pubgrub/core.rs', []),
+                             ('lib::ports::pubgrub::ask', 'cases/pubgrub-ported/src/ports/pubgrub/ask.rs', [])],
+        # `usable` is `inv`, ready for the next call; `after_facts` and `answered` restate it. `step` is the journal's: the log grows
+        # (`log_grows`), and both records gain exactly what the contract names
+        inv=r'(core::impl&%\d+::(inv|usable|after_facts)|ask::impl&%\d+::answered)$', growth=['step'],
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['unit_propagation', 'pick_highest_priority_pkg', 'add_package_version_dependencies', 'add_decision', 'extract_solution', 'backtrack_package', 'ask'],
+        take=['add_no_versions', 'add_unavailable', 'add_dependency', 'add_package_version_dependencies', 'add_decision', 'unit_propagation',
+              'pick_highest_priority_pkg', 'extract_solution', 'backtrack_package', 'ask']),
     'kube': dict(entries=[
         ('lib::ports::kube::reflector::store', 'cases/kube-rs-ported/src/ports/kube/reflector/store.rs', ['apply_watcher_event'])],
         inv=r'::inv$', growth=['log_grows'],
@@ -251,6 +261,8 @@ OPENRAFT_CARRIER = ['append_membership', 'broadcast_heartbeat', 'fail_pending_re
                     'handle_state_machine_result', 'handle_tick', 'handle_tick_election', 'process_pending_reads',
                     'send_heartbeat', 'write_entries']
 KNOWN_GAPS = {}
+for n in ('inv', 'growth', 'send', 'recv'):
+    KNOWN_GAPS[('pubgrub', 'rewind_to', n)] = ('accepted', "a method of the arena that a suspended solver left; the premise is that solver's, which is borrowed and unchanged")
 # [A24, KIO] kad's send half is stated at every step (`sent_same`, or `sent_some` at the poll and the handler entry): the
 # gaps accepted until 2026-11-23 as "messages leave only through `poll_k3`" are no longer listed.
 for n in ['arrive', 'run_next', 'deadline']:

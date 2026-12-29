@@ -34,9 +34,10 @@ MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'p
            'restate': os.path.join(HERE, '..', 'cases', 'sdk-shared-core-ported', 'src', 'ports', 'restate'),
            'forkchoice': os.path.join(HERE, '..', 'cases', 'lighthouse-ported', 'src', 'ports', 'forkchoice'),
            'tuf': os.path.join(HERE, '..', 'cases', 'tough-ported', 'src', 'ports', 'tuf'),
-           'wg': os.path.join(HERE, '..', 'cases', 'gotatun-ported', 'src', 'ports', 'wg')}
+           'wg': os.path.join(HERE, '..', 'cases', 'gotatun-ported', 'src', 'ports', 'wg'),
+           'pubgrub': os.path.join(HERE, '..', 'cases', 'pubgrub-ported', 'src', 'ports', 'pubgrub')}
 
-CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'tuf', 'wg', 'malachite', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'tuf', 'wg', 'malachite', 'pubgrub', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -88,6 +89,19 @@ TABLE = {
     ('wg', 'index_table.rs', 'Table.observed'): ('CONC', "the authority matching the caller's receipt for the complete generator history under the lock"),
     ('wg', 'journal.rs', 'Journal.page'): ('CONC', "this tunnel's part of that book: the numbers behind the indices of its actions"),
     ('wg', 'tunn.rs', 'Tunn.turn'): ('CONC', "whether the thread in a call on this tunnel holds the table's lock"),
+    ('pubgrub', 'coupling.rs', 'Journal.log'): ('H', 'the actions of one solver'),
+    ('pubgrub', 'coupling.rs', 'Journal.input'): ('IO', "the host's calls"),
+    ('pubgrub', 'coupling.rs', 'Journal.output'): ('IO', 'the replies to the host'),
+    ('pubgrub', 'core.rs', 'State.why'): ('AUX', 'the reason the host gave with each fact; the specification has no reasons, and only the leaves of a derivation tree use them'),
+    ('pubgrub', 'partial_solution.rs', 'PartialSolution.trail'): ('MIRROR', 'the assignments in order; the code keeps them by package'),
+    ('pubgrub', 'partial_solution.rs', 'PartialSolution.offered'): ('MIRROR', 'the packages offered and not changed since: those in neither the queue nor the outdated set'),
+    ('pubgrub', 'partial_solution.rs', 'PartialSolution.waiting'): ('MIRROR', 'the packages that wait for a decision since the last offer: those in the queue'),
+    ('pubgrub', 'partial_solution.rs', 'PartialSolution.stamps'): ('LOCAL', 'the global index of each assignment'),
+    ('pubgrub', 'partial_solution.rs', 'PackageAssignments.at'): ('LOCAL', "where the package's derivations are in the trail"),
+    ('pubgrub', 'partial_solution.rs', 'WithDecision.version'): ('LOCAL', 'the version being tried, for the terms with it'),
+    ('pubgrub', 'token.rs', 'Mark.one'): ('LOCAL', "what a checkpoint's allocation holds: a resource that exists once, so its location is the allocation's identity; its value is the arena's records at the checkpoint"),
+    ('pubgrub', 'arena.rs', 'Arena.given'): ('LOCAL', 'the identities of all checkpoints that the arena gave, so that a new one is none of them'),
+    ('pubgrub', 'serve.rs', 'Line.marks'): ('LOCAL', "where each operation ends in the branch's log"),
     ('kube', 'coupling.rs', 'Journal.log'): ('H', 'reflector state transitions'),
     ('kube', 'coupling.rs', 'Journal.received'): ('IO', 'events delivered by the watcher'),
     ('kube', 'coupling.rs', 'Journal.sent'): ('IO', 'readiness notifications'),

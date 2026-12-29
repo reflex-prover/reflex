@@ -41,10 +41,18 @@ MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/
            'restate': 'cases/sdk-shared-core-ported/src',
            'forkchoice': 'cases/lighthouse-ported/src',
            'tuf': 'cases/tough-ported/src',
-           'wg': 'cases/gotatun-ported/src'}
+           'wg': 'cases/gotatun-ported/src',
+           'pubgrub': 'cases/pubgrub-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
+    'pubgrub': {
+        # one place appends to the records, `act`; a copied solver's journal (`fork`) is rebuilt from the log it copies
+        'cases/pubgrub-ported/src/ports/pubgrub/coupling.rs': dict(
+            wrappers=['act', 'fork'], fresh=['new', 'fork'], fields=['Journal.input', 'Journal.output'],
+            callers={'fork': ['clone'],
+                     'act': ['record', 'merge_into', 'init', 'add_package_version_dependencies', 'add_decision', 'pick_highest_priority_pkg', 'extract_solution', 'backtrack_package', 'propagate', 'propagate_one', 'go_through', 'conflict_resolution', 'learn']}),
+    },
     # a file comes in with the end of its download, a failure and a reading at once (`receive`); targets, copies and answers go
     # out in the other three
     'tuf': {
