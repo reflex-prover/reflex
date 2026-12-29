@@ -15,8 +15,9 @@ under `cases/` and has the scripts that check it:
 [sdk-shared-core-ported](https://github.com/reflex-prover/sdk-shared-core-ported),
 [lighthouse-ported](https://github.com/reflex-prover/lighthouse-ported),
 [tough-ported](https://github.com/reflex-prover/tough-ported),
-[gotatun-ported](https://github.com/reflex-prover/gotatun-ported) and
-[malachite-ported](https://github.com/reflex-prover/malachite-ported).
+[gotatun-ported](https://github.com/reflex-prover/gotatun-ported),
+[malachite-ported](https://github.com/reflex-prover/malachite-ported) and
+[pubgrub-ported](https://github.com/reflex-prover/pubgrub-ported).
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -40,6 +41,7 @@ under `cases/` and has the scripts that check it:
 | [tough](https://github.com/awslabs/tough) | Corrected port of the client at `a2728e85` (0.24.1), Bottlerocket's implementation of The Update Framework (TUF); nine fixes | TUF 1.0.37; whatever a repository or the network sends, a target is handed out only if the trusted metadata names it, and trusted versions do not go back, through any crashes | 10 | [summary](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/verification-summary.md), [findings](https://github.com/reflex-prover/tough-ported/blob/main/docs/ghost-log/tuf/findings.md) | ReFlex team |
 | [GotaTun](https://github.com/mullvad/gotatun) | Corrected port of the session layer `gotatun-noise` at `5cd41ce4` (0.11.0), Mullvad's WireGuard: handshakes, sessions, timers and the table of indices; one fix | WireGuard's paper; a received counter is accepted once, sent counters only grow, both stay below the limit, a responder sends data only after key confirmation, and live receiver indices are unique among the tunnels | 1 | [summary](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/verification-summary.md), [findings](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/findings.md) | ReFlex team |
 | [Malachite](https://github.com/circlefin/malachite) | Corrected port of the consensus core at `0a7347f3`, Circle's Tendermint engine: the driver, the vote keeper and the round state machine; one fix | Tendermint's Algorithm 1 with weighted votes and Byzantine validators; correct validators decide the same value ID at a height, vote once per step of a round, and keep locks and decisions through errors | 3 | [summary](https://github.com/reflex-prover/malachite-ported/blob/main/docs/ghost-log/malachite/verification-summary.md), [findings](https://github.com/reflex-prover/malachite-ported/blob/main/docs/ghost-log/malachite/findings.md) | ReFlex team |
+| [astral-pubgrub](https://github.com/astral-sh/pubgrub) | Port of the solver state at `6449055d` (0.7.1), the version solver that uv runs: propagation, conflict resolution, the partial solution, version ranges, and pubgrub's own loop; no fixes | The PubGrub algorithm; every stored rule follows from the facts given, `NoSolution` is given only if there is none, and a solution of pubgrub's own loop meets every requirement | 0 | [summary](https://github.com/reflex-prover/pubgrub-ported/blob/main/docs/ghost-log/pubgrub/verification-summary.md), [findings](https://github.com/reflex-prover/pubgrub-ported/blob/main/docs/ghost-log/pubgrub/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -97,6 +99,9 @@ One clause is not proved: that the timestamps of the handshakes a tunnel starts 
 
 Of the three Malachite findings, F1 was in v0.6.0-rc.3 and is fixed in the pinned commit. F2 and F3 are in the pinned commit, which was still upstream's head on 2026-12-29, and were reproduced on the unmodified library. They are ordinary bugs: no attack is known that uses one of them to do serious harm ([details](https://github.com/reflex-prover/malachite-ported/blob/main/docs/ghost-log/malachite/findings.md)). They are not reported.
 Two clauses are not proved as first written. A correct validator can precommit another value in a later round, as Algorithm 1 allows. The lock and the valid value follow a variant of Algorithm 1, not its text. That validators agree on whole values, not only on their IDs, needs IDs that are unique. The specification has not been reviewed by a person.
+
+The pubgrub case found no new bug. Two bugs that were already public are in 0.6.1 and fixed in the pinned commit; both are shown on the published 0.6.1 ([details](https://github.com/reflex-prover/pubgrub-ported/blob/main/docs/ghost-log/pubgrub/findings.md)). Nothing was reported. Astral's [AI policy](https://github.com/astral-sh/.github/blob/main/AI_POLICY.md) bars autonomous contributions.
+One property is not proved as first written, because it is false of the algorithm itself: that after a propagation without a conflict no stored rule is violated. Three narrower ones are proved instead ([details](https://github.com/reflex-prover/pubgrub-ported/blob/main/docs/ghost-log/pubgrub/property-map.md)). Nothing says that a run ends, or that a solution is found when there is one. uv's own loop was read, not verified. The specification has not been reviewed by a person.
 
 ### Bugs in the verified components
 

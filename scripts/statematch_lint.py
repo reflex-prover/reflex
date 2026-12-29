@@ -52,6 +52,11 @@ CASES = {
         view=('cases/gotatun-ported/src/ports/wg/tunn.rs', 'state'),
         record_tie=('cases/gotatun-ported/src/ports/wg/tunn.rs', 'state_match'),
         replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    'pubgrub': dict(
+        spec=('cases/pubgrub-ported/src/protocol/PubGrub/mod.rs', 'State'),
+        view=('cases/pubgrub-ported/src/ports/pubgrub/core.rs', 'by_field'),
+        record_tie=('cases/pubgrub-ported/src/ports/pubgrub/core.rs', 'state_match'),
+        replay=r'self\.state\(\)\.{f}', forbid=r'partial_solution\.|journal\.(log|input|output)'),
     'kube': dict(
         spec=('cases/kube-rs-ported/src/protocol/Kube/mod.rs', 'State'),
         view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),

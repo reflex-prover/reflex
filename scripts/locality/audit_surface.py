@@ -109,6 +109,20 @@ CASES = {
         entries=[(f'lib::ports::wg::{m}', f'cases/gotatun-ported/src/ports/wg/{m}.rs', []) for m in ('exec_bridge', 'run', 'tunn', 'timers', 'handshake', 'index_table', 'psk')],
         host_traits=['lib::ports::wg::host::Host', 'lib::ports::wg::host::Rng'], instance_types=['protocol::WireGuard::state::T'], trusted_kinds=[],
     ),
+    'pubgrub': dict(
+        title='pubgrub version solver: propagation, conflict resolution, partial solution and version ranges', port='lib::ports::pubgrub',
+        instance=(), spec=('lib::protocol::PubGrub',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::pubgrub::exec_bridge::theorem_exec_pubgrub', 'lib::ports::pubgrub::contracts::claim']
+                          + [p for p in by if p.startswith('lib::ports::pubgrub::published::') and by[p]['mode'] == 'Proof'],
+        names=[('views', r'^view$|^state$|^by_field$|^root$|^records$|^views$|^picked$|^positions$|^set$|^point$|^fact$|^terms$'),
+               ('coupling', r'^inv$|^state_match$|^whole$|^base$|^solved$|^indexed$|^usable$|_ok$|^ok$|^step$|^covers$|^shape$'),
+               ('bindings', r'^rx$|^tx$|^gave$|^said$|^calls$|^tells$|^conflicts$|^ids_of$|^id_of$|^is_name$|^facts_in$')],
+        modules={'coupling': 'coupling', 'ask': 'bindings', 'serve': 'bindings', 'exec_bridge': 'bindings', 'resolve': 'bindings'},
+        entries=[(f'lib::ports::pubgrub::{m}', f'cases/pubgrub-ported/src/ports/pubgrub/{m}.rs', []) for m in ('exec_bridge', 'serve', 'resolve', 'ask', 'core', 'ranges')],
+        host_traits=['lib::ports::pubgrub::version_set::VersionSet', 'lib::ports::pubgrub::version_set::Package', 'lib::ports::pubgrub::version_set::Reason', 'lib::ports::pubgrub::ranges::Version',
+                     'lib::ports::pubgrub::queue::Priority', 'lib::ports::pubgrub::partial_solution::Prioritizer', 'lib::ports::pubgrub::resolve::DependencyProvider'],
+        instance_types=['protocol::PubGrub::P'], trusted_kinds=[('platform', r'/token\.rs::same_object$')],
+    ),
     'kube': dict(
         title='kube-rs watcher (paginated and streaming lists), watch-line decoding and reflector',
         port='lib::ports::kube',

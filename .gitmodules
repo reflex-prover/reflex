@@ -28,3 +28,6 @@
 [submodule "cases/malachite-ported"]
 	path = cases/malachite-ported
 	url = https://github.com/reflex-prover/malachite-ported.git
+[submodule "cases/pubgrub-ported"]
+	path = cases/pubgrub-ported
+	url = https://github.com/reflex-prover/pubgrub-ported.git
