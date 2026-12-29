@@ -85,6 +85,11 @@ CASES = {
         view=('cases/tough-ported/src/ports/tuf/client.rs', 'state'),
         record_tie=('cases/tough-ported/src/ports/tuf/client.rs', 'state_match'),
         replay=r'self\.io\.s\(\)\.{f}', forbid=r'journal\.(input|output)'),
+    'malachite': dict(
+        spec=('cases/malachite-ported/src/protocol/Tendermint/node.rs', 'Node'),
+        view=('cases/malachite-ported/src/ports/malachite/driver/claims.rs', 'state'),
+        record_tie=('cases/malachite-ported/src/ports/malachite/driver/claims.rs', 'state_match'),
+        replay=r'self\.st\(\)\.{f}', forbid=r'orderly|\bhanded\b|\bheard\b|\bfollowed\b'),
     'pqsee-tcp': dict(
         spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
         view=('src/ports/pqsee/coupling.rs', 'tcp_view'),

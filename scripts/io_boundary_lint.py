@@ -34,6 +34,7 @@ LIB = 'src/protocol/ghost_log_io.rs'
 # Cases kept in their own repository and mounted as submodules under cases/: case -> its source tree. Reflex's CI
 # does not check them; the case's own checks run this lint with --case.
 MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/src',
+           'malachite': 'cases/malachite-ported/src',
            'actix': 'cases/actix-http-ported/src',
            'sdam': 'cases/mongo-rust-driver-ported/src',
            'snow': 'cases/snow-ported/src',
@@ -113,6 +114,12 @@ CASES = {
         'cases/lighthouse-ported/src/ports/forkchoice/journal.rs': dict(
             wrappers=['answer'], fresh=['new', 'resume'], fields=['Journal.input', 'Journal.output'],
             callers={'answer': ['start', 'resume', 'call', 'persist']}),
+    },
+    # every input goes in and every output comes out through one call
+    'malachite': {
+        'cases/malachite-ported/src/ports/malachite/machine.rs': dict(
+            wrappers=['process'], fresh=['new', 'move_to_height'],
+            fields=['Machine.given', 'Machine.gave']),
     },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(

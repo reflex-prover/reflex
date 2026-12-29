@@ -190,6 +190,23 @@ CASES = {
         entries=[(f'lib::ports::tuf::{m}', f'cases/tough-ported/src/ports/tuf/{m}.rs', []) for m in ('exec_bridge', 'client', 'repository', 'cache', 'target_name')],
         host_traits=['lib::ports::tuf::host::Host'], instance_types=['protocol::Tuf::client::P'], trusted_kinds=[],
     ),
+    'malachite': dict(
+        title='Malachite core-driver: Tendermint among Byzantine validators', port='lib::ports::malachite',
+        instance=('lib::protocol::Tendermint::compose',), spec=('lib::protocol::Tendermint',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::malachite::exec_bridge::theorem_exec_malachite',
+                           'lib::protocol::Tendermint::safety::theorem_safety']
+                          + sorted(p for p, f in by.items() if (f.get('module') or '') == 'lib::ports::malachite::published' and f['mode'] == 'Proof'),
+        names=[('views', r'^rv$|_v$|^idv$|^stepv$|^powers$|^lower$|^lower_all$|^raise$|^raise_all$|^exactly$|_of$|^state$|^pid$|^at$'),
+               ('obligations', r'^host_ok$|^law$|^in_order$|^commit_signers$|^polka_signers$'),
+               ('scope', r'^plays$|^one_at_a_time$|^delivered$|^sent_before$|^took$|^took_at$|^gives$'),
+               ('coupling', r'^same$|^state_match$|^wf$|^held$|^me$|^st$|^handed$|^heard$|^followed$|^live$|_in$|^justifies$|^last_ok$|^owes$|^ok$|^begun$')],
+        modules={'driver': 'coupling', 'votekeeper': 'coupling', 'state_machine': 'coupling', 'map': 'coupling', 'types': 'views', 'view': 'views',
+                 'machine': 'bindings', 'exec_bridge': 'bindings', 'contracts': 'bindings', 'published': 'bindings'},
+        entries=[('lib::ports::malachite::machine', 'cases/malachite-ported/src/ports/malachite/machine.rs', []),
+                 ('lib::ports::malachite::driver::driver', 'cases/malachite-ported/src/ports/malachite/driver/driver.rs', [])],
+        host_traits=['lib::ports::malachite::types::' + t for t in ('Leaf', 'Height', 'Value', 'ValidatorSet', 'Context')],
+        instance_types=['protocol::Tendermint::ghost_log::Tm', 'protocol::Tendermint::compose::TmWire', 'ports::malachite::view::Sh'], trusted_kinds=[],
+    ),
     'pqsee': dict(
         title='PQSee capture streams', port='lib::ports::pqsee',
         instance=('lib::protocol::Pqsee::compose',), spec=('lib::protocol::Pqsee',), spec_generated=r'^arrow_',
