@@ -72,6 +72,16 @@ STEPS = {
         send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
         send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
         emit=['take_output'], take=['notify_input']),
+    # `did` (journal.rs) states both directions and the growth; `ran` holds it
+    'wg': dict(entries=[(f'lib::ports::wg::{m}', f'cases/gotatun-ported/src/ports/wg/{m}.rs', []) for m in ('tunn', 'timers')],
+        inv=r'::tunn::impl&%\d+::(ok|ready|taking)$', growth=['log_grows', 'ran', 'did'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['handle_incoming_packet', 'handle_outgoing_packet', 'dangerously_handle_outgoing_packet', 'encapsulate_with_session',
+              'decapsulate_with_session', 'next_queued_packet', 'format_handshake_initiation', 'update_timers'],
+        take=['handle_incoming_packet', 'handle_outgoing_packet', 'dangerously_handle_outgoing_packet', 'encapsulate_with_session',
+              'decapsulate_with_session', 'next_queued_packet', 'format_handshake_initiation', 'update_timers', 'reset',
+              'set_static_private', 'set_preshared_key']),
     'kube': dict(entries=[
         ('lib::ports::kube::reflector::store', 'cases/kube-rs-ported/src/ports/kube/reflector/store.rs', ['apply_watcher_event'])],
         inv=r'::inv$', growth=['log_grows'],
