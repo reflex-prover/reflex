@@ -55,6 +55,13 @@ from audit_surface import CASES, load, rel  # noqa: E402
 # required before and restated after). `growth`: the growth of the log. `send` / `recv`: IOMatch's halves, reached
 # from the postcondition.
 STEPS = {
+    # one step per call of the host: `took` says that both records gained what crossed, `silent` that nothing did
+    'vsock': dict(entries=[('lib::ports::vsock::io', 'cases/firecracker-ported/src/ports/vsock/io.rs', [])],
+        inv=r'::io::impl&%\d+::(ok|inv)$', growth=['log_grows'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['write', 'close', 'used_rx', 'used_ev', 'store', 'hand_out'],
+        take=['accept', 'connect_nonblocking', 'read', 'write', 'epoll_ctl', 'now', 'pop_tx', 'pop_ev', 'read_ev_kick', 'take_reset', 'take_in']),
     # the two drivers, one step per operation of the host; the client's growth is in `from`
     'actix': dict(entries=[(f'lib::ports::actix::{m}', f'cases/actix-http-ported/src/ports/actix/{m}.rs', []) for m in ('serve', 'ask')],
         inv=r'::(serve|ask)::impl&%\d+::ok$', growth=['log_grows', 'from'],

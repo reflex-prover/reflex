@@ -35,9 +35,10 @@ MOUNTED = {'kube': os.path.join(HERE, '..', 'cases', 'kube-rs-ported', 'src', 'p
            'forkchoice': os.path.join(HERE, '..', 'cases', 'lighthouse-ported', 'src', 'ports', 'forkchoice'),
            'tuf': os.path.join(HERE, '..', 'cases', 'tough-ported', 'src', 'ports', 'tuf'),
            'wg': os.path.join(HERE, '..', 'cases', 'gotatun-ported', 'src', 'ports', 'wg'),
-           'pubgrub': os.path.join(HERE, '..', 'cases', 'pubgrub-ported', 'src', 'ports', 'pubgrub')}
+           'pubgrub': os.path.join(HERE, '..', 'cases', 'pubgrub-ported', 'src', 'ports', 'pubgrub'),
+           'vsock': os.path.join(HERE, '..', 'cases', 'firecracker-ported', 'src', 'ports', 'vsock')}
 
-CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'tuf', 'wg', 'malachite', 'pubgrub', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
+CASES = ['kube', 'ureq', 'actix', 'sdam', 'snow', 'restate', 'forkchoice', 'tuf', 'wg', 'malachite', 'pubgrub', 'vsock', 'pqsee', 'raftrs', 'mako', 'openraft', 'tikv', 'smoltcp', 'kad', 'timely', 'deltars', 'quinn', 'qdrant']
 
 KINDS = {
     'H': 'the history: the log',
@@ -57,6 +58,27 @@ STRICT = {'raftrs': {'H', 'IO', 'K', 'MSG'}}
 
 # (case, file under the case's port, Struct.field) -> (kind, why)
 TABLE = {
+    ('vsock', 'io.rs', 'Journal.log'): ('H', 'what the device did, since it was first built'),
+    ('vsock', 'io.rs', 'Journal.received'): ('IO', 'what reached the device'),
+    ('vsock', 'io.rs', 'Journal.sent'): ('IO', 'what left it'),
+    ('vsock', 'io.rs', 'Journal.input'): ('IO', 'input crossings'),
+    ('vsock', 'io.rs', 'Journal.output'): ('IO', 'output crossings'),
+    ('vsock', 'host.rs', 'UnixStream.id'): ('COMP', "which of the host's sockets a stream is: the host's `fds` maps it to the descriptor"),
+    ('vsock', 'driver.rs', 'Node.kept'): ('MSG', 'the log that the stored snapshot was taken of'),
+    ('vsock', 'driver.rs', 'Outcome.points'): ('H', 'the log and the state after each call, for the theorem'),
+    ('vsock', 'contracts.rs', 'Ran.points'): ('H', 'the log and the state after each call, in the second statement of the contract'),
+    # `Lonely` is a machine made to show that the host's contract can be met; it models the host
+    ('vsock', 'contracts.rs', 'Lonely.was'): ('COMP', 'what had crossed when the snapshot was stored'),
+    ('vsock', 'contracts.rs', 'Lonely.crossed'): ('COMP', 'what has crossed'),
+    ('vsock', 'contracts.rs', 'Lonely.dry_tx'): ('COMP', 'the last look at the queue found nothing'),
+    ('vsock', 'contracts.rs', 'Lonely.dry_rx'): ('COMP', 'the last look at the queue found nothing'),
+    ('vsock', 'contracts.rs', 'Lonely.errors'): ('COMP', 'RX and TX invalid index counts'),
+    ('vsock', 'contracts.rs', 'Lonely.broken'): ('COMP', 'a queue was found broken'),
+    ('vsock', 'contracts.rs', 'Lonely.due'): ('COMP', 'the notifications that are due'),
+    ('vsock', 'contracts.rs', 'Lonely.looks_tx'): ('COMP', 'how often the queue was looked at'),
+    ('vsock', 'contracts.rs', 'Lonely.looks_rx'): ('COMP', 'how often the queue was looked at'),
+    ('vsock', 'contracts.rs', 'Lonely.room'): ('COMP', 'the room of the receive buffer in hand'),
+    ('vsock', 'contracts.rs', 'Lonely.kicks'): ('COMP', 'the notifications that were read'),
     ('actix', 'ask.rs', 'Answered.request'): ('MSG', 'the head of the request that went out, whose octets are in the output'),
     ('actix', 'server_log.rs', 'Journal.log'): ('H', 'what the server did on one connection'),
     ('actix', 'server_log.rs', 'Journal.received'): ('IO', 'octets from the client'),
