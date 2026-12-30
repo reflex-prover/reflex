@@ -25,6 +25,12 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 CASES = {
+    # the queue of RSTs, the gate and the last port are the code's; the rest is tied to the code's tables
+    'vsock': dict(
+        spec=('cases/firecracker-ported/src/protocol/Vsock/device.rs', 'State'),
+        view=('cases/firecracker-ported/src/ports/vsock/device.rs', 'state'),
+        record_tie=('cases/firecracker-ported/src/ports/vsock/device.rs', 'state_match'),
+        replay=r'io\.state\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
     # one row per side; the code forgets octets once they have crossed: most fields are the log's
     'actix-server': dict(
         spec=('cases/actix-http-ported/src/protocol/Http1Conn/server.rs', 'State'),
@@ -246,7 +252,7 @@ def spec_fields(path, name):
 def view_fields(path, fn, struct, arm=None):
     """{field: (expression, mark)} of the struct literal the view function returns (after `arm`, when given)."""
     text = open(os.path.join(ROOT, path)).read()
-    i, j = block(text, text.index('fn ' + fn + '('))
+    i, j = block(text, re.search(r'\bfn ' + fn + r'(?:<[^>(]*>)?\(', text).start())   # a view may be generic in the host
     body = text[i:j]
     k, e = block(body, body.index(struct + ' {', body.index(arm) if arm else 0))
     out = {}
@@ -311,7 +317,7 @@ def reads_replay(cfg, expr):
 def record_items(path, name):
     """The `- ` items of a record tie's doc comment."""
     text = open(os.path.join(ROOT, path)).read()
-    m = re.search(r'((?:[ \t]*///[^\n]*\n)*)[ \t]*pub(?:\([^)]*\))? open spec fn ' + name + r'\(', text)
+    m = re.search(r'((?:[ \t]*///[^\n]*\n)*)[ \t]*pub(?:\([^)]*\))? open spec fn ' + name + r'(?:<[^>(]*>)?\(', text)
     if not m:
         return None
     doc = ' '.join(l.strip()[3:].strip() for l in m.group(1).strip().split('\n') if l.strip())

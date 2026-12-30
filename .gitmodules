@@ -31,3 +31,6 @@
 [submodule "cases/pubgrub-ported"]
 	path = cases/pubgrub-ported
 	url = https://github.com/reflex-prover/pubgrub-ported.git
+[submodule "cases/firecracker-ported"]
+	path = cases/firecracker-ported
+	url = https://github.com/reflex-prover/firecracker-ported.git

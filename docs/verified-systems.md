@@ -16,8 +16,9 @@ under `cases/` and has the scripts that check it:
 [lighthouse-ported](https://github.com/reflex-prover/lighthouse-ported),
 [tough-ported](https://github.com/reflex-prover/tough-ported),
 [gotatun-ported](https://github.com/reflex-prover/gotatun-ported),
-[malachite-ported](https://github.com/reflex-prover/malachite-ported) and
-[pubgrub-ported](https://github.com/reflex-prover/pubgrub-ported).
+[malachite-ported](https://github.com/reflex-prover/malachite-ported),
+[pubgrub-ported](https://github.com/reflex-prover/pubgrub-ported) and
+[firecracker-ported](https://github.com/reflex-prover/firecracker-ported).
 
 | System | Component | Spec and properties | Bugs found | Docs | Verified by |
 |---|---|---|---:|---|---|
@@ -42,6 +43,7 @@ under `cases/` and has the scripts that check it:
 | [GotaTun](https://github.com/mullvad/gotatun) | Corrected port of the session layer `gotatun-noise` at `5cd41ce4` (0.11.0), Mullvad's WireGuard: handshakes, sessions, timers and the table of indices; one fix | WireGuard's paper; a received counter is accepted once, sent counters only grow, both stay below the limit, a responder sends data only after key confirmation, and live receiver indices are unique among the tunnels | 1 | [summary](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/verification-summary.md), [findings](https://github.com/reflex-prover/gotatun-ported/blob/main/docs/ghost-log/wg/findings.md) | ReFlex team |
 | [Malachite](https://github.com/circlefin/malachite) | Corrected port of the consensus core at `0a7347f3`, Circle's Tendermint engine: the driver, the vote keeper and the round state machine; one fix | Tendermint's Algorithm 1 with weighted votes and Byzantine validators; correct validators decide the same value ID at a height, vote once per step of a round, and keep locks and decisions through errors | 3 | [summary](https://github.com/reflex-prover/malachite-ported/blob/main/docs/ghost-log/malachite/verification-summary.md), [findings](https://github.com/reflex-prover/malachite-ported/blob/main/docs/ghost-log/malachite/findings.md) | ReFlex team |
 | [astral-pubgrub](https://github.com/astral-sh/pubgrub) | Port of the solver state at `6449055d` (0.7.1), the version solver that uv runs: propagation, conflict resolution, the partial solution, version ranges, and pubgrub's own loop; no fixes | The PubGrub algorithm; every stored rule follows from the facts given, `NoSolution` is given only if there is none, and a solution of pubgrub's own loop meets every requirement | 0 | [summary](https://github.com/reflex-prover/pubgrub-ported/blob/main/docs/ghost-log/pubgrub/verification-summary.md), [findings](https://github.com/reflex-prover/pubgrub-ported/blob/main/docs/ghost-log/pubgrub/findings.md) | ReFlex team |
+| [Firecracker](https://github.com/firecracker-microvm/firecracker) | Corrected port of the virtio-vsock device at `102366d2`: the connections, the muxer, the packets, the queues' handlers and the snapshot; ten fixes | virtio 1.3 §5.10; one connection per pair of ports, the guest's credit, delivery in order without loss or doubling, no connection without a backend after a restore, at most 1023 connections | 11 | [summary](https://github.com/reflex-prover/firecracker-ported/blob/main/docs/ghost-log/vsock/verification-summary.md), [findings](https://github.com/reflex-prover/firecracker-ported/blob/main/docs/ghost-log/vsock/findings.md) | ReFlex team |
 
 Each result is for the listed component at a pinned upstream revision
 ([`third_party/*.lock`](../third_party/)). The scope and the assumptions about the host are in each
@@ -102,6 +104,9 @@ Two clauses are not proved as first written. A correct validator can precommit a
 
 The pubgrub case found no new bug. Two bugs that were already public are in 0.6.1 and fixed in the pinned commit; both are shown on the published 0.6.1 ([details](https://github.com/reflex-prover/pubgrub-ported/blob/main/docs/ghost-log/pubgrub/findings.md)). Nothing was reported. Astral's [AI policy](https://github.com/astral-sh/.github/blob/main/AI_POLICY.md) bars autonomous contributions.
 One property is not proved as first written, because it is false of the algorithm itself: that after a propagation without a conflict no stored rule is violated. Three narrower ones are proved instead ([details](https://github.com/reflex-prover/pubgrub-ported/blob/main/docs/ghost-log/pubgrub/property-map.md)). Nothing says that a run ends, or that a solution is found when there is one. uv's own loop was read, not verified. The specification has not been reviewed by a person.
+
+The Firecracker case found 11 bugs, all shown on unmodified upstream. Nine are fixed in the port; two, both about timeouts, are kept as they are. A tenth fix (F7) is a precaution against a fault that no test could trigger ([details](https://github.com/reflex-prover/firecracker-ported/blob/main/docs/ghost-log/vsock/findings.md)). We have not reported them: Firecracker's [contribution rules](https://github.com/firecracker-microvm/firecracker/blob/main/CONTRIBUTING.md) ask for observed impact on a real workload for findings from code review or AI tools, and these tests do not show that.
+The statement about restores holds in the order in which the device gives its packets; a driver that takes the reset event before older packets is not covered ([issue 6464](https://github.com/firecracker-microvm/firecracker/issues/6464)). Nothing says that a connection whose time is over is ever closed. The last of four wrong-port reviews still had 11 of 16 wrong versions accepted; eight of these gaps are closed, the three about timeouts stay as documented limits, and there was no fifth review ([details](https://github.com/reflex-prover/firecracker-ported/blob/main/docs/ghost-log/vsock/spec-changes.md)). The specification has not been reviewed by a person.
 
 ### Bugs in the verified components
 

@@ -17,6 +17,22 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import load, closure  # noqa: E402
 
 CASES = {
+    'vsock': dict(
+        title='Firecracker virtio-vsock device: muxer, connections, queues and snapshots', port='lib::ports::vsock',
+        instance=(), spec=('lib::protocol::Vsock',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::vsock::exec_bridge::theorem_exec_vsock', 'lib::protocol::Vsock::safety::theorem_device_safe',
+                           'lib::protocol::Vsock::ghost_log::theorem_vsock_safe']
+                          + ['lib::ports::vsock::contracts::' + f for f in (
+                              'run_device', 'served_fixed', 'always_fixed', 'save_fixed', 'restore_fixed', 'rest_fixed', 'begins_fixed')],
+        names=[('views', r'^view$|^state$|^octets$|^labels$|^crossed$|^flat$'),
+               ('coupling', r'^(tied|state_match|ok|inv|fits|sound|knows|in_state|state_tied|octets_tied|conn_ok|tied_\w+|none_loose|holds_nothing'
+                            r'|returned|shape|sane|finished|ends_well|heard|queued|rsts|marks|calm|listens|distinct|map_of|used|slot|with|none|steady|rx_served|only_in)$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^explains$|^does$|^history$')],
+        modules={'io': 'coupling', 'driver': 'bindings', 'published': 'bindings', 'exec_bridge': 'bindings', 'contracts': 'bindings', 'host': 'bindings'},
+        entries=[(f'lib::ports::vsock::{m}', f'cases/firecracker-ported/src/ports/vsock/{m}.rs', []) for m in ('exec_bridge', 'contracts', 'driver', 'device', 'event_handler')],
+        host_traits=['lib::ports::vsock::host::Host', 'lib::ports::vsock::contracts::Machine'], instance_types=['protocol::Vsock::ghost_log::V'],
+        trusted_kinds=[('platform', r'VERUS_layout_of_usize')],   # `global size_of usize == 8`, which rustc checks too
+    ),
     'actix': dict(
         title='actix-http HTTP/1 codec: request parsing on the server, response bodies and reuse on the client', port='lib::ports::actix',
         instance=(), spec=('lib::protocol::Http1Conn', 'lib::protocol::Http1'), spec_generated=r'^arrow_',

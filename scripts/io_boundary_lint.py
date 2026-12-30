@@ -42,10 +42,20 @@ MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/
            'forkchoice': 'cases/lighthouse-ported/src',
            'tuf': 'cases/tough-ported/src',
            'wg': 'cases/gotatun-ported/src',
-           'pubgrub': 'cases/pubgrub-ported/src'}
+           'pubgrub': 'cases/pubgrub-ported/src',
+           'vsock': 'cases/firecracker-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
+    # every call of the host goes through one method of `Io`, which records what crossed; `take_in` and `hand_out` extend the records,
+    # and `resume` makes them again from the log that the snapshot was taken of
+    'vsock': {
+        'cases/firecracker-ported/src/ports/vsock/io.rs': dict(
+            wrappers=['take_in', 'hand_out', 'resume'], fresh=['new', 'resume'], fields=['Journal.input', 'Journal.output'],
+            callers={'take_in': ['accept', 'connect_nonblocking', 'read', 'write', 'epoll_ctl', 'epoll_listen', 'epoll_wait', 'now', 'pop_tx', 'pop_ev', 'read_ev_kick',
+                                 'take_reset', 'restart'],
+                     'hand_out': ['write', 'close', 'epoll_ctl', 'epoll_listen', 'epoll_del', 'used_rx', 'used_ev', 'store']}),
+    },
     'pubgrub': {
         # one place appends to the records, `act`; a copied solver's journal (`fork`) is rebuilt from the log it copies
         'cases/pubgrub-ported/src/ports/pubgrub/coupling.rs': dict(
