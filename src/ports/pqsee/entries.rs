@@ -1,7 +1,7 @@
 //! Exclusive entry boundaries. An internal return is still private until handed to the caller.
 use vstd::prelude::*;
 use crate::protocol::Pqsee::model::*;
-use super::{io::*,coupling::*, record::*, capture::tcp::{chunk_views, growth, held_first}, capture::flow::{Segment, Event, events}, capture::dnsside::{Step, given, after, fed, starts, may_start, fits}};
+use super::{io::*,coupling::*, record::*, capture::tcp::{chunk_views, growth, held_first}, capture::flow::{Segment, Event, events}, capture::ike::{Message, Line, line}, capture::dnsside::{Step, given, after, fed, starts, may_start, fits}};
 
 verus! {
 
@@ -151,6 +151,50 @@ impl FlowPort {
         self.journal.record(Ghost(e),Ghost(State::Flow(post@)));
         proof { single(old(self).journal.log@,self.journal,e); }
         self.journal.release_output(Ghost(Msg::Calls(events(r@))));
+        proof { link(old(self).journal,self.journal,receipt@); }
+        r
+    }
+}
+
+impl IkePort {
+    /// One IKE_SA_INIT message of the negotiation.
+    pub fn datagram(&mut self, message: Message) -> (r: Option<Line>)
+        requires old(self).ike_inv(),
+        ensures self.ike_inv(), grows(old(self).journal,self.journal),
+            io_step(old(self).journal,self.journal,Msg::Note(message.response,message@)),
+            rx(self.journal.log@@) == rx(old(self).journal.log@@).push(Msg::Note(message.response,message@)),
+            tx(self.journal.log@@) == tx(old(self).journal.log@@).push(Msg::Logged(line(r))),
+            ike_step(old(self).ike_view(),self.ike_view(),Msg::Note(message.response,message@),line(r)),
+    {
+        let ghost q = self.ike_view();
+        let receipt: Ghost<Msg> = Ghost(Msg::Note(message.response,message@));
+        self.journal.receive_input(receipt);
+        let (r,post) = self.core.datagram(message,Ghost(q));
+        let ghost e = Act { input:Some(receipt@), output:Some(Msg::Logged(line(r))) };
+        self.journal.record(Ghost(e),Ghost(State::Ike(post@)));
+        proof { single(old(self).journal.log@,self.journal,e); }
+        self.journal.release_output(Ghost(Msg::Logged(line(r))));
+        proof { link(old(self).journal,self.journal,receipt@); }
+        r
+    }
+
+    /// The wait is over, or the capture.
+    pub fn end(&mut self) -> (r: Option<Line>)
+        requires old(self).ike_inv(),
+        ensures self.ike_inv(), grows(old(self).journal,self.journal),
+            io_step(old(self).journal,self.journal,Msg::Finish),
+            rx(self.journal.log@@) == rx(old(self).journal.log@@).push(Msg::Finish),
+            tx(self.journal.log@@) == tx(old(self).journal.log@@).push(Msg::Logged(line(r))),
+            ike_step(old(self).ike_view(),self.ike_view(),Msg::Finish,line(r)),
+    {
+        let ghost q = self.ike_view();
+        let receipt: Ghost<Msg> = Ghost(Msg::Finish);
+        self.journal.receive_input(receipt);
+        let (r,post) = self.core.end(Ghost(q));
+        let ghost e = Act { input:Some(receipt@), output:Some(Msg::Logged(line(r))) };
+        self.journal.record(Ghost(e),Ghost(State::Ike(post@)));
+        proof { single(old(self).journal.log@,self.journal,e); }
+        self.journal.release_output(Ghost(Msg::Logged(line(r))));
         proof { link(old(self).journal,self.journal,receipt@); }
         r
     }

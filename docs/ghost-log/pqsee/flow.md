@@ -1,6 +1,6 @@
 # The flow and DNS components
 
-Added for PQSee 1.0.0. The TCP, TLS and QUIC components check one stream at a
+Added for PQSee 1.1.0. The TCP, TLS and QUIC components check one stream at a
 time. These two check what happens around the streams: which connection a packet
 belongs to, and where a DNS stream starts if its SYN was not captured.
 

@@ -1,16 +1,16 @@
-//! Per-call witnesses. Only these constructors and the six verified calls
+//! Per-call witnesses. Only these constructors and the verified calls
 //! can extend the private boundary history. The history erases at compilation.
 use vstd::prelude::*;
-use super::{coupling::*, record::grows, capture::tls::Handler, capture::flow::{Segment, Event}};
+use super::{coupling::*, record::grows, capture::tls::Handler, capture::flow::{Segment, Event}, capture::ike::{Message, Line}};
 use crate::protocol::Pqsee::model::*;
 use crate::protocol::ghost_log_handle::GHist;
 
 verus! {
 
-pub enum Point { Tcp(TcpPort), Tls(TlsPort), Quic(QuicPort), Dns(DnsPort), Flow(FlowPort) }
+pub enum Point { Tcp(TcpPort), Tls(TlsPort), Quic(QuicPort), Dns(DnsPort), Flow(FlowPort), Ike(IkePort) }
 impl Point {
     pub open spec fn j(self) -> Journal {
-        match self { Point::Tcp(p) => p.journal, Point::Tls(p) => p.journal, Point::Quic(p) => p.journal, Point::Dns(p) => p.journal, Point::Flow(p) => p.journal }
+        match self { Point::Tcp(p) => p.journal, Point::Tls(p) => p.journal, Point::Quic(p) => p.journal, Point::Dns(p) => p.journal, Point::Flow(p) => p.journal, Point::Ike(p) => p.journal }
     }
     pub open spec fn view(self) -> State {
         match self {
@@ -19,10 +19,11 @@ impl Point {
             Point::Quic(p) => State::Crypto(p.crypto_view()),
             Point::Dns(p) => State::Dns(p.dns_view()),
             Point::Flow(p) => State::Flow(p.flow_view()),
+            Point::Ike(p) => State::Ike(p.ike_view()),
         }
     }
     pub open spec fn coupled(self) -> bool {
-        match self { Point::Tcp(p) => p.tcp_inv(), Point::Tls(p) => p.tls_inv(), Point::Quic(p) => p.quic_inv(), Point::Dns(p) => p.dns_inv(), Point::Flow(p) => p.flow_inv() }
+        match self { Point::Tcp(p) => p.tcp_inv(), Point::Tls(p) => p.tls_inv(), Point::Quic(p) => p.quic_inv(), Point::Dns(p) => p.dns_inv(), Point::Flow(p) => p.flow_inv(), Point::Ike(p) => p.ike_inv() }
     }
 }
 
@@ -191,6 +192,40 @@ pub fn run_expire(p:&mut FlowPort,h:&mut Tracked<Execution>) -> Vec<Event>
     }
     let r = p.expire();
     proof { h.borrow_mut().append(Point::Flow(*p)); }
+    r
+}
+
+pub fn start_ike() -> (r:(IkePort,Tracked<Execution>))
+    ensures r.1@.cfg() == Kind::Ike, r.1@@ == seq![Point::Ike(r.0)], r.0.ike_inv(),
+{
+    let p = IkePort::new();
+    let tracked h = Execution::begin(Kind::Ike,Point::Ike(p));
+    (p,Tracked(h))
+}
+
+pub fn run_ike(p:&mut IkePort,h:&mut Tracked<Execution>,message:Message) -> Option<Line>
+    requires old(h)@@.len() > 0, old(h)@@.last() == Point::Ike(*old(p)),
+    ensures h@@ == old(h)@@.push(Point::Ike(*p)), h@.cfg() == old(h)@.cfg(), p.ike_inv(),
+{
+    proof {
+        h.borrow().facts();
+        assert(h@@[h@@.len()-1].coupled());
+    }
+    let r = p.datagram(message);
+    proof { h.borrow_mut().append(Point::Ike(*p)); }
+    r
+}
+
+pub fn run_ike_end(p:&mut IkePort,h:&mut Tracked<Execution>) -> Option<Line>
+    requires old(h)@@.len() > 0, old(h)@@.last() == Point::Ike(*old(p)),
+    ensures h@@ == old(h)@@.push(Point::Ike(*p)), h@.cfg() == old(h)@.cfg(), p.ike_inv(),
+{
+    proof {
+        h.borrow().facts();
+        assert(h@@[h@@.len()-1].coupled());
+    }
+    let r = p.end();
+    proof { h.borrow_mut().append(Point::Ike(*p)); }
     r
 }
 } // verus!

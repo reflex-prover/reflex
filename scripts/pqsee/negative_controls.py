@@ -74,6 +74,20 @@ CASES = [
      "let side = if client { &mut self.client } else { &mut self.server };", "let side = if client { &mut self.server } else { &mut self.client };"),
     ("skip a DNS side and say nothing", "entries",
      "Step::Feed(bytes) => Some(bytes), _ => None", "_ => None"),
+    ("a second IKE record after the first", "capture/negotiation",
+     "            *self = Progress::Written;", "            *self = Progress::Open;"),
+    ("a refusal is held as an acceptance", "capture/negotiation",
+     "keep: open && accepts,", "keep: open,"),
+    ("a waiting IKE response is lost at the end", "capture/negotiation",
+     "Event::End => Action { keep: false, write: waiting },", "Event::End => Action { keep: false, write: false },"),
+    ("a later IKE response replaces the one that waits", "capture/ike",
+     "        if action.keep {\n            self.answer = response;", "        if response.is_some() {\n            self.answer = response;"),
+    ("a refused IKE request counts as the accepted one", "capture/ike",
+     "answer.methods.len() > 0 && answer.methods[0] == method,", "true,"),
+    ("an IKE record without its request", "capture/ike",
+     "Some(m) => Some(m.copy()), None => None };", "Some(m) => None, None => None };"),
+    ("a record shows an earlier IKE request", "capture/ike",
+     "            self.message = Some(message);", "            if self.message.is_none() { self.message = Some(message); }"),
 ]
 
 

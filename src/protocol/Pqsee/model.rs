@@ -50,13 +50,20 @@ pub struct Pkt {
     pub from_a: bool, pub syn: bool, pub ack: bool, pub fin: bool, pub rst: bool, pub seq: u32, pub data: Bytes,
     pub flip: bool, pub recent: bool, pub wanted: bool, pub cut: bool,
 }
-pub enum State { Host, Tcp(Tcp), Tls(Tls), Crypto(Crypto), Dns(Dns), Flow(Flow) }
-pub enum Kind { Tcp(Option<u32>), Tls, Crypto, Dns, Flow }
+/// An IKE_SA_INIT message: how many proposals and which key exchange methods it has, the method and
+/// size of its key, and the rest of it.
+pub struct Note { pub proposals: usize, pub methods: Seq<u16>, pub share: Option<(u16, usize)>, pub data: Bytes }
+/// A record in the log: the response that accepted, and the request that it is shown with.
+pub struct Record { pub request: Option<Note>, pub response: Note }
+/// All messages of one IKEv2 negotiation in the order of the capture, and its records.
+pub struct Ike { pub requests: Seq<Note>, pub responses: Seq<Note>, pub written: Seq<Record> }
+pub enum State { Host, Tcp(Tcp), Tls(Tls), Crypto(Crypto), Dns(Dns), Flow(Flow), Ike(Ike) }
+pub enum Kind { Tcp(Option<u32>), Tls, Crypto, Dns, Flow, Ike }
 pub enum Status { Normal, Stop, Malformed, Io }
 pub enum Msg {
     Segment(u32, Bytes), Handshake(bool, Bytes), Fragment(int, Bytes),
-    DnsChunk(bool, bool, Bytes), Packet(Pkt), Expire,
-    Fed(Bytes), Calls(Seq<Call>),
+    DnsChunk(bool, bool, Bytes), Packet(Pkt), Expire, Note(bool, Note), Finish,
+    Fed(Bytes), Calls(Seq<Call>), Logged(Option<Record>),
     Chunks(Seq<Bytes>), Dispatch(bool, u8, Bytes), End(Status), Forward(Bytes, bool),
 }
 pub struct Act { pub input: Option<Msg>, pub output: Option<Msg> }
@@ -68,12 +75,13 @@ pub open spec fn start(k: Kind) -> State {
         Kind::Crypto => State::Crypto(Crypto { seen: |i: int| None, prefix: seq![] }),
         Kind::Dns => State::Dns(Dns { client: unread(), server: unread() }),
         Kind::Flow => State::Flow(Flow { next: 0, live: None, calls: seq![] }),
+        Kind::Ike => State::Ike(Ike { requests: seq![], responses: seq![], written: seq![] }),
     }
 }
 pub open spec fn unread() -> DnsSide { DnsSide { known: false, all: seq![], given: seq![] } }
 
 pub open spec fn input(m: Msg) -> bool {
-    m is Segment || m is Handshake || m is Fragment || m is DnsChunk || m is Packet || m is Expire
+    m is Segment || m is Handshake || m is Fragment || m is DnsChunk || m is Packet || m is Expire || m is Note || m is Finish
 }
 
 pub open spec fn delta(seq: u32, base: u32) -> int {
@@ -294,6 +302,40 @@ pub open spec fn flow_step(f: Flow, g: Flow, m: Msg, out: Seq<Call>) -> bool {
     }
 }
 
+/// A response accepts if it has one proposal with one key exchange method. Otherwise it is a refusal.
+pub open spec fn accepts(m: Note) -> bool { m.proposals == 1 && m.methods.len() == 1 }
+/// The first response that accepts.
+pub open spec fn accepted(xs: Seq<Note>) -> Option<Note>
+    decreases xs.len(),
+{
+    if xs.len() == 0 { None } else {
+        match accepted(xs.drop_last()) { Some(x) => Some(x), None => if accepts(xs.last()) { Some(xs.last()) } else { None } }
+    }
+}
+/// Whether the response takes the method that the request had a key for.
+pub open spec fn fits(request: Option<Note>, response: Note) -> bool {
+    request matches Some(m) && (m.share matches Some(s) ==> response.methods.len() > 0 && response.methods[0] == s.0)
+}
+pub open spec fn latest(xs: Seq<Note>) -> Option<Note> { if xs.len() == 0 { None } else { Some(xs.last()) } }
+/// The response that has no record yet.
+pub open spec fn waiting(q: Ike) -> Option<Note> { if q.written.len() == 0 { accepted(q.responses) } else { None } }
+pub open spec fn gained(r: Option<Record>) -> Seq<Record> { match r { Some(x) => seq![x], None => seq![] } }
+/// A waiting response is written once the last request fits it, and at the latest when the wait ends.
+pub open spec fn ike_step(q: Ike, r: Ike, m: Msg, out: Option<Record>) -> bool {
+    let seen = match m {
+        Msg::Note(true, x) => Ike { responses: q.responses.push(x), ..q },
+        Msg::Note(false, x) => Ike { requests: q.requests.push(x), ..q },
+        _ => q,
+    };
+    let last = latest(seen.requests);
+    &&& m is Note || m is Finish
+    &&& out == match waiting(seen) {
+            Some(x) if m is Finish || (fits(last, x) && (m->Note_0 ==> waiting(q) is None)) => Some(Record { request: last, response: x }),
+            _ => None,
+        }
+    &&& r == Ike { written: q.written + gained(out), ..seen }
+}
+
 pub open spec fn action(s: State, e: Act, t: State) -> bool {
     match (s, t) {
         (State::Host, State::Host) => e.input is None && e.output is Some && input(e.output.unwrap()),
@@ -312,6 +354,10 @@ pub open spec fn action(s: State, e: Act, t: State) -> bool {
         },
         (State::Flow(x), State::Flow(y)) => match (e.input, e.output) {
             (Some(m), Some(Msg::Calls(z))) => flow_step(x,y,m,z),
+            _ => false,
+        },
+        (State::Ike(x), State::Ike(y)) => match (e.input, e.output) {
+            (Some(m), Some(Msg::Logged(z))) => ike_step(x,y,m,z),
             _ => false,
         },
         _ => false,

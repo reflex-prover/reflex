@@ -17,7 +17,19 @@ pub open spec fn safe(s: State) -> bool {
             (q.prefix.len() >= 4 && size(q.prefix) <= 16640 ==> wire(q.prefix).len() <= 5 + size(q.prefix)),
         State::Dns(d) => forall|c: bool| dns_ok(#[trigger] dns_side(d,c), c),
         State::Flow(f) => flow_ok(f),
+        State::Ike(q) => ike_ok(q),
     }
+}
+/// At most one record, with the first response that accepted and a request of this negotiation.
+pub open spec fn ike_ok(q: Ike) -> bool {
+    &&& q.written.len() <= 1
+    &&& q.written.len() == 1 ==> {
+        &&& accepted(q.responses) == Some(q.written[0].response)
+        &&& q.written[0].request matches Some(m) ==> q.requests.contains(m)
+    }
+}
+pub open spec fn ike_keeps(a: Ike, b: Ike) -> bool {
+    a.requests.is_prefix_of(b.requests) && a.responses.is_prefix_of(b.responses) && a.written.is_prefix_of(b.written)
 }
 pub open spec fn dns_ok(x: DnsSide, client: bool) -> bool { x.given == dns_due(x.known, x.all, client) }
 
@@ -89,6 +101,7 @@ pub open spec fn keeps(s: State, t: State) -> bool {
         },
         (State::Dns(a), State::Dns(b)) => forall|c: bool| dns_keeps(dns_side(a,c), #[trigger] dns_side(b,c), c),
         (State::Flow(a), State::Flow(b)) => flow_keeps(a,b),
+        (State::Ike(a), State::Ike(b)) => ike_keeps(a,b),
         _ => false,
     }
 }
@@ -281,13 +294,37 @@ pub proof fn ended_once(calls: Seq<Call>, i: int, j: int)
     }
 }
 
+proof fn negotiates(q: Ike, r: Ike, m: Msg, out: Option<Record>)
+    requires ike_ok(q), ike_step(q,r,m,out),
+    ensures ike_ok(r), ike_keeps(q,r),
+{
+    if m is Note {
+        let x = m->Note_1;
+        assert(q.responses.push(x).drop_last() =~= q.responses);
+        assert(q.requests =~= q.requests.push(x).take(q.requests.len() as int));
+        assert(q.responses =~= q.responses.push(x).take(q.responses.len() as int));
+        assert forall|y: Note| q.requests.contains(y) implies #[trigger] q.requests.push(x).contains(y) by {
+            let i = choose|i: int| 0 <= i < q.requests.len() && q.requests[i] == y;
+            assert(q.requests.push(x)[i] == y);
+        }
+    }
+    if r.requests.len() > 0 { assert(r.requests.contains(r.requests[r.requests.len() - 1])); }
+    assert(q.written =~= r.written.take(q.written.len() as int));
+}
+
+/// Once the wait is over, an accepted negotiation has its record, and one that was refused has none.
+pub proof fn finished(q: Ike, r: Ike, out: Option<Record>)
+    requires ike_ok(q), ike_step(q,r,Msg::Finish,out),
+    ensures r.written.len() == if accepted(r.responses) is Some { 1int } else { 0 },
+{ negotiates(q,r,Msg::Finish,out); }
+
 pub proof fn initial(s: State)
     requires init(s),
     ensures safe(s),
 {
     if !(s is Host) {
         let k = choose|k: Kind| s == #[trigger] start(k);
-        match k { Kind::Tcp(_) => {}, Kind::Tls => {}, Kind::Crypto => {}, Kind::Dns => {}, Kind::Flow => {} }
+        match k { Kind::Tcp(_) => {}, Kind::Tls => {}, Kind::Crypto => {}, Kind::Dns => {}, Kind::Flow => {}, Kind::Ike => {} }
     }
 }
 
@@ -321,6 +358,7 @@ pub proof fn step(s: State, e: Act, t: State)
             dns_grows(a,b,m->DnsChunk_0,m->DnsChunk_1,m->DnsChunk_2,e.output.unwrap()->Fed_0);
         },
         (State::Flow(a), State::Flow(b)) => { flows(a,b,e.input.unwrap(),e.output.unwrap()->Calls_0); },
+        (State::Ike(a), State::Ike(b)) => { negotiates(a,b,e.input.unwrap(),e.output.unwrap()->Logged_0); },
         _ => {},
     }
 }

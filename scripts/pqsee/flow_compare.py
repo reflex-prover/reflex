@@ -11,7 +11,7 @@ if not source:
     run(["scripts/fetch_pqsee.sh"], check=True)
 upstream = (Path(source).resolve() if source else root/"third_party/pqsee")/"src/pqsee-rs/src/capture"
 if not (upstream/"connection.rs").exists():
-    sys.exit("This PQSee tree has no connection.rs: the flow component needs version 1.0.0. Set PQSEE_SOURCE.")
+    sys.exit("This PQSee tree has no connection.rs: the flow component needs version 1.1.0. Set PQSEE_SOURCE.")
 verus = Path(os.environ.get("VERUS_BIN") or shutil.which("verus")).resolve()
 SNAPSHOT = """
 pub struct Snapshot {

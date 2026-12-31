@@ -5,7 +5,7 @@ use crate::protocol::ghost_log_handle::GLog;
 use crate::protocol::ghost_log_local::{wf, routed, lemma_routed_empty};
 use crate::protocol::Pqsee::{model::*, safety::*};
 use super::io::Channel;
-use super::capture::{tcp::Endpoint, tls::Tls as Interpreter, udp::CryptoSink, flow::Table, dnsside::{Sides, after, fed}};
+use super::capture::{tcp::Endpoint, tls::Tls as Interpreter, udp::CryptoSink, flow::Table, dnsside::{Sides, after, fed}, ike::Request};
 
 verus! {
 
@@ -43,6 +43,7 @@ pub struct TlsPort { pub core: Interpreter, pub journal: Journal }
 pub struct QuicPort { pub core: CryptoSink, pub journal: Journal }
 pub struct DnsPort { pub core: Sides, pub journal: Journal }
 pub struct FlowPort { pub core: Table, pub journal: Journal }
+pub struct IkePort { pub core: Request, pub journal: Journal }
 
 impl TcpPort {
     pub open spec fn tcp_view(&self) -> Tcp {
@@ -172,6 +173,30 @@ impl FlowPort {
         ensures r.flow_inv(), r.journal.log@@ == seq![], r.journal.log@.start() == start(Kind::Flow),
     {
         Self { core:Table::new(extended), journal:Journal::new(Ghost(Kind::Flow)) }
+    }
+}
+
+impl IkePort {
+    pub open spec fn ike_view(&self) -> Ike {
+        Ike {
+            requests: self.journal.state()->Ike_0.requests, // [replay]
+            responses: self.journal.state()->Ike_0.responses, // [replay]
+            written: self.journal.state()->Ike_0.written, // [replay]
+        }
+    }
+    /// - `requests`: when: always. relation: the code keeps the last one.
+    /// - `responses`: when: always. relation: the code keeps the first that accepts, until it is written.
+    /// - `written`: when: always. relation: the progress says whether there is a record.
+    pub open spec fn ike_inv(&self) -> bool {
+        &&& self.journal.io_ok()
+        &&& self.journal.closed()
+        &&& self.journal.state() == State::Ike(self.ike_view())
+        &&& self.core.well(self.ike_view())
+    }
+    pub fn new() -> (r:Self)
+        ensures r.ike_inv(), r.journal.log@@ == seq![], r.journal.log@.start() == start(Kind::Ike),
+    {
+        Self { core:Request::new(), journal:Journal::new(Ghost(Kind::Ike)) }
     }
 }
 

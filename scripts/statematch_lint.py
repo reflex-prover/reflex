@@ -55,6 +55,11 @@ CASES = {
         view=('src/ports/pqsee/coupling.rs', 'flow_view'),
         record_tie=('src/ports/pqsee/coupling.rs', 'flow_inv'),
         replay=r'self\.journal\.state\(\)->Flow_0\.{f}', forbid=r'\bghost_|_g@'),
+    'pqsee-ike': dict(
+        spec=('src/protocol/Pqsee/model.rs', 'Ike'),
+        view=('src/ports/pqsee/coupling.rs', 'ike_view'),
+        record_tie=('src/ports/pqsee/coupling.rs', 'ike_inv'),
+        replay=r'self\.journal\.state\(\)->Ike_0\.{f}', forbid=r'\bghost_|_g@'),
     'openraft': dict(
         spec=('src/protocol/RaftOR/types.rs', 'LState'),
         view=('src/ports/openraft/coupling/view.rs', 'view_with_role'),
