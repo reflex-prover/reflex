@@ -65,19 +65,23 @@ impl Message {
     }
 }
 pub open spec fn note(m: Option<Message>) -> Option<Note> { match m { Some(x) => Some(x@), None => None } }
+pub open spec fn notes(h: Seq<Message>) -> Seq<Note> { Seq::new(h.len(), |i: int| h[i]@) }
 
-/// What `log` writes: the response, and the last request if there is one.
-pub struct Line { pub request: Option<Message>, pub response: Message }
+/// What `log` writes: the response, the request that it answers, and the last request, which is there for
+/// its offers if none of them fits.
+pub struct Line { pub request: Option<Message>, pub last: Option<Message>, pub response: Message }
 pub open spec fn line(r: Option<Line>) -> Option<Record> {
-    match r { Some(x) => Some(Record { request: note(x.request), response: x.response@ }), None => None }
+    match r { Some(x) => Some(Record { request: note(x.request), last: note(x.last), response: x.response@ }), None => None }
 }
 
-pub struct Request { pub message: Option<Message>, pub answer: Option<Message>, pub progress: Progress }
+pub const MAX_REQUESTS: usize = 8;
+
+pub struct Request { pub asked: Vec<Message>, pub answer: Option<Message>, pub progress: Progress }
 
 impl Request {
-    /// The code holds the last request, the response that waits, and how far the negotiation is.
+    /// The code holds the different requests, the response that waits, and how far the negotiation is.
     pub open spec fn well(self, q: Ike) -> bool {
-        &&& note(self.message) == latest(q.requests)
+        &&& notes(self.asked@) == held(q.requests)
         &&& note(self.answer) == waiting(q)
         &&& self.progress == (if q.written.len() > 0 { Progress::Written }
             else if accepted(q.responses) is Some { Progress::Waiting } else { Progress::Open })
@@ -86,24 +90,84 @@ impl Request {
 
     pub fn new() -> (r: Self)
         ensures r.well(Ike { requests: seq![], responses: seq![], written: seq![] }),
-    { Request { message: None, answer: None, progress: Progress::Open } }
-
-    fn matches(&self, answer: &Message) -> (r: bool)
-        ensures r == fits(note(self.message), answer@),
     {
-        match &self.message {
-            None => false,
-            Some(asked) => match asked.share {
-                None => true,
-                Some((method, _)) => answer.methods.len() > 0 && answer.methods[0] == method,
-            },
+        let r = Request { asked: Vec::new(), answer: None, progress: Progress::Open };
+        assert(notes(r.asked@) =~= held(seq![]));
+        r
+    }
+
+    fn ask(&mut self, message: Message)
+        ensures notes(self.asked@) == keep(notes(old(self).asked@), message@), self.answer == old(self).answer, self.progress == old(self).progress,
+    {
+        let ghost h = notes(self.asked@);
+        let ghost m = message@;
+        let mut at = 0;
+        assert(h.skip(0) =~= h);
+        while at < self.asked.len() && !message.copy_of(&self.asked[at])
+            invariant at <= self.asked.len(), h == notes(self.asked@), m == message@, place(h, m) == at + place(h.skip(at as int), m),
+                self.answer == old(self).answer, self.progress == old(self).progress, h == notes(old(self).asked@),
+            ensures at <= self.asked.len(), place(h, m) == at,
+            decreases self.asked.len() - at,
+        {
+            proof { assert(h.skip(at as int).drop_first() =~= h.skip(at + 1)); }
+            at += 1;
+        }
+        if at < self.asked.len() {
+            if message.size > self.asked[at].size {
+                self.asked.set(at, message);
+                assert(notes(self.asked@) =~= h.update(at as int, m));
+            }
+        } else {
+            if self.asked.len() >= MAX_REQUESTS {
+                self.asked.remove(0);
+                assert(notes(self.asked@) =~= h.remove(0));
+            }
+            let ghost before = notes(self.asked@);
+            self.asked.push(message);
+            assert(notes(self.asked@) =~= before.push(m));
+        }
+    }
+
+    /// The last request with a key for the method of the response, or without `answer` the last one that has no key.
+    fn last_that(&self, answer: Option<&Message>) -> (r: Option<usize>)
+        ensures match r { Some(i) => i < self.asked.len() && last_that(notes(self.asked@), match answer { Some(x) => Some(x@), None => None }) == Some(self.asked@[i as int]@),
+            None => last_that(notes(self.asked@), match answer { Some(x) => Some(x@), None => None }) is None },
+    {
+        let ghost h = notes(self.asked@);
+        let ghost x: Option<Note> = match answer { Some(x) => Some(x@), None => None };
+        let mut n = self.asked.len();
+        assert(h.take(n as int) =~= h);
+        while n > 0
+            invariant n <= self.asked.len(), h == notes(self.asked@), x == (match answer { Some(x) => Some(x@), None => None::<Note> }),
+                last_that(h, x) == last_that(h.take(n as int), x),
+            decreases n,
+        {
+            let takes = match (answer, self.asked[n - 1].share) {
+                (Some(answer), Some((method, _))) => answer.methods.len() > 0 && answer.methods[0] == method,
+                (None, None) => true,
+                _ => false,
+            };
+            assert(h.take(n as int).last() == self.asked@[n - 1]@);
+            if takes { return Some(n - 1); }
+            assert(h.take(n as int).drop_last() =~= h.take(n - 1));
+            n -= 1;
+        }
+        None
+    }
+
+    fn answered(&self, answer: &Message) -> (r: Option<&Message>)
+        ensures (match r { Some(m) => Some(m@), None => None }) == answered(notes(self.asked@), answer@),
+    {
+        match self.last_that(Some(answer)) {
+            Some(i) => Some(&self.asked[i]),
+            None => match self.last_that(None) { Some(i) => Some(&self.asked[i]), None => None },
         }
     }
 
     fn ready(&self, answer: &Message) -> (r: bool)
-        ensures r == ready(note(self.message), answer@),
+        ensures r == ready(notes(self.asked@), answer@),
     {
-        self.matches(answer) && answer.complete && match &self.message { Some(asked) => asked.complete, None => false }
+        answer.complete && match self.answered(answer) { Some(asked) => asked.complete, None => false }
     }
 
     fn on(&mut self, event: Event, response: Option<Message>) -> (r: Option<Line>)
@@ -111,10 +175,10 @@ impl Request {
             next(old(self).progress, event).1.write && !next(old(self).progress, event).1.keep ==> old(self).answer is Some,
         ensures ({
             let (progress, action) = next(old(self).progress, event);
-            let held = if action.keep { note(response) } else { note(old(self).answer) };
-            &&& self.progress == progress && self.message == old(self).message
-            &&& note(self.answer) == if action.write { None } else { held }
-            &&& line(r) == if action.write { Some(Record { request: note(old(self).message), response: held.unwrap() }) } else { None }
+            let kept = if action.keep { note(response) } else { note(old(self).answer) };
+            &&& self.progress == progress && self.asked == old(self).asked
+            &&& note(self.answer) == if action.write { None } else { kept }
+            &&& line(r) == if action.write { Some(record(notes(old(self).asked@), kept.unwrap())) } else { None }
         }),
     {
         let action = self.progress.step(event);
@@ -126,12 +190,13 @@ impl Request {
 
     fn log(&mut self) -> (r: Option<Line>)
         requires old(self).answer is Some,
-        ensures self.answer is None, self.message == old(self).message, self.progress == old(self).progress,
-            line(r) == Some(Record { request: note(old(self).message), response: old(self).answer.unwrap()@ }),
+        ensures self.answer is None, self.asked == old(self).asked, self.progress == old(self).progress,
+            line(r) == Some(record(notes(old(self).asked@), old(self).answer.unwrap()@)),
     {
         let response = match self.answer.take() { Some(m) => m, None => return None };
-        let request = match &self.message { Some(m) => Some(m.copy()), None => None };
-        Some(Line { request, response })
+        let request = match self.answered(&response) { Some(m) => Some(m.copy()), None => None };
+        let last = if self.asked.len() > 0 { Some(self.asked[self.asked.len() - 1].copy()) } else { None };
+        Some(Line { request, last, response })
     }
 
     /// `IkeTable::datagram` for one negotiation, after the parser.
@@ -152,10 +217,7 @@ impl Request {
         } else {
             let ghost seen = Ike { requests: q.requests.push(m), ..q };
             proof { assert(q.requests.push(m).drop_last() =~= q.requests); }
-            let known = match &self.message { Some(held) => message.size < held.size && message.copy_of(held), None => false };
-            if !known {
-                self.message = Some(message);
-            }
+            self.ask(message);
             let fits = match &self.answer { Some(answer) => self.ready(answer), None => false };
             let r = self.on(Event::Request { fits }, None);
             let ghost after = Ike { written: q.written + gained(line(r)), ..seen };

@@ -20,10 +20,10 @@ pub open spec fn safe(s: State) -> bool {
         State::Ike(q) => ike_ok(q),
     }
 }
-/// After `n` requests and `k` responses, the record has the request and the response that were kept then.
+/// After `n` requests and `k` responses, the record has the response and the requests that were kept then.
 pub open spec fn at(q: Ike, r: Record, n: int, k: int) -> bool {
     &&& 0 <= n <= q.requests.len() && 0 < k <= q.responses.len()
-    &&& r.request == latest(q.requests.take(n)) && accepted(q.responses.take(k)) == Some(r.response)
+    &&& accepted(q.responses.take(k)) == Some(r.response) && r == record(held(q.requests.take(n)), r.response)
 }
 /// At most one record, with a response that accepted and the request of that time.
 pub open spec fn ike_ok(q: Ike) -> bool {
@@ -332,17 +332,58 @@ pub proof fn observed(xs: Seq<Note>)
     } else { assert(xs[xs.len() - 1] == accepted(xs).unwrap()); }
 }
 /// The same for the request that is kept.
+/// Each request that is held came, and at most eight are held.
 pub proof fn asked(xs: Seq<Note>)
-    requires xs.len() > 0,
-    ensures latest(xs) is Some, xs.contains(latest(xs).unwrap()),
+    ensures held(xs).len() <= cap(), xs.len() > 0 ==> held(xs).len() > 0,
+        forall|i: int| 0 <= i < held(xs).len() ==> xs.contains(#[trigger] held(xs)[i]),
     decreases xs.len(),
 {
-    let rest = xs.drop_last();
-    if rest.len() > 0 && latest(xs) == latest(rest) {
+    if xs.len() > 0 {
+        let rest = xs.drop_last();
         asked(rest);
-        let i = choose|i: int| 0 <= i < rest.len() && rest[i] == latest(rest).unwrap();
-        assert(xs[i] == rest[i]);
-    } else { assert(xs[xs.len() - 1] == latest(xs).unwrap()); }
+        assert forall|i: int| 0 <= i < held(xs).len() implies xs.contains(#[trigger] held(xs)[i]) by {
+            let m = held(xs)[i];
+            if m == xs.last() { assert(xs[xs.len() - 1] == m); }
+            else {
+                assert(exists|j: int| 0 <= j < held(rest).len() && held(rest)[j] == m) by {
+                    if held(rest).len() >= cap() && !(0 <= place(held(rest), xs.last()) < held(rest).len()) { assert(held(rest)[i + 1] == m); }
+                    else { assert(held(rest)[i] == m); }
+                }
+                let j = choose|j: int| 0 <= j < held(rest).len() && held(rest)[j] == m;
+                assert(rest.contains(held(rest)[j]));
+                let k = choose|k: int| 0 <= k < rest.len() && rest[k] == m;
+                assert(xs[k] == m);
+            }
+        }
+    }
+}
+proof fn among(h: Seq<Note>, response: Option<Note>)
+    ensures last_that(h, response) matches Some(m) ==> h.contains(m) && match response { Some(x) => has_key(m, x), None => m.share is None },
+    decreases h.len(),
+{
+    if h.len() > 0 {
+        if last_that(h, response) == Some(h.last()) { assert(h[h.len() - 1] == h.last()); }
+        if match response { Some(x) => !has_key(h.last(), x), None => h.last().share is Some } {
+            among(h.drop_last(), response);
+            if last_that(h, response) is Some {
+                let m = last_that(h, response).unwrap();
+                let i = choose|i: int| 0 <= i < h.drop_last().len() && h.drop_last()[i] == m;
+                assert(h[i] == m);
+            }
+        }
+    }
+}
+/// The request in a record came, and it has no key for another method than the response takes.
+pub proof fn belongs(xs: Seq<Note>, response: Note)
+    ensures record(held(xs), response).request matches Some(m) ==> xs.contains(m) && (m.share is None || has_key(m, response)),
+{
+    asked(xs);
+    among(held(xs), Some(response));
+    among(held(xs), None);
+    if let Some(m) = answered(held(xs), response) {
+        let i = choose|i: int| 0 <= i < held(xs).len() && held(xs)[i] == m;
+        assert(xs.contains(held(xs)[i]));
+    }
 }
 
 /// Once the wait is over, an accepted negotiation has its record, and one that was refused has none.

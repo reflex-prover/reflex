@@ -120,7 +120,7 @@ impl Note {
 }
 
 /// Both records, if any, show the same two messages.
-fn check(port: Option<Line>, log: &[(f64, std::collections::BTreeMap<String, String>)], notes: &[(f64, Note)], seen: &mut [u64; 8]) {
+fn check(port: Option<Line>, log: &[(f64, std::collections::BTreeMap<String, String>)], notes: &[(f64, Note)], seen: &mut [u64; 9]) {
     assert_eq!(log.len(), port.is_some() as usize, "records");
     let Some(line) = port else { return };
     let number = |m: &Message| u16::from_be_bytes([m.data[0], m.data[1]]);
@@ -141,19 +141,26 @@ fn check(port: Option<Line>, log: &[(f64, std::collections::BTreeMap<String, Str
     assert_eq!(row.get("responder_key_bytes"), response.share.filter(|_| response.seen().share).map(|s| s.1.to_string()).as_ref());
     assert_eq!(row["orig_h"], "10.0.0.1");
     seen[1] += 1;
+    let last = line.last.as_ref().map(|m| &find(number(m)).1);
+    seen[2] += last.is_none() as u64;
+    // The offers are those of the request that was answered, or of the last one if all were refused.
+    let shown = line.request.as_ref().map(|m| &find(number(m)).1).or(last);
+    let offers = shown.filter(|note| note.seen().offers);
+    assert!(shown.is_none_or(|note| !note.response));
+    assert_eq!(row.get("initiator_key_exchanges"), offers.map(|note| format!("{:?}", note.methods)).as_ref());
+    seen[7] += (shown.is_some() && offers.is_none()) as u64;
     match &line.request {
-        None => { seen[2] += 1; assert!(!row.contains_key("initiator_key_exchanges")); }
+        None => {
+            seen[3] += last.is_some() as u64;
+            assert!(!row.contains_key("initiator_ppk") && !row.contains_key("initiator_key_bytes"));
+        }
         Some(m) => {
             let request = &find(number(m)).1;
-            assert!(!request.response);
+            seen[8] += (last.unwrap().id != request.id) as u64;
             shows(request, "initiator");
-            let has = request.seen();
-            assert_eq!(row.get("initiator_key_exchanges"), has.offers.then(|| format!("{:?}", request.methods)).as_ref());
-            seen[7] += !has.offers as u64;
-            let share = request.share.filter(|_| has.share);
-            let fits = share.is_none_or(|s| s.0 == response.methods[0]);
-            seen[3] += !fits as u64;
-            assert_eq!(row.get("initiator_key_bytes"), share.filter(|_| fits).map(|s| s.1.to_string()).as_ref());
+            let share = request.share.filter(|_| request.seen().share);
+            assert!(share.is_none_or(|s| s.0 == response.methods[0]));
+            assert_eq!(row.get("initiator_key_bytes"), share.map(|s| s.1.to_string()).as_ref());
         }
     }
 }
@@ -162,17 +169,19 @@ fn main() {
     let (a, b): (IpAddr, IpAddr) = ([10, 0, 0, 1].into(), [10, 0, 0, 2].into());
     let mut r = Rng(0x9E37_79B9_7F4A_7C15);
     // Messages, records, without a request, with a request that was refused, ended by the clock, forgotten,
-    // with a better copy of the response, without the offers.
-    let mut seen = [0u64; 8];
+    // with a better copy of the response, without the offers, with an earlier request than the last one.
+    let mut seen = [0u64; 9];
     let runs = 200_000;
     for _ in 0..runs {
         let (mut table, mut sink) = (IkeTable::new(100, 0), Sink::default());
         let mut port = IkePort::new();
         let mut notes: Vec<(f64, Note)> = vec![];
         let (mut now, mut due, mut open) = (1000.0f64, 0.0f64, false);
-        for n in 0..1 + r.below(9) {
+        // Some have more different requests than PQSee keeps.
+        let many = r.one_in(8);
+        for n in 0..1 + r.below(if many { 24 } else { 9 }) {
             now += [0.0, 0.1, 0.3, 0.7, 1.2, 62.0][r.below(6) as usize] + r.below(1000) as f64 / 9973.0;
-            let response = r.one_in(2);
+            let response = r.one_in(if many { 8 } else { 2 });
             let id = 2000 + n as u16;
             let methods: Vec<u16> = if response { (0..[1, 1, 1, 0, 2][r.below(5) as usize]).map(|k| 19 + k + r.below(2) as u16).collect() } else { vec![19, 20, id] };
             let mut methods = methods;
@@ -181,7 +190,7 @@ fn main() {
             let mut note = Note { response, proposals: if response { [1, 1, 1, 0, 2][r.below(5) as usize] } else { 1 }, methods, share, id, ppk: r.one_in(2), cut: None, serial: 0 };
             if note.proposals == 0 { note.methods.clear(); }
             // Another copy of an earlier message.
-            if !notes.is_empty() && r.one_in(2) { note = notes[r.below(notes.len() as u64) as usize].1.clone(); }
+            if !notes.is_empty() && r.one_in(if many { 6 } else { 2 }) { note = notes[r.below(notes.len() as u64) as usize].1.clone(); }
             let response = note.response;
             note.cut = r.one_in(2).then(|| 28 + r.below(note.whole().len() as u64 - 27) as usize);
             note.serial = n as u16;
@@ -214,6 +223,6 @@ fn main() {
         check(port.end(), &sink.log[mark..], &notes, &mut seen);
     }
     assert!(seen.iter().all(|n| *n > 1000), "{seen:?}");
-    println!("matched {runs} IKE negotiations with {} messages and {} records ({} without a request, {} next to a refused request, {} after the wait, {} forgotten, {} with a better copy, {} without the offers)",
-        seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6], seen[7]);
+    println!("matched {runs} IKE negotiations with {} messages and {} records ({} without a request, {} with refused requests only, {} after the wait, {} forgotten, {} with a better copy, {} without the offers, {} with an earlier request than the last)",
+        seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6], seen[7], seen[8]);
 }

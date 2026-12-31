@@ -85,15 +85,19 @@ CASES = [
     ("another IKE response passes for a better copy", "capture/ike",
      "message.size > held.size && message.copy_of(held), None => false };\n            let fits", "message.size > held.size, None => false };\n            let fits"),
     ("a cut-off copy of an IKE request replaces the whole one", "capture/ike",
-     "            if !known {", "            if true {"),
+     "if message.size > self.asked[at].size {", "if true {"),
     ("a cut-off IKE response is written at once", "capture/ike",
-     "self.matches(answer) && answer.complete &&", "self.matches(answer) &&"),
+     "        answer.complete && match self.answered", "        match self.answered"),
     ("a refused IKE request counts as the accepted one", "capture/ike",
      "answer.methods.len() > 0 && answer.methods[0] == method,", "true,"),
+    ("a late copy of a refused IKE request counts as a new one", "capture/ike",
+     "at < self.asked.len() && !message.copy_of(&self.asked[at])", "at < self.asked.len()"),
+    ("the IKE requests have no limit", "capture/ike",
+     "                self.asked.remove(0);\n", ""),
     ("an IKE record without its request", "capture/ike",
-     "Some(m) => Some(m.copy()), None => None };", "Some(m) => None, None => None };"),
+     "match self.answered(&response) { Some(m) => Some(m.copy()), None => None };", "None;"),
     ("a record shows an earlier IKE request", "capture/ike",
-     "                self.message = Some(message);", "                if self.message.is_none() { self.message = Some(message); }"),
+     "            self.asked.push(message);", "            if self.asked.len() == 0 { self.asked.push(message); }"),
 ]
 
 

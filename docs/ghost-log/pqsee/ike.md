@@ -12,22 +12,25 @@ off or missing, and with the end of the wait at any time:
 - There is at most one record (`ike_ok`).
 - The record holds the first response that accepted, or the copy of it of which the capture
   has most (`accepted`), with all its fields. Another response never takes its place.
-- The request in it is one that was observed, and the last one before the record, or an
-  earlier copy of that one that was cut off less (`latest`). If the capture has no request, the record has none.
-- A response waits until it and a request that asks with the method that it takes are both
+- The request in it is the one that the response answers (`answered`): of the last eight different
+  requests before the record (`held`), the last one with a key for the method that the response
+  takes, or else the last one without a key. A later copy of an earlier request does not count as a new one.
+  The request was observed, and it has no key for another method (`belongs`).
+- If each request was refused, the record has the offers of the last one and nothing else of it.
+- A response waits until it and the request that it answers are both
   whole, or until the wait ends. Only a better copy replaces it, and it is not lost.
 - After the end of the wait, an accepted negotiation has its record and a refused one has none (`finished`).
 
 ## Code
 
-`negotiation.rs` is PQSee's file, unchanged. `ike.rs` follows `Request::{matches, on,
-log}` and the part of `IkeTable::datagram` after the parser. The differences:
+`negotiation.rs` is PQSee's file, unchanged. `ike.rs` follows `Request::{ask, answered,
+ready, on, log}` and the part of `IkeTable::datagram` after the parser. The differences:
 
 | PQSee | Port |
 |---|---|
 | A table of negotiations by address, port and SPI, with timers | One negotiation. The caller says when the wait ends (`end`). |
 | A message with the fields of the log | The fields that decide. `others` stands for the other algorithms that `Message::copy_of` compares, and `data` for the rest. |
-| A line of JSON | The request and the response that the line is made from |
+| A line of JSON | The two requests and the response that the line is made from |
 | The time of the response, kept next to it | Left out |
 
 The layout of the messages (`ikewire.rs`) is verified in PQSee itself, with Verus
@@ -43,9 +46,9 @@ the time between.
 `scripts/pqsee/ike_compare.py` compiles PQSee's own `ike.rs` with its `ikewire.rs`,
 `negotiation.rs` and `bounded.rs`, and gives it bytes. The port gets the same messages
 as fields. Each message has its own number, so that a record shows which messages it is
-from. Messages are cut off at any byte, and copies of one message have the same content
+from. Some negotiations have more than eight different requests. Messages are cut off at any byte, and copies of one message have the same content
 and another number. The clock decides when a wait ends or a negotiation is forgotten. All 200,000
-negotiations with 998,989 messages matched, with 92,162 records.
+negotiations with 1,188,622 messages matched, with 90,776 records.
 
 ## Audited entry points
 

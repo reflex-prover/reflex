@@ -57,8 +57,9 @@ pub struct Note {
     pub proposals: usize, pub methods: Seq<u16>, pub others: u64, pub share: Option<(u16, usize)>, pub data: Bytes,
     pub offers: bool, pub complete: bool, pub length: u32, pub seen: usize,
 }
-/// A record in the log: the response that accepted, and the request that it is shown with.
-pub struct Record { pub request: Option<Note>, pub response: Note }
+/// A record in the log: the response that accepted, the request that it answers, and the last request.
+/// If each request that is held was refused, the record has the offers of the last one.
+pub struct Record { pub request: Option<Note>, pub last: Option<Note>, pub response: Note }
 /// All messages of one IKEv2 negotiation in the order of the capture, and its records.
 pub struct Ike { pub requests: Seq<Note>, pub responses: Seq<Note>, pub written: Seq<Record> }
 pub enum State { Host, Tcp(Tcp), Tls(Tls), Crypto(Crypto), Dns(Dns), Flow(Flow), Ike(Ike) }
@@ -328,25 +329,44 @@ pub open spec fn accepted(xs: Seq<Note>) -> Option<Note>
         }
     }
 }
-/// The last request, or an earlier copy of it that was cut off less.
-pub open spec fn latest(xs: Seq<Note>) -> Option<Note>
-    decreases xs.len(),
-{
-    if xs.len() == 0 { None } else {
-        let m = xs.last();
-        match latest(xs.drop_last()) {
-            Some(x) if m.seen < x.seen && copies(m, x) => Some(x),
-            _ => Some(m),
-        }
-    }
+/// Where a copy of this request is among those held, or their number if there is none.
+pub open spec fn place(h: Seq<Note>, m: Note) -> int
+    decreases h.len(),
+{ if h.len() == 0 { 0 } else if copies(m, h[0]) { 0 } else { 1 + place(h.drop_first(), m) } }
+/// How many different requests are held.
+pub open spec fn cap() -> nat { 8 }
+/// A copy only takes the place of one that was cut off more. Another request comes last.
+pub open spec fn keep(h: Seq<Note>, m: Note) -> Seq<Note> {
+    let at = place(h, m);
+    if 0 <= at < h.len() { if m.seen > h[at].seen { h.update(at, m) } else { h } }
+    else if h.len() >= cap() { h.remove(0).push(m) } else { h.push(m) }
 }
-/// Whether the response takes the method that the request had a key for.
-pub open spec fn fits(request: Option<Note>, response: Note) -> bool {
-    request matches Some(m) && (m.share matches Some(s) ==> response.methods.len() > 0 && response.methods[0] == s.0)
+/// The different requests, in the order in which they came, each in its best copy.
+pub open spec fn held(xs: Seq<Note>) -> Seq<Note>
+    decreases xs.len(),
+{ if xs.len() == 0 { seq![] } else { keep(held(xs.drop_last()), xs.last()) } }
+/// Whether the request has a key for the method that the response takes.
+pub open spec fn has_key(m: Note, response: Note) -> bool {
+    m.share matches Some(s) && response.methods.len() > 0 && response.methods[0] == s.0
+}
+/// The last request with such a key, or the last one without a key.
+pub open spec fn last_that(h: Seq<Note>, response: Option<Note>) -> Option<Note>
+    decreases h.len(),
+{
+    if h.len() == 0 { None }
+    else if match response { Some(x) => has_key(h.last(), x), None => h.last().share is None } { Some(h.last()) }
+    else { last_that(h.drop_last(), response) }
+}
+/// The request that the response answers. The others were refused.
+pub open spec fn answered(h: Seq<Note>, response: Note) -> Option<Note> {
+    match last_that(h, Some(response)) { Some(m) => Some(m), None => last_that(h, None) }
 }
 /// Both messages are whole and belong together, so nothing better can come.
-pub open spec fn ready(request: Option<Note>, response: Note) -> bool {
-    fits(request, response) && response.complete && request.unwrap().complete
+pub open spec fn ready(h: Seq<Note>, response: Note) -> bool {
+    response.complete && (answered(h, response) matches Some(m) && m.complete)
+}
+pub open spec fn record(h: Seq<Note>, response: Note) -> Record {
+    Record { request: answered(h, response), last: if h.len() > 0 { Some(h.last()) } else { None }, response }
 }
 /// Whether `x` is the message that waits after it came.
 pub open spec fn taken(held: Option<Note>, x: Note) -> bool {
@@ -355,17 +375,17 @@ pub open spec fn taken(held: Option<Note>, x: Note) -> bool {
 /// The response that has no record yet.
 pub open spec fn waiting(q: Ike) -> Option<Note> { if q.written.len() == 0 { accepted(q.responses) } else { None } }
 pub open spec fn gained(r: Option<Record>) -> Seq<Record> { match r { Some(x) => seq![x], None => seq![] } }
-/// A waiting response is written once it and a request that fits are whole, and at the latest when the wait ends.
+/// A waiting response is written once it and the request that it answers are whole, and at the latest when the wait ends.
 pub open spec fn ike_step(q: Ike, r: Ike, m: Msg, out: Option<Record>) -> bool {
     let seen = match m {
         Msg::Note(true, x) => Ike { responses: q.responses.push(x), ..q },
         Msg::Note(false, x) => Ike { requests: q.requests.push(x), ..q },
         _ => q,
     };
-    let last = latest(seen.requests);
+    let h = held(seen.requests);
     &&& m is Note || m is Finish
     &&& out == match waiting(seen) {
-            Some(x) if m is Finish || (ready(last, x) && (m->Note_0 ==> taken(waiting(q), m->Note_1))) => Some(Record { request: last, response: x }),
+            Some(x) if m is Finish || (ready(h, x) && (m->Note_0 ==> taken(waiting(q), m->Note_1))) => Some(record(h, x)),
             _ => None,
         }
     &&& r == Ike { written: q.written + gained(out), ..seen }
