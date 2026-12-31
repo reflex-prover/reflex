@@ -106,7 +106,12 @@ pub open spec fn held_to(m: BlocksView, at: int, len: int) -> bool {
 }
 
 impl Endpoint {
+    /// Held segments lie past the delivered bytes, so that `next - at` in `accept` stays small.
     pub open spec fn well(&self, obs: Set<Piece>) -> bool {
+        &&& self.holds(obs)
+        &&& forall|k:u64| #[trigger] self.pending@.contains_key(k) ==> k > self.next
+    }
+    pub open spec fn holds(&self, obs: Set<Piece>) -> bool {
         &&& btree_map_wf(&self.pending)
         &&& self.pending_bytes == weight(self.pending@)
         &&& self.pending_bytes <= 4194304
@@ -118,17 +123,19 @@ impl Endpoint {
     }
     pub fn new(seq: Option<u32>) -> (r: Self)
         ensures r.well(Set::empty()), State::Tcp(r.view_at(Set::empty())) == start(Kind::Tcp(seq)),
+            r.size == 0, r.next == 0, r.next_seq == seq,
     {
         Self { next_seq: seq, next: 0, pending: BTreeMap::new(), pending_bytes: 0, lost: false, size: 0 }
     }
 
     pub(in crate::ports::pqsee) fn accept(&mut self, seq: u32, data: &[u8], Ghost(obs): Ghost<Set<Piece>>) -> (r: Vec<Vec<u8>>)
         requires old(self).well(obs), old(self).next <= 0x7fff_fffe_0000_0000int,
-            0 < data.len() <= 0xffff_ffffint,
+            0 < data.len() <= 0x7fff_ffffint,
         ensures ({
             let t = old(self).view_at(obs);
             let seen = observe(t,seq,data@);
             &&& self.well(seen)
+            &&& self.size >= old(self).size && (self.next > old(self).next ==> self.size > 0)
             &&& tcp_step(t,self.view_at(seen),seq,data@,chunk_views(r@))
             &&& t.seq is Some && !t.lost && delta(seq,t.seq.unwrap()) > 0 ==> {
                 let more = growth(old(self).pending@,t.pos + delta(seq,t.seq.unwrap()),data.len() as int);
@@ -250,16 +257,25 @@ impl Endpoint {
         self.advance(data.len());
         loop
             invariant
-                self.well(seen), !self.lost, !t.lost,
+                self.size > 0, self.size >= old(self).size,
+                forall|k:u64| #[trigger] self.pending@.contains_key(k) ==> k > t.pos,
+                self.next + self.pending_bytes <= t.pos + 0x7fff_ffff + 4194304,
+                self.holds(seen), !self.lost, !t.lost,
                 t.seq == Some(next_seq), delta(seq,next_seq) <= 0,
                 seen == observe(t,seq,original),
                 contiguous(t.pos,chunk_views(chunks@),seen),
                 self.next == t.pos + span(chunk_views(chunks@)),
                 self.next_seq == shifted(t.seq,span(chunk_views(chunks@))),
                 self.next + self.pending_bytes <= u64::MAX,
+            ensures forall|k:u64| #[trigger] self.pending@.contains_key(k) ==> k > self.next,
             decreases self.pending@.dom().len(),
         {
-            let Some(at) = first(&self.pending) else { break };
+            let Some(at) = first(&self.pending) else {
+                proof {
+                    assert forall|k:u64| #[trigger] self.pending@.contains_key(k) implies k > self.next by { cut(self.pending@,k); }
+                }
+                break
+            };
             if at > self.next {
                 break;
             }

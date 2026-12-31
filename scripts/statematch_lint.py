@@ -45,6 +45,16 @@ CASES = {
         view=('src/ports/pqsee/coupling.rs', 'tls_view'),
         record_tie=('src/ports/pqsee/coupling.rs', 'tls_inv'),
         replay=r'self\.journal\.state\(\)->Tls_0\.{f}', forbid=r'\bghost_|_g@'),
+    'pqsee-dns': dict(
+        spec=('src/protocol/Pqsee/model.rs', 'Dns'),
+        view=('src/ports/pqsee/coupling.rs', 'dns_view'),
+        record_tie=('src/ports/pqsee/coupling.rs', 'dns_inv'),
+        replay=r'self\.journal\.state\(\)->Dns_0\.{f}', forbid=r'\bghost_|_g@'),
+    'pqsee-flow': dict(
+        spec=('src/protocol/Pqsee/model.rs', 'Flow'),
+        view=('src/ports/pqsee/coupling.rs', 'flow_view'),
+        record_tie=('src/ports/pqsee/coupling.rs', 'flow_inv'),
+        replay=r'self\.journal\.state\(\)->Flow_0\.{f}', forbid=r'\bghost_|_g@'),
     'openraft': dict(
         spec=('src/protocol/RaftOR/types.rs', 'LState'),
         view=('src/ports/openraft/coupling/view.rs', 'view_with_role'),

@@ -46,8 +46,8 @@ CASES = {
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(
             wrappers=['receive_input', 'release_output'], fresh=['new'], fields=['Channel.boundary'],
-            callers={'receive_input':['accept','write','handshake_data'],
-                     'release_output':['accept','write','dispatch','finish_call']}),
+            callers={'receive_input':['accept','write','deliver','packet','expire','handshake_data'],
+                     'release_output':['accept','write','deliver','packet','expire','dispatch','finish_call']}),
     },
     'raft-rs': {
         'src/ports/raftrs/raw_node.rs': dict(

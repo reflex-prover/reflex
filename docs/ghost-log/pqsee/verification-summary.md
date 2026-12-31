@@ -27,10 +27,12 @@ Linux x86_64 in an Ubuntu 24.04 container on Rocky Linux 9, with Verus
 
 | Check | Result |
 |---|---|
-| PQSee case | 84 verified, 0 errors |
-| With the shared ghost-log modules | 319 verified, 0 errors |
+| PQSee case, with the [flow and DNS components](flow.md) of 1.0.0 | 137 verified, 0 errors, for 64-bit and for 32-bit processors |
+| The same before them | 84 verified, 0 errors |
+| With the shared ghost-log modules | 372 verified, 0 errors |
 | Port compared with the Rust source | 1,006 TCP, 1,002 QUIC and 1,055 TLS sequences matched |
-| Broken variants, six of them new for `accept` | 19 of 19 rejected |
+| Broken variants, twelve of them new for 1.0.0 | 31 of 31 rejected |
+| Flows compared with PQSee's own `tcp.rs` | 4,541 of 4,541 matched |
 
 **Trusted, not proved.** Verus, Z3, vstd and the Rust compiler; the four
 standard-library operations in the [manifest](../../../src/ports/pqsee/surface/trusted.txt);
