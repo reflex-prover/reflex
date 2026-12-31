@@ -49,7 +49,8 @@ its reason in its slice report.
 
 The [queue](queue.md) takes the fifteen go cases and seven conditional ones, in this order: the HTTP/1.1 pair first
 (the smallest clean core, then the server side of the same spec), then by impact, with cases that share a spec next
-to each other. Each conditional row names the phase-1 check that decides it.
+to each other. Each conditional row names the phase-1 check that decides it. Agave Votor has since left the
+queue: an outside contributor is doing it ([#71](https://github.com/reflex-prover/reflex/issues/71)).
 
 ## Changes to the backlog since round 8
 
