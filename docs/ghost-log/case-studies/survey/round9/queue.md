@@ -15,6 +15,10 @@ A lead that upstream has fixed by the time the
 case starts stays a witness on the pinned code. IronRDP was downgraded to conditional by the fact-check of the
 completeness critic's additions.
 
+Row 18, Agave Votor (Solana Alpenglow consensus), is not in the queue: an outside contributor is doing it as a
+contributed case ([#71](https://github.com/reflex-prover/reflex/issues/71)). The other rows keep their numbers. The
+survey's findings on it are in [`decentral.md`](decentral.md) §2.3.
+
 | # | Case | `<sys>` | Verdict |
 |---:|---|---|---|
 | 1 | ureq-proto HTTP/1.1 client | `ureq-proto` | go |
@@ -34,7 +38,6 @@ completeness critic's additions.
 | 15 | chitchat (Quickwit's scuttlebutt membership and KV gossip) | `chitchat` | go |
 | 16 | hyper HTTP/1 connection state and framing | `hyper` | conditional |
 | 17 | quiche streams and flow control (second refinement of the QUIC streams spec) | `quiche` | conditional |
-| 18 | Agave Votor (Solana Alpenglow consensus) | `agave` | conditional |
 | 19 | libp2p-gossipsub | `libp2p-gossipsub` | conditional |
 | 20 | Temporal Core SDK workflow machines (temporalio/sdk-rust) | `temporal-sdk-core` | conditional |
 | 21 | SlateDB WAL writer fencing, replay and manifest fencing | `slatedb` | conditional |
@@ -317,23 +320,6 @@ completeness critic's additions.
 - **AI policy (for any report):** No restrictive policy: AGENTS.md is a coding-agent repository guide (layout, build, style, commit format); .codex and .opencode dirs present; no CONTRIBUTING.md in the repo; cloudflare/.github CONTRIBUTING.md has no AI section (read)
 - **Watch for:** Arms must be extracted from the 9.9K-line lib.rs Connection (may not be a verbatim port); counted with quinn as one QUIC case (padding); intrusive RB-tree unsafe; very active fix stream
 - **Effort:** 4-5 weeks: spec reused; coupling and Connection extraction are the work
-
-### 18. Agave Votor (Solana Alpenglow consensus)
-`<sys>` `agave` · `<case>` `votor` · `<Proto>` `Alpenglow` · details: [`decentral.md`](decentral.md) · verdict: **conditional**
-- **Why here:** Solana mainnet's new consensus; a paper with safety proofs.
-- **Condition (a check of at most 3 days before phase 2; no clear pass skips the row):** The highest impact in the slice (Solana mainnet consensus), with a small core and a paper with safety proofs. Conditional on the two-thread, three-lock environment reducing to a single writer per protocol state.
-- **Upstream:** https://github.com/anza-xyz/agave
-- **Pin:** 48ec29526f6c83a4c0018b0aa213b5a041895eac (master, 2026-12-21) (run)
-- **Component:** votor/src/{event_handler.rs (try_notar :811, try_final :902, try_skip_window :933), voting_utils.rs, vote_history.rs (add_vote :184), consensus_pool.rs, consensus_pool/{vote_pool.rs, parent_ready_tracker.rs, slot_stake_counters.rs}, aggregate_accumulator.rs, common.rs}. Host: the event-handler run loop, consensus_pool_service, timer_manager, BankForks, and the votor-messages wire codec.
-- **Property:** Alpenglow safety: a correct node never casts a finalization vote in a slot where it voted skip or notar-fallback (try_final guard event_handler.rs:908-910); no two different blocks are finalized in one slot. Thresholds are at common.rs:12-17 (run).
-- **Spec source:** 'Solana Alpenglow Consensus' white paper v1.1 (Kniep, Sliwinski, Wattenhofer, 2025-07-22). It has tryNotar, tryFinal and trySkipWindow and a safety theorem (Theorem 1). Read from the PDF at https://github.com/rogerANZA/Alpenglow-White-Paper/blob/main/Alpenglow-v1.1.pdf (run, read). The anza.xyz/alpenglow-1-1 URL now serves a generic page (run).
-- **Spec reuse:** None.
-- **First lead:** votor/src/event_handler.rs:902-910 at 48ec2952: check try_final's guard (is_block_notarized, its_over, bad_window) against every path that records skip or notar-fallback, including restart through vote_history.rs:184-206 add_vote. The first witness is #14358 at its parent.
-- **Impact:** 2,024 (run) stars; agave-votor 14,961 (run); users: Solana mainnet consensus since epoch 1064, 2026-10-21 (search summary of solana.com). Reverse deps: agave-validator, solana-core, solana-local-cluster, solana-turbine (run).
-- **License:** Apache-2.0 (LICENSE, read)
-- **AI policy (for any report):** None found: CONTRIBUTING.md, the PR template and the issue templates (0-community, 1-core-contributor) have no AI rule; AGENTS.md is agent guidance (read). https://github.com/anza-xyz/agave/blob/master/CONTRIBUTING.md
-- **Watch for:** Two threads and three shared locks, with the spawn inside the core file, need a careful cut. High churn (45 commits in 90 days). Security findings route through private bug bounties.
-- **Effort:** About 3 weeks: small core and a paper with proofs, but a two-thread environment contract.
 
 ### 19. libp2p-gossipsub
 `<sys>` `libp2p-gossipsub` · `<case>` `gossipsub` · `<Proto>` `Gossipsub` · details: [`decentral.md`](decentral.md) · verdict: **conditional**
