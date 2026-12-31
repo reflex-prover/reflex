@@ -59,15 +59,39 @@ impl Rng {
     fn one_in(&mut self, n: u64) -> bool { self.below(n) == 0 }
 }
 
-/// Number `id` is among the methods of a request, and the PRF of a response.
+/// Number `id` is among the methods of a request, and the PRF of a response. `ppk`: it says that it supports
+/// a preshared key, in its last payload. `cut`: how many bytes the capture has. A copy has the same `id` and
+/// another `serial`.
 #[derive(Clone)]
-struct Note { response: bool, proposals: usize, methods: Vec<u16>, share: Option<(u16, usize)>, id: u16 }
+struct Note { response: bool, proposals: usize, methods: Vec<u16>, share: Option<(u16, usize)>, id: u16, ppk: bool, cut: Option<usize>, serial: u16 }
+
+/// What the capture has of a message.
+struct Seen { offers: bool, share: bool, ppk: bool, complete: bool }
 
 impl Note {
     fn port(&self) -> Message {
-        Message { response: self.response, proposals: self.proposals, methods: self.methods.clone(), share: self.share, data: self.id.to_be_bytes().to_vec() }
+        let (whole, seen) = (self.whole(), self.seen());
+        let has = seen.offers;
+        Message { response: self.response, proposals: if has { self.proposals } else { 0 }, methods: if has { self.methods.clone() } else { vec![] },
+            others: if has { self.id as u64 } else { 0 }, share: self.share.filter(|_| seen.share), data: self.serial.to_be_bytes().to_vec(),
+            offers: has, complete: seen.complete, length: whole.len() as u32, size: self.bytes().len() }
     }
     fn bytes(&self) -> Vec<u8> {
+        let mut all = self.whole();
+        all.truncate(self.cut.unwrap_or(usize::MAX).max(28));
+        all
+    }
+    /// The payloads are the proposals, the key and the notification, in this order.
+    fn seen(&self) -> Seen {
+        let have = self.bytes().len();
+        let proposals = if self.proposals == 0 { 0 } else { 4 + self.proposals * 16 + self.methods.len() * 8 };
+        let share = self.share.map_or(0, |(_, size)| 8 + size);
+        let notify = if self.ppk { 8 } else { 0 };
+        let ends = [28 + proposals, 28 + proposals + share, 28 + proposals + share + notify];
+        assert_eq!(ends[2], self.whole().len());
+        Seen { offers: proposals > 0 && have >= ends[0], share: share > 0 && have >= ends[1], ppk: self.ppk && have >= ends[2], complete: have >= ends[2] }
+    }
+    fn whole(&self) -> Vec<u8> {
         let mut parts: Vec<(u8, Vec<u8>)> = vec![];
         let mut sa = vec![];
         for n in 0..self.proposals {
@@ -81,6 +105,7 @@ impl Note {
         }
         if !sa.is_empty() { parts.push((33, sa)); }
         if let Some((method, size)) = self.share { parts.push((34, [&method.to_be_bytes()[..], &[0, 0], &vec![7; size]].concat())); }
+        if self.ppk { parts.push((41, vec![0, 0, 0x40, 0x33])); }
         let mut out = vec![0, 0, 0, 0, 0, 0, 0, 9];
         out.extend([if self.response { 5 } else { 0 }; 8]);
         out.extend([parts.first().map_or(0, |p| p.0), 0x20, 34, if self.response { 0x20 } else { 8 }, 0, 0, 0, 0]);
@@ -95,17 +120,25 @@ impl Note {
 }
 
 /// Both records, if any, show the same two messages.
-fn check(port: Option<Line>, log: &[(f64, std::collections::BTreeMap<String, String>)], notes: &[(f64, Note)], seen: &mut [u64; 6]) {
+fn check(port: Option<Line>, log: &[(f64, std::collections::BTreeMap<String, String>)], notes: &[(f64, Note)], seen: &mut [u64; 8]) {
     assert_eq!(log.len(), port.is_some() as usize, "records");
     let Some(line) = port else { return };
     let number = |m: &Message| u16::from_be_bytes([m.data[0], m.data[1]]);
-    let find = |id: u16| notes.iter().find(|n| n.1.id == id).unwrap();
+    let find = |id: u16| notes.iter().find(|n| n.1.serial == id).unwrap();
     let (ts, row) = &log[0];
     let (at, response) = find(number(&line.response));
-    assert!(response.response && at == ts);
+    // A better copy keeps the time of the first one.
+    assert!(response.response && at >= ts && notes.iter().any(|n| n.0 == *ts && n.1.response && n.1.id == response.id));
+    seen[6] += (at > ts) as u64;
+    let shows = |note: &Note, side: &str| {
+        let has = note.seen();
+        let expected = if has.ppk { Some("true".to_string()) } else { has.complete.then(|| "false".to_string()) };
+        assert_eq!(row.get(&format!("{side}_ppk")), expected.as_ref());
+    };
+    shows(response, "responder");
     assert_eq!(row["prf"], response.id.to_string());
     assert_eq!(row["key_exchange"], response.methods[0].to_string());
-    assert_eq!(row.get("responder_key_bytes"), response.share.map(|s| s.1.to_string()).as_ref());
+    assert_eq!(row.get("responder_key_bytes"), response.share.filter(|_| response.seen().share).map(|s| s.1.to_string()).as_ref());
     assert_eq!(row["orig_h"], "10.0.0.1");
     seen[1] += 1;
     match &line.request {
@@ -113,10 +146,14 @@ fn check(port: Option<Line>, log: &[(f64, std::collections::BTreeMap<String, Str
         Some(m) => {
             let request = &find(number(m)).1;
             assert!(!request.response);
-            assert_eq!(row["initiator_key_exchanges"], format!("{:?}", request.methods));
-            let fits = request.share.is_none_or(|s| s.0 == response.methods[0]);
+            shows(request, "initiator");
+            let has = request.seen();
+            assert_eq!(row.get("initiator_key_exchanges"), has.offers.then(|| format!("{:?}", request.methods)).as_ref());
+            seen[7] += !has.offers as u64;
+            let share = request.share.filter(|_| has.share);
+            let fits = share.is_none_or(|s| s.0 == response.methods[0]);
             seen[3] += !fits as u64;
-            assert_eq!(row.get("initiator_key_bytes"), request.share.filter(|_| fits).map(|s| s.1.to_string()).as_ref());
+            assert_eq!(row.get("initiator_key_bytes"), share.filter(|_| fits).map(|s| s.1.to_string()).as_ref());
         }
     }
 }
@@ -124,8 +161,9 @@ fn check(port: Option<Line>, log: &[(f64, std::collections::BTreeMap<String, Str
 fn main() {
     let (a, b): (IpAddr, IpAddr) = ([10, 0, 0, 1].into(), [10, 0, 0, 2].into());
     let mut r = Rng(0x9E37_79B9_7F4A_7C15);
-    // Messages, records, without a request, with a request that was refused, ended by the clock, forgotten.
-    let mut seen = [0u64; 6];
+    // Messages, records, without a request, with a request that was refused, ended by the clock, forgotten,
+    // with a better copy of the response, without the offers.
+    let mut seen = [0u64; 8];
     let runs = 200_000;
     for _ in 0..runs {
         let (mut table, mut sink) = (IkeTable::new(100, 0), Sink::default());
@@ -140,8 +178,13 @@ fn main() {
             let mut methods = methods;
             methods.dedup();
             let share = (!r.one_in(6)).then(|| (if response { methods.first().copied().unwrap_or(19) } else { 19 + r.below(2) as u16 }, 100 + n as usize));
-            let mut note = Note { response, proposals: if response { [1, 1, 1, 0, 2][r.below(5) as usize] } else { 1 }, methods, share, id };
+            let mut note = Note { response, proposals: if response { [1, 1, 1, 0, 2][r.below(5) as usize] } else { 1 }, methods, share, id, ppk: r.one_in(2), cut: None, serial: 0 };
             if note.proposals == 0 { note.methods.clear(); }
+            // Another copy of an earlier message.
+            if !notes.is_empty() && r.one_in(2) { note = notes[r.below(notes.len() as u64) as usize].1.clone(); }
+            let response = note.response;
+            note.cut = r.one_in(2).then(|| 28 + r.below(note.whole().len() as u64 - 27) as usize);
+            note.serial = n as u16;
             // The timers of the table, which `datagram` runs first.
             let mark = sink.log.len();
             table.advance(now, &mut sink).unwrap();
@@ -171,6 +214,6 @@ fn main() {
         check(port.end(), &sink.log[mark..], &notes, &mut seen);
     }
     assert!(seen.iter().all(|n| *n > 1000), "{seen:?}");
-    println!("matched {runs} IKE negotiations with {} messages and {} records ({} without a request, {} next to a refused request, {} after the wait, {} forgotten)",
-        seen[0], seen[1], seen[2], seen[3], seen[4], seen[5]);
+    println!("matched {runs} IKE negotiations with {} messages and {} records ({} without a request, {} next to a refused request, {} after the wait, {} forgotten, {} with a better copy, {} without the offers)",
+        seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6], seen[7]);
 }

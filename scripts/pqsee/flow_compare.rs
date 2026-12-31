@@ -9,6 +9,7 @@ use std::net::IpAddr;
 mod real {
     use std::net::IpAddr;
     pub struct ConnInfo { pub uid: String, pub orig_h: IpAddr, pub orig_p: u16, pub resp_h: IpAddr, pub resp_p: u16 }
+    impl ConnInfo { pub fn ends(&self) -> (IpAddr, u16, IpAddr, u16) { (self.orig_h, self.orig_p, self.resp_h, self.resp_p) } }
     #[derive(Clone, Copy)]
     pub struct Features { pub extended: bool }
     #[derive(Clone, Copy)]

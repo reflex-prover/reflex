@@ -20,10 +20,10 @@ scripts/pqsee/check.sh "${args[@]}" 2>&1 | tee "$tmp/case"
 for m in "${modules[@]}"; do
     grep -Fxq "note: verifying module $m" "$tmp/case"
 done
-grep -q 'verification results:: 165 verified, 0 errors' "$tmp/case"
+grep -q 'verification results:: 172 verified, 0 errors' "$tmp/case"
 # The same for 32-bit processors. rustc rejects the size afterwards on a 64-bit host.
 PQSEE_USIZE=4 scripts/pqsee/check.sh "${args[@]}" 2>&1 | tee "$tmp/case32" || true
-grep -q 'verification results:: 165 verified, 0 errors' "$tmp/case32"
+grep -q 'verification results:: 172 verified, 0 errors' "$tmp/case32"
 scripts/pqsee/check.sh --verify-only-module ports::pqsee::exec_bridge \
     --verify-function theorem_exec_pqsee 2>&1 | tee "$tmp/top"
 grep -q 'verification results:: 1 verified, 0 errors' "$tmp/top"

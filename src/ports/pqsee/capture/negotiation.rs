@@ -9,11 +9,11 @@
 //! - a negotiation gives at most one record;
 //! - it gives one if a response accepted it, at the latest when the wait
 //!   ends, and none if no response did;
-//! - the record has the first response that accepted;
-//! - a response that waits is never replaced or lost.
+//! - the record has the first response that accepted, or a better copy of it;
+//! - a response that waits is never lost, and only a better copy replaces it.
 //!
 //! `ike.rs` keeps the messages, and tells whether a request and a response
-//! belong together. How long a response waits is there as well.
+//! belong together, and whether a response is a better copy of another. How long a response waits is there as well.
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
@@ -22,8 +22,9 @@ use vstd::prelude::*;
 pub enum Event {
     /// A request. `fits`: it is the one that the waiting response answers.
     Request { fits: bool },
-    /// A response. `accepts`: it takes a proposal. `fits`: it answers the last request.
-    Response { accepts: bool, fits: bool },
+    /// A response. `accepts`: it takes a proposal. `better`: the capture has more of it than of the
+    /// waiting response, which is the same one. `fits`: it answers the last request.
+    Response { accepts: bool, better: bool, fits: bool },
     /// The wait is over, or the capture.
     End,
 }
@@ -51,7 +52,7 @@ pub enum Progress {
 #[cfg(verus_keep_ghost)]
 verus! {
     pub open spec fn next(p: Progress, e: Event) -> (Progress, Action) {
-        let keep = p is Open && (e matches Event::Response { accepts, .. } && accepts);
+        let keep = e matches Event::Response { accepts, better, .. } && ((p is Open && accepts) || (p is Waiting && better));
         let write = match e {
             Event::Request { fits } => p is Waiting && fits,
             Event::Response { fits, .. } => keep && fits,
@@ -124,10 +125,13 @@ verus! {
         counted(es);
     }
 
-    /// Only the first response that accepts is kept.
+    /// Only the first response that accepts is kept, and then better copies of it until the record is written.
     pub proof fn first_response(es: Seq<Event>, i: int)
         requires 0 <= i < es.len(),
-        ensures action(es, i).keep == (accepting(es[i]) && forall|j: int| 0 <= j < i ==> !accepting(#[trigger] es[j])),
+        ensures action(es, i).keep == {
+            ||| accepting(es[i]) && forall|j: int| 0 <= j < i ==> !accepting(#[trigger] es[j])
+            ||| after(es.take(i)) is Waiting && (es[i] matches Event::Response { better, .. } && better)
+        },
     {
         let before = es.take(i);
         counted(before);
@@ -156,7 +160,10 @@ impl Progress {
         };
         let action = match event {
             Event::Request { fits } => Action { keep: false, write: waiting && fits },
-            Event::Response { accepts, fits } => Action { keep: open && accepts, write: open && accepts && fits },
+            Event::Response { accepts, better, fits } => {
+                let keep = (open && accepts) || (waiting && better);
+                Action { keep, write: keep && fits }
+            }
             Event::End => Action { keep: false, write: waiting },
         };
         if action.write {

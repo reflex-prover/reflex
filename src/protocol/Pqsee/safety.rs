@@ -20,13 +20,15 @@ pub open spec fn safe(s: State) -> bool {
         State::Ike(q) => ike_ok(q),
     }
 }
-/// At most one record, with the first response that accepted and a request of this negotiation.
+/// After `n` requests and `k` responses, the record has the request and the response that were kept then.
+pub open spec fn at(q: Ike, r: Record, n: int, k: int) -> bool {
+    &&& 0 <= n <= q.requests.len() && 0 < k <= q.responses.len()
+    &&& r.request == latest(q.requests.take(n)) && accepted(q.responses.take(k)) == Some(r.response)
+}
+/// At most one record, with a response that accepted and the request of that time.
 pub open spec fn ike_ok(q: Ike) -> bool {
     &&& q.written.len() <= 1
-    &&& q.written.len() == 1 ==> {
-        &&& accepted(q.responses) == Some(q.written[0].response)
-        &&& q.written[0].request matches Some(m) ==> q.requests.contains(m)
-    }
+    &&& q.written.len() == 1 ==> accepted(q.responses) is Some && exists|n: int, k: int| #[trigger] at(q, q.written[0], n, k)
 }
 pub open spec fn ike_keeps(a: Ike, b: Ike) -> bool {
     a.requests.is_prefix_of(b.requests) && a.responses.is_prefix_of(b.responses) && a.written.is_prefix_of(b.written)
@@ -303,13 +305,44 @@ proof fn negotiates(q: Ike, r: Ike, m: Msg, out: Option<Record>)
         assert(q.responses.push(x).drop_last() =~= q.responses);
         assert(q.requests =~= q.requests.push(x).take(q.requests.len() as int));
         assert(q.responses =~= q.responses.push(x).take(q.responses.len() as int));
-        assert forall|y: Note| q.requests.contains(y) implies #[trigger] q.requests.push(x).contains(y) by {
-            let i = choose|i: int| 0 <= i < q.requests.len() && q.requests[i] == y;
-            assert(q.requests.push(x)[i] == y);
-        }
     }
-    if r.requests.len() > 0 { assert(r.requests.contains(r.requests[r.requests.len() - 1])); }
     assert(q.written =~= r.written.take(q.written.len() as int));
+    if q.written.len() == 1 {
+        let (n, k) = choose|n: int, k: int| #[trigger] at(q, q.written[0], n, k);
+        assert(r.requests.take(n) =~= q.requests.take(n) && r.responses.take(k) =~= q.responses.take(k));
+        assert(at(r, r.written[0], n, k));
+    } else if r.written.len() == 1 {
+        let (n, k) = (r.requests.len() as int, r.responses.len() as int);
+        assert(r.requests.take(n) =~= r.requests && r.responses.take(k) =~= r.responses);
+        assert(at(r, r.written[0], n, k));
+    }
+}
+
+/// What is kept as the accepted response was observed, and it accepted.
+pub proof fn observed(xs: Seq<Note>)
+    requires accepted(xs) is Some,
+    ensures accepts(accepted(xs).unwrap()), xs.contains(accepted(xs).unwrap()),
+    decreases xs.len(),
+{
+    let rest = xs.drop_last();
+    if accepted(rest) is Some && accepted(xs) == accepted(rest) {
+        observed(rest);
+        let i = choose|i: int| 0 <= i < rest.len() && rest[i] == accepted(rest).unwrap();
+        assert(xs[i] == rest[i]);
+    } else { assert(xs[xs.len() - 1] == accepted(xs).unwrap()); }
+}
+/// The same for the request that is kept.
+pub proof fn asked(xs: Seq<Note>)
+    requires xs.len() > 0,
+    ensures latest(xs) is Some, xs.contains(latest(xs).unwrap()),
+    decreases xs.len(),
+{
+    let rest = xs.drop_last();
+    if rest.len() > 0 && latest(xs) == latest(rest) {
+        asked(rest);
+        let i = choose|i: int| 0 <= i < rest.len() && rest[i] == latest(rest).unwrap();
+        assert(xs[i] == rest[i]);
+    } else { assert(xs[xs.len() - 1] == latest(xs).unwrap()); }
 }
 
 /// Once the wait is over, an accepted negotiation has its record, and one that was refused has none.

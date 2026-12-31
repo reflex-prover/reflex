@@ -6,17 +6,40 @@ use crate::protocol::Pqsee::model::*;
 
 verus! {
 
-/// What the decision needs of an IKE_SA_INIT message. `data` stands for the other fields.
+/// What the decision needs of an IKE_SA_INIT message. `others` stands for the additional methods, the
+/// cipher, the PRF and the integrity algorithm, and `data` for the other fields.
 pub struct Message {
     pub response: bool,
     pub proposals: usize,
     pub methods: Vec<u16>,
+    pub others: u64,
     pub share: Option<(u16, usize)>,
     pub data: Vec<u8>,
+    pub offers: bool,
+    pub complete: bool,
+    pub length: u32,
+    pub size: usize,
+}
+/// `self.methods == other.methods`
+fn same(a: &Vec<u16>, b: &Vec<u16>) -> (r: bool)
+    ensures r == (a@ == b@),
+{
+    if a.len() != b.len() { return false; }
+    let mut n = 0;
+    while n < a.len()
+        invariant n <= a.len(), a.len() == b.len(), forall|i: int| 0 <= i < n ==> a@[i] == b@[i],
+        decreases a.len() - n,
+    {
+        if a[n] != b[n] { return false; }
+        n += 1;
+    }
+    assert(a@ =~= b@);
+    true
 }
 impl Message {
     pub open spec fn view(self) -> Note {
-        Note { proposals: self.proposals, methods: self.methods@, share: self.share, data: self.data@ }
+        Note { proposals: self.proposals, methods: self.methods@, others: self.others, share: self.share, data: self.data@,
+            offers: self.offers, complete: self.complete, length: self.length, seen: self.size }
     }
     fn copy(&self) -> (r: Message)
         ensures r@ == self@,
@@ -31,7 +54,14 @@ impl Message {
             n += 1;
         }
         assert(methods@ =~= self.methods@);
-        Message { response: self.response, proposals: self.proposals, methods, share: self.share, data: copy_bytes(&self.data) }
+        Message { response: self.response, proposals: self.proposals, methods, others: self.others, share: self.share, data: copy_bytes(&self.data),
+            offers: self.offers, complete: self.complete, length: self.length, size: self.size }
+    }
+    fn copy_of(&self, other: &Message) -> (r: bool)
+        ensures r == copies(self@, other@),
+    {
+        let shares = match (self.share, other.share) { (Some((m, a)), Some((n, b))) => m == n && a == b, _ => true };
+        self.length == other.length && shares && (!self.offers || !other.offers || (same(&self.methods, &other.methods) && self.others == other.others))
     }
 }
 pub open spec fn note(m: Option<Message>) -> Option<Note> { match m { Some(x) => Some(x@), None => None } }
@@ -68,6 +98,12 @@ impl Request {
                 Some((method, _)) => answer.methods.len() > 0 && answer.methods[0] == method,
             },
         }
+    }
+
+    fn ready(&self, answer: &Message) -> (r: bool)
+        ensures r == ready(note(self.message), answer@),
+    {
+        self.matches(answer) && answer.complete && match &self.message { Some(asked) => asked.complete, None => false }
     }
 
     fn on(&mut self, event: Event, response: Option<Message>) -> (r: Option<Line>)
@@ -108,14 +144,19 @@ impl Request {
             let ghost seen = Ike { responses: q.responses.push(m), ..q };
             proof { pushed(q.responses, m); }
             let accepts = message.proposals == 1 && message.methods.len() == 1;
-            let fits = self.matches(&message);
-            let r = self.on(Event::Response { accepts, fits }, Some(message));
+            let better = accepts && match &self.answer { Some(held) => message.size > held.size && message.copy_of(held), None => false };
+            let fits = self.ready(&message);
+            let r = self.on(Event::Response { accepts, better, fits }, Some(message));
             let ghost after = Ike { written: q.written + gained(line(r)), ..seen };
             (r, Ghost(after))
         } else {
             let ghost seen = Ike { requests: q.requests.push(m), ..q };
-            self.message = Some(message);
-            let fits = match &self.answer { Some(answer) => self.matches(answer), None => false };
+            proof { assert(q.requests.push(m).drop_last() =~= q.requests); }
+            let known = match &self.message { Some(held) => message.size < held.size && message.copy_of(held), None => false };
+            if !known {
+                self.message = Some(message);
+            }
+            let fits = match &self.answer { Some(answer) => self.ready(answer), None => false };
             let r = self.on(Event::Request { fits }, None);
             let ghost after = Ike { written: q.written + gained(line(r)), ..seen };
             (r, Ghost(after))
@@ -134,6 +175,6 @@ impl Request {
 }
 
 proof fn pushed(xs: Seq<Note>, x: Note)
-    ensures accepted(xs.push(x)) == if accepted(xs) is Some { accepted(xs) } else if accepts(x) { Some(x) } else { None },
+    ensures accepted(xs.push(x)) == if taken(accepted(xs), x) { Some(x) } else { accepted(xs) },
 { assert(xs.push(x).drop_last() =~= xs); }
 } // verus!

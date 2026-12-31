@@ -49,7 +49,7 @@ Method declarations whose contracts every implementation the host supplies is as
 
 | Category | Items | Lines | What it is |
 |---|---|---|---|
-| views | 13 | 69 | how the code's values read as the spec's (the meaning of every comparison the theorem makes) |
+| views | 13 | 70 | how the code's values read as the spec's (the meaning of every comparison the theorem makes) |
 | promises | 3 | 14 | the facts the proof gives the host or keeps for it (certificates, persistence, restart, the run model): named by `ensures` clauses and the theorems only, proved, not assumed |
 | coupling | 12 | 62 | the invariant tying the code to the log and the log to the spec (`Couple`), with its certificates |
 | bindings | 12 | 54 | what the code emits or consumes against what the log records (the framework's obligations 2 and 3) |
@@ -57,9 +57,9 @@ Method declarations whose contracts every implementation the host supplies is as
 | structural | 30 | 153 | well-formedness of the data structures, pulled in by the invariant; structural, not meaning |
 | instance | 6 | 24 | the protocol-side log instance (labels, `action_holds`, the composition step) |
 | library | 70 | 304 | the common library's visible definitions (shared by the four cases, read once) |
-| spec | 72 | 370 | the protocol specification (hand-written) |
-| spec-generated | 7 | 12 | generated accessors of the specification (from the schema) |
-| **the case's own (views + scope + obligations + promises + coupling + bindings + trusted + other)** | | **247** | |
+| spec | 77 | 397 | the protocol specification (hand-written) |
+| spec-generated | 8 | 18 | generated accessors of the specification (from the schema) |
+| **the case's own (views + scope + obligations + promises + coupling + bindings + trusted + other)** | | **248** | |
 
 The trusted items by kind:
 
@@ -68,7 +68,7 @@ The trusted items by kind:
 | trusted: platform | 4 | 23 | std and generated code without a Verus contract (shims): a statement about the library, not the protocol |
 | trusted: port | 2 | 25 | functions of the ported system whose body is not verified, and items the kind table has not placed: read them |
 
-## views (13 items, 69 lines)
+## views (13 items, 70 lines)
 
 how the code's values read as the spec's (the meaning of every comparison the theorem makes).
 
@@ -82,8 +82,8 @@ how the code's values read as the spec's (the meaning of every comparison the th
 | `crypto_view` | `src/ports/pqsee/coupling.rs:97` | 6 |  |
 | `dns_view` | `src/ports/pqsee/coupling.rs:127` | 6 |  |
 | `view` | `src/ports/pqsee/capture/flow.rs:29` | 4 |  |
+| `view` | `src/ports/pqsee/capture/ike.rs:40` | 4 |  |
 | `chunk_views` | `src/ports/pqsee/capture/tcp.rs:47` | 3 |  |
-| `view` | `src/ports/pqsee/capture/ike.rs:18` | 3 |  |
 | `view_at` | `src/ports/pqsee/capture/tcp.rs:121` | 3 |  |
 | `cfg` | `src/ports/pqsee/trace.rs:42` | 1 |  |
 | `view` | `src/ports/pqsee/trace.rs:43` | 1 |  |
@@ -164,7 +164,7 @@ well-formedness of the data structures, pulled in by the invariant; structural, 
 | `event` | `src/ports/pqsee/capture/flow.rs:37` | 7 |  |
 | `holds` | `src/ports/pqsee/capture/tcp.rs:114` | 7 |  |
 | `side_ok` | `src/ports/pqsee/capture/flow.rs:50` | 7 | The code of one side matches its spec state. |
-| `well` | `src/ports/pqsee/capture/ike.rs:49` | 7 | The code holds the last request, the response that waits, and how far the negotiation is. |
+| `well` | `src/ports/pqsee/capture/ike.rs:79` | 7 | The code holds the last request, the response that waits, and how far the negotiation is. |
 | `well` | `src/ports/pqsee/capture/flow.rs:58` | 6 |  |
 | `well` | `src/ports/pqsee/capture/udp.rs:41` | 6 |  |
 | `wf` | `src/ports/pqsee/capture/connection.rs:76` | 6 | What holds after each packet. |
@@ -177,12 +177,12 @@ well-formedness of the data structures, pulled in by the invariant; structural, 
 | `fed` | `src/ports/pqsee/capture/dnsside.rs:100` | 3 | The bytes that the parser has of a side: all or none. |
 | `held_first` | `src/ports/pqsee/capture/tcp.rs:99` | 3 | Everything held stays held, at most extended: the bytes seen first win. |
 | `hit` | `src/ports/pqsee/capture/ranges.rs:7` | 3 |  |
-| `line` | `src/ports/pqsee/capture/ike.rs:41` | 3 |  |
+| `line` | `src/ports/pqsee/capture/ike.rs:71` | 3 |  |
 | `may_start` | `src/ports/pqsee/capture/dnsside.rs:62` | 3 |  |
 | `of` | `src/ports/pqsee/capture/dnsside.rs:109` | 3 |  |
 | `starts` | `src/ports/pqsee/capture/dnsside.rs:67` | 3 | `None` while the bytes are too few to tell. |
 | `events` | `src/ports/pqsee/capture/flow.rs:44` | 1 |  |
-| `note` | `src/ports/pqsee/capture/ike.rs:37` | 1 |  |
+| `note` | `src/ports/pqsee/capture/ike.rs:67` | 1 |  |
 | `side` | `src/ports/pqsee/capture/connection.rs:73` | 1 |  |
 | `whole` | `src/ports/pqsee/capture/connection.rs:83` | 1 |  |
 
@@ -276,96 +276,102 @@ the common library's visible definitions (shared by the four cases, read once).
 | `view` | `src/protocol/ghost_log_handle.rs:470` | 1 | The history's records. |
 | `view` | `src/protocol/ghost_log_io.rs:34` | 1 | The messages, in the order they crossed. |
 
-## spec (72 items, 370 lines)
+## spec (77 items, 397 lines)
 
 the protocol specification (hand-written).
 
 | Definition | Where | Lines | Says |
 |---|---|---|---|
-| `action` | `src/protocol/Pqsee/model.rs:339` | 27 |  |
-| `tls_step` | `src/protocol/Pqsee/model.rs:154` | 22 |  |
-| `keeps` | `src/protocol/Pqsee/safety.rs:91` | 17 |  |
+| `action` | `src/protocol/Pqsee/model.rs:374` | 27 |  |
+| `tls_step` | `src/protocol/Pqsee/model.rs:158` | 22 |  |
+| `keeps` | `src/protocol/Pqsee/safety.rs:93` | 17 |  |
 | `safe` | `src/protocol/Pqsee/safety.rs:7` | 16 |  |
-| `ike_step` | `src/protocol/Pqsee/model.rs:324` | 14 | A waiting response is written once the last request fits it, and at the latest when the wait ends. |
-| `takes` | `src/protocol/Pqsee/model.rs:260` | 13 |  |
-| `packet_step` | `src/protocol/Pqsee/model.rs:284` | 12 |  |
-| `track` | `src/protocol/Pqsee/safety.rs:38` | 12 | The calls in order: how many connections were opened, and which one is open. `None` if a call is out of place, such as data for a connection that has ended. |
-| `contiguous` | `src/protocol/Pqsee/model.rs:121` | 10 |  |
-| `start` | `src/protocol/Pqsee/model.rs:71` | 10 |  |
-| `crypto_step` | `src/protocol/Pqsee/model.rs:194` | 9 |  |
-| `dns_step` | `src/protocol/Pqsee/model.rs:222` | 9 |  |
-| `flow_keeps` | `src/protocol/Pqsee/safety.rs:75` | 9 | Within a connection the facts of a side stay. A connection that ended does not come back. |
-| `dns_byte` | `src/protocol/Pqsee/model.rs:206` | 8 | The first bytes of a DNS message in TCP: a length of at least a header, the direction bit, a known opcode, no reserved bit and at most one question. |
-| `flow_step` | `src/protocol/Pqsee/model.rs:296` | 8 |  |
-| `may_replace` | `src/protocol/Pqsee/model.rs:240` | 8 | A SYN that repeats the first number of its side belongs to the connection, unless that ended. Another one does only if its side is new and no parser has byte... |
-| `stream` | `src/protocol/Pqsee/safety.rs:51` | 8 | The bytes that the parser of one connection has of one side. |
-| `tcp_step` | `src/protocol/Pqsee/model.rs:132` | 8 |  |
-| `accepted` | `src/protocol/Pqsee/model.rs:308` | 7 | The first response that accepts. |
-| `ike_ok` | `src/protocol/Pqsee/safety.rs:24` | 7 | At most one record, with the first response that accepted and a request of this negotiation. |
-| `observe` | `src/protocol/Pqsee/model.rs:97` | 6 |  |
-| `delta` | `src/protocol/Pqsee/model.rs:87` | 5 |  |
-| `dns_keeps` | `src/protocol/Pqsee/safety.rs:85` | 5 |  |
-| `flow_ok` | `src/protocol/Pqsee/safety.rs:65` | 5 |  |
-| `half_ok` | `src/protocol/Pqsee/safety.rs:60` | 5 | Each byte that a parser has was observed in this connection at its own place in the stream. |
-| `span` | `src/protocol/Pqsee/model.rs:115` | 5 | The length of the chunks. Each starts immediately after its predecessor. |
-| `behavior` | `src/protocol/Pqsee/safety.rs:397` | 4 |  |
-| `half_keeps` | `src/protocol/Pqsee/safety.rs:70` | 4 |  |
-| `holder` | `src/protocol/Pqsee/model.rs:280` | 4 | The connection that takes the packet: the live one, or a new one. |
-| `read` | `src/protocol/Pqsee/model.rs:256` | 4 |  |
-| `wire` | `src/protocol/Pqsee/model.rs:187` | 4 |  |
-| `agrees` | `src/protocol/Pqsee/model.rs:181` | 3 |  |
-| `burst` | `src/protocol/Pqsee/model.rs:369` | 3 |  |
-| `client_a` | `src/protocol/Pqsee/model.rs:249` | 3 | The client is the sender, unless the packet or the ports show a server. |
-| `data_calls` | `src/protocol/Pqsee/model.rs:273` | 3 |  |
-| `dns_due` | `src/protocol/Pqsee/model.rs:218` | 3 | What the parser is to have of a side: all of it from the first captured byte, or nothing. |
-| `dns_fits` | `src/protocol/Pqsee/model.rs:214` | 3 |  |
-| `dst_ok` | `src/protocol/Pqsee/model.rs:402` | 3 |  |
-| `ends` | `src/protocol/Pqsee/model.rs:276` | 3 |  |
-| `fits` | `src/protocol/Pqsee/model.rs:316` | 3 | Whether the response takes the method that the request had a key for. |
-| `header` | `src/protocol/Pqsee/model.rs:184` | 3 |  |
-| `idle` | `src/protocol/Pqsee/model.rs:150` | 3 |  |
-| `ike_keeps` | `src/protocol/Pqsee/safety.rs:31` | 3 |  |
-| `input` | `src/protocol/Pqsee/model.rs:83` | 3 |  |
-| `label_compatible` | `src/protocol/Pqsee/model.rs:399` | 3 |  |
-| `overlay` | `src/protocol/Pqsee/model.rs:178` | 3 | Earliest input wins at every offset, including conflicting overlaps. |
-| `put` | `src/protocol/Pqsee/model.rs:147` | 3 |  |
-| `seen_at` | `src/protocol/Pqsee/model.rs:107` | 3 | Every byte was observed at its own stream offset. A capture may contain conflicting retransmissions, and a held segment may be extended by the tail of a long... |
-| `shifted` | `src/protocol/Pqsee/model.rs:93` | 3 |  |
-| `size` | `src/protocol/Pqsee/model.rs:142` | 3 | TLS handshake framing. Length excludes the type and uint24. |
-| `sourced` | `src/protocol/Pqsee/model.rs:110` | 3 |  |
-| `unseen` | `src/protocol/Pqsee/model.rs:233` | 3 |  |
-| `violation` | `src/protocol/Pqsee/model.rs:191` | 3 |  |
-| `accepts` | `src/protocol/Pqsee/model.rs:306` | 1 | A response accepts if it has one proposal with one key exchange method. Otherwise it is a refusal. |
-| `apply` | `src/protocol/Pqsee/model.rs:384` | 1 |  |
-| `based` | `src/protocol/Pqsee/model.rs:255` | 1 | The stream of a side starts at the number of its first packet. |
-| `buf` | `src/protocol/Pqsee/model.rs:146` | 1 |  |
-| `complete` | `src/protocol/Pqsee/model.rs:145` | 1 |  |
-| `data_at` | `src/protocol/Pqsee/model.rs:237` | 1 |  |
-| `dns_ok` | `src/protocol/Pqsee/safety.rs:34` | 1 |  |
-| `dns_side` | `src/protocol/Pqsee/model.rs:221` | 1 |  |
-| `dns_skipped` | `src/protocol/Pqsee/safety.rs:84` | 1 |  |
-| `gained` | `src/protocol/Pqsee/model.rs:322` | 1 |  |
-| `half` | `src/protocol/Pqsee/model.rs:232` | 1 |  |
-| `init` | `src/protocol/Pqsee/model.rs:367` | 1 |  |
-| `latest` | `src/protocol/Pqsee/model.rs:319` | 1 |  |
-| `lose` | `src/protocol/Pqsee/model.rs:252` | 1 |  |
-| `may_lose` | `src/protocol/Pqsee/model.rs:253` | 1 |  |
-| `next` | `src/protocol/Pqsee/model.rs:368` | 1 |  |
-| `past_syn` | `src/protocol/Pqsee/model.rs:236` | 1 |  |
-| `unread` | `src/protocol/Pqsee/model.rs:81` | 1 |  |
-| `waiting` | `src/protocol/Pqsee/model.rs:321` | 1 | The response that has no record yet. |
+| `ike_step` | `src/protocol/Pqsee/model.rs:359` | 14 | A waiting response is written once it and a request that fits are whole, and at the latest when the wait ends. |
+| `takes` | `src/protocol/Pqsee/model.rs:264` | 13 |  |
+| `packet_step` | `src/protocol/Pqsee/model.rs:288` | 12 |  |
+| `track` | `src/protocol/Pqsee/safety.rs:40` | 12 | The calls in order: how many connections were opened, and which one is open. `None` if a call is out of place, such as data for a connection that has ended. |
+| `accepted` | `src/protocol/Pqsee/model.rs:320` | 11 | The first response that accepts, or the best copy of it so far. |
+| `latest` | `src/protocol/Pqsee/model.rs:332` | 11 | The last request, or an earlier copy of it that was cut off less. |
+| `contiguous` | `src/protocol/Pqsee/model.rs:125` | 10 |  |
+| `start` | `src/protocol/Pqsee/model.rs:75` | 10 |  |
+| `crypto_step` | `src/protocol/Pqsee/model.rs:198` | 9 |  |
+| `dns_step` | `src/protocol/Pqsee/model.rs:226` | 9 |  |
+| `flow_keeps` | `src/protocol/Pqsee/safety.rs:77` | 9 | Within a connection the facts of a side stay. A connection that ended does not come back. |
+| `dns_byte` | `src/protocol/Pqsee/model.rs:210` | 8 | The first bytes of a DNS message in TCP: a length of at least a header, the direction bit, a known opcode, no reserved bit and at most one question. |
+| `flow_step` | `src/protocol/Pqsee/model.rs:300` | 8 |  |
+| `may_replace` | `src/protocol/Pqsee/model.rs:244` | 8 | A SYN that repeats the first number of its side belongs to the connection, unless that ended. Another one does only if its side is new and no parser has byte... |
+| `stream` | `src/protocol/Pqsee/safety.rs:53` | 8 | The bytes that the parser of one connection has of one side. |
+| `tcp_step` | `src/protocol/Pqsee/model.rs:136` | 8 |  |
+| `observe` | `src/protocol/Pqsee/model.rs:101` | 6 |  |
+| `copies` | `src/protocol/Pqsee/model.rs:312` | 5 | Nothing that the capture has of the two shows that they are different messages. |
+| `delta` | `src/protocol/Pqsee/model.rs:91` | 5 |  |
+| `dns_keeps` | `src/protocol/Pqsee/safety.rs:87` | 5 |  |
+| `flow_ok` | `src/protocol/Pqsee/safety.rs:67` | 5 |  |
+| `half_ok` | `src/protocol/Pqsee/safety.rs:62` | 5 | Each byte that a parser has was observed in this connection at its own place in the stream. |
+| `span` | `src/protocol/Pqsee/model.rs:119` | 5 | The length of the chunks. Each starts immediately after its predecessor. |
+| `at` | `src/protocol/Pqsee/safety.rs:24` | 4 | After `n` requests and `k` responses, the record has the request and the response that were kept then. |
+| `behavior` | `src/protocol/Pqsee/safety.rs:430` | 4 |  |
+| `half_keeps` | `src/protocol/Pqsee/safety.rs:72` | 4 |  |
+| `holder` | `src/protocol/Pqsee/model.rs:284` | 4 | The connection that takes the packet: the live one, or a new one. |
+| `ike_ok` | `src/protocol/Pqsee/safety.rs:29` | 4 | At most one record, with a response that accepted and the request of that time. |
+| `read` | `src/protocol/Pqsee/model.rs:260` | 4 |  |
+| `wire` | `src/protocol/Pqsee/model.rs:191` | 4 |  |
+| `agrees` | `src/protocol/Pqsee/model.rs:185` | 3 |  |
+| `burst` | `src/protocol/Pqsee/model.rs:404` | 3 |  |
+| `client_a` | `src/protocol/Pqsee/model.rs:253` | 3 | The client is the sender, unless the packet or the ports show a server. |
+| `data_calls` | `src/protocol/Pqsee/model.rs:277` | 3 |  |
+| `dns_due` | `src/protocol/Pqsee/model.rs:222` | 3 | What the parser is to have of a side: all of it from the first captured byte, or nothing. |
+| `dns_fits` | `src/protocol/Pqsee/model.rs:218` | 3 |  |
+| `dst_ok` | `src/protocol/Pqsee/model.rs:437` | 3 |  |
+| `ends` | `src/protocol/Pqsee/model.rs:280` | 3 |  |
+| `fits` | `src/protocol/Pqsee/model.rs:344` | 3 | Whether the response takes the method that the request had a key for. |
+| `header` | `src/protocol/Pqsee/model.rs:188` | 3 |  |
+| `idle` | `src/protocol/Pqsee/model.rs:154` | 3 |  |
+| `ike_keeps` | `src/protocol/Pqsee/safety.rs:33` | 3 |  |
+| `input` | `src/protocol/Pqsee/model.rs:87` | 3 |  |
+| `label_compatible` | `src/protocol/Pqsee/model.rs:434` | 3 |  |
+| `overlay` | `src/protocol/Pqsee/model.rs:182` | 3 | Earliest input wins at every offset, including conflicting overlaps. |
+| `put` | `src/protocol/Pqsee/model.rs:151` | 3 |  |
+| `ready` | `src/protocol/Pqsee/model.rs:348` | 3 | Both messages are whole and belong together, so nothing better can come. |
+| `seen_at` | `src/protocol/Pqsee/model.rs:111` | 3 | Every byte was observed at its own stream offset. A capture may contain conflicting retransmissions, and a held segment may be extended by the tail of a long... |
+| `shifted` | `src/protocol/Pqsee/model.rs:97` | 3 |  |
+| `size` | `src/protocol/Pqsee/model.rs:146` | 3 | TLS handshake framing. Length excludes the type and uint24. |
+| `sourced` | `src/protocol/Pqsee/model.rs:114` | 3 |  |
+| `taken` | `src/protocol/Pqsee/model.rs:352` | 3 | Whether `x` is the message that waits after it came. |
+| `unseen` | `src/protocol/Pqsee/model.rs:237` | 3 |  |
+| `violation` | `src/protocol/Pqsee/model.rs:195` | 3 |  |
+| `accepts` | `src/protocol/Pqsee/model.rs:310` | 1 | A response accepts if it has one proposal with one key exchange method. Otherwise it is a refusal. |
+| `apply` | `src/protocol/Pqsee/model.rs:419` | 1 |  |
+| `based` | `src/protocol/Pqsee/model.rs:259` | 1 | The stream of a side starts at the number of its first packet. |
+| `buf` | `src/protocol/Pqsee/model.rs:150` | 1 |  |
+| `complete` | `src/protocol/Pqsee/model.rs:149` | 1 |  |
+| `data_at` | `src/protocol/Pqsee/model.rs:241` | 1 |  |
+| `dns_ok` | `src/protocol/Pqsee/safety.rs:36` | 1 |  |
+| `dns_side` | `src/protocol/Pqsee/model.rs:225` | 1 |  |
+| `dns_skipped` | `src/protocol/Pqsee/safety.rs:86` | 1 |  |
+| `gained` | `src/protocol/Pqsee/model.rs:357` | 1 |  |
+| `half` | `src/protocol/Pqsee/model.rs:236` | 1 |  |
+| `improves` | `src/protocol/Pqsee/model.rs:318` | 1 | A copy of a response, of which the capture has more. |
+| `init` | `src/protocol/Pqsee/model.rs:402` | 1 |  |
+| `lose` | `src/protocol/Pqsee/model.rs:256` | 1 |  |
+| `may_lose` | `src/protocol/Pqsee/model.rs:257` | 1 |  |
+| `next` | `src/protocol/Pqsee/model.rs:403` | 1 |  |
+| `past_syn` | `src/protocol/Pqsee/model.rs:240` | 1 |  |
+| `unread` | `src/protocol/Pqsee/model.rs:85` | 1 |  |
+| `waiting` | `src/protocol/Pqsee/model.rs:356` | 1 | The response that has no record yet. |
 
-## spec-generated (7 items, 12 lines)
+## spec-generated (8 items, 18 lines)
 
 generated accessors of the specification (from the schema).
 
 | Definition | Where | Lines | Says |
 |---|---|---|---|
-| `arrow_Note_0` | `src/protocol/Pqsee/model.rs:63` | 6 |  |
-| `arrow_Crypto_0` | `src/protocol/Pqsee/model.rs:60` | 1 |  |
-| `arrow_Dns_0` | `src/protocol/Pqsee/model.rs:60` | 1 |  |
-| `arrow_Flow_0` | `src/protocol/Pqsee/model.rs:60` | 1 |  |
-| `arrow_Ike_0` | `src/protocol/Pqsee/model.rs:60` | 1 |  |
-| `arrow_Tcp_0` | `src/protocol/Pqsee/model.rs:60` | 1 |  |
-| `arrow_Tls_0` | `src/protocol/Pqsee/model.rs:60` | 1 |  |
+| `arrow_Note_0` | `src/protocol/Pqsee/model.rs:67` | 6 |  |
+| `arrow_Note_1` | `src/protocol/Pqsee/model.rs:67` | 6 |  |
+| `arrow_Crypto_0` | `src/protocol/Pqsee/model.rs:64` | 1 |  |
+| `arrow_Dns_0` | `src/protocol/Pqsee/model.rs:64` | 1 |  |
+| `arrow_Flow_0` | `src/protocol/Pqsee/model.rs:64` | 1 |  |
+| `arrow_Ike_0` | `src/protocol/Pqsee/model.rs:64` | 1 |  |
+| `arrow_Tcp_0` | `src/protocol/Pqsee/model.rs:64` | 1 |  |
+| `arrow_Tls_0` | `src/protocol/Pqsee/model.rs:64` | 1 |  |
 
