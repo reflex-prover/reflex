@@ -2,10 +2,14 @@
 # Add a private-module test to a temporary archive. Leave the checkout intact.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# The finding is in 0.3.5, before the correction, not in the pinned version.
+commit=530f6cf238b32bfb092ff54064f768f451a4d317
 scripts/fetch_pqsee.sh
+git -C third_party/pqsee cat-file -e "$commit^{commit}" 2>/dev/null ||
+    git -C third_party/pqsee fetch -q --depth=1 https://github.com/ncsa/pqsee "$commit"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-git -C third_party/pqsee archive HEAD src/pqsee-rs | tar -x -C "$tmp"
+git -C third_party/pqsee archive "$commit" src/pqsee-rs | tar -x -C "$tmp"
 cd "$tmp/src/pqsee-rs"
 cat >>src/capture/udp.rs <<'RUST'
 

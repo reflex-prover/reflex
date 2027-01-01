@@ -6,6 +6,47 @@ complete TLS handshakes in order with explicit suffix and error rules, and
 preserves earlier QUIC CRYPTO bytes while forwarding only the first
 size-accepted handshake.
 
+## PQSee 1.1.0
+
+The sections after this one describe the first version of the case, for PQSee
+0.3.5. This one describes the current sources, which follow
+[PQSee 1.1.0](https://github.com/ncsa/pqsee/tree/ea410527d01249ad0b3452aa3c23d9f52de6b70a/src/pqsee-rs).
+Since 0.3.13, `Endpoint::accept` adds the tail of a longer copy to a segment it
+already holds and counts 96 bytes for each held segment.
+
+| Change to the TCP contract | Effect |
+|---|---|
+| Each delivered byte was observed at its own offset. Before, each chunk was the suffix of a single observed segment. | Weaker, because a chunk can now join two copies |
+| Bytes already held are never replaced | New |
+| Without loss, the block held at the offset of a segment after a gap is at least as long as the segment | New, excludes [PQ-02](findings.md) |
+| A segment after a gap causes loss exactly when the bytes and overhead it adds go over 4 MiB | Exact, before only sufficient. Excludes [PQ-03](findings.md) |
+
+Both conditions that exclude PQ-02 and PQ-03 are in the contract of the recorded
+entry, `TcpPort::accept`, and of `Endpoint::accept`.
+
+The TLS and QUIC contracts are unchanged. `scripts/pqsee/verify.sh` ran on
+Linux x86_64 in an Ubuntu 24.04 container on Rocky Linux 9, with Verus
+0.2026.12.20.7c69201 and Rust 1.100.1.
+
+| Check | Result |
+|---|---|
+| PQSee case, with the [flow and DNS](flow.md) and [IKE](ike.md) components of 1.1.0 | 181 verified, 0 errors, for 64-bit and for 32-bit processors |
+| The same before them | 84 verified, 0 errors |
+| With the shared ghost-log modules | 416 verified, 0 errors |
+| Port compared with the Rust source | 1,006 TCP, 1,002 QUIC and 1,055 TLS sequences matched |
+| Broken variants, twenty-four of them new for 1.1.0 | 43 of 43 rejected |
+| Flows compared with PQSee's own `tcp.rs` | 4,541 of 4,541 matched |
+| IKE negotiations compared with PQSee's own `ike.rs` | 200,000 of 200,000 matched |
+
+**Trusted, not proved.** Verus, Z3, vstd and the Rust compiler; the four
+standard-library operations in the [manifest](../../../src/ports/pqsee/surface/trusted.txt);
+the [host contract](host-contract.md); and that the port behaves as the Rust
+source, which the comparison supports but does not prove. The full repository
+build was not repeated for this change. Everything listed under trust and
+limits below still applies, including no guarantee of progress.
+
+## The first version, PQSee 0.3.5
+
 **What was proved.** The theorem covers a separate instance for each
 [confirmed boundary](README.md). Its inputs are serialized calls to one
 TCP direction, one TLS interpreter with two buffers, or one QUIC direction

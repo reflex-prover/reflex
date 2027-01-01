@@ -132,11 +132,12 @@ STEPS = {
         send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
         send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True, emit=['process'], take=['process']),
     'pqsee': dict(entries=[
-        ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write']),
+        ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write','deliver','packet','expire','datagram','end']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],
-        inv=r'::(tcp_inv|tls_inv|quic_inv)$', growth=['grows'],
+        inv=r'::(tcp_inv|tls_inv|quic_inv|dns_inv|flow_inv|ike_inv)$', growth=['grows'],
         send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True, log_io=True,
-        emit=['accept','write','handshake_data'], take=['accept','write','handshake_data']),
+        emit=['accept','write','handshake_data','deliver','packet','expire','datagram','end'],
+        take=['accept','write','handshake_data','deliver','packet','expire','datagram','end']),
     # [A24] IOMatch at the step, in the library's words (`protocol/ghost_log_io.rs`): every step states, for each
     # direction, that its I/O record gained exactly what crossed (`sent_gains`, `recvd_gains`) or is as it was
     # (`sent_same`, `recvd_same`). The steps that return a `Ready` / `LightReady` must state `sent_gains`; `step` and

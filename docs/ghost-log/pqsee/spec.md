@@ -1,4 +1,4 @@
-# Capture contract v1
+# Capture contract v2
 
 [Model and LogProtocol](../../../src/protocol/Pqsee/model.rs) ·
 [Safety](../../../src/protocol/Pqsee/safety.rs)
@@ -18,8 +18,10 @@ is a guard of `next`. A change of mode requires a new run.
 
 * **TCP.** A segment's start is the frontier plus its signed 32-bit
   sequence displacement. Add this range to the observed set. A returned
-  chunk must be a nonempty suffix of an observed range starting at exactly
-  the next unread offset. Advance by the batch's total byte length, wrapping
+  chunk must be nonempty and start at exactly the next unread offset, and
+  each of its bytes must have been observed at its own offset. The bytes of
+  one chunk may come from several ranges, because a longer copy of a held
+  segment adds its tail to it. Advance by the batch's total byte length, wrapping
   the sequence cursor modulo 2^32. Loss is permanent, with no output then
   or later. This is a safety relation. It leaves buffering policy, including
   the decision to drop data, to the port. It does not force delivery, pick
@@ -52,8 +54,16 @@ byte, and prefix growth of consumed and forwarded data. `batch` proves
 per-chunk provenance and adjacency. The labeled action itself specifies the
 exact payloads and error frames. These are proof obligations for the port.
 
-No previous model was relaxed. The oversized-input correction changes the
-implementation to satisfy this contract. See [findings](findings.md).
+One condition is weaker than in v1. `contiguous` required each chunk to be the
+suffix of one observed segment. Now each byte of a chunk must have been
+observed at its own offset, because PQSee 0.3.13 and later can join two copies
+of a segment. The other TCP, TLS and QUIC conditions are as in v1, and the
+oversized-input correction changed the implementation, not the contract. See
+[findings](findings.md).
+
+The models of connections, DNS over TCP and IKEv2 negotiations, new for PQSee
+1.1.0, are described with their components: [flow and DNS](flow.md),
+[IKE](ike.md).
 
 ## Phase 2 check
 
