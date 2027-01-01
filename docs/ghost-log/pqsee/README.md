@@ -6,7 +6,7 @@
 
 ## Claim
 
-For [pqsee 0.3.13](https://github.com/ncsa/pqsee/tree/014b4941f7671a475a8a162ce60a77a6362c470c/src/pqsee-rs),
+For [pqsee 1.1.0](https://github.com/ncsa/pqsee/tree/ea410527d01249ad0b3452aa3c23d9f52de6b70a/src/pqsee-rs),
 which contains the [oversize fix](../../../third_party/pqsee-oversize.patch), given serialized,
 bounded calls within a stream epoch, TCP `Endpoint::accept` with `advance` returns
 contiguous bytes, each observed at its offset, at most once per offset and stops
@@ -15,6 +15,11 @@ on loss, TLS
 incomplete suffix on normal return with explicit stop and error semantics,
 and QUIC `CryptoSink::write` with `deliver` preserves the earliest byte at
 each offset and forwards only the first size-accepted handshake in order.
+
+Two newer components cover what happens around the streams: which connection a
+packet belongs to and where DNS over TCP starts ([flow and DNS](flow.md)), and
+what the record of an IKEv2 negotiation holds ([IKE](ike.md)). Each has its own
+boundary, stated there. The list below is about the three stream components.
 
 ## Verified boundary
 
@@ -40,7 +45,7 @@ each offset and forwards only the first size-accepted handshake in order.
   or crash recovery. Host input sizes and total stream extents must fit
   machine arithmetic and allocation. The concrete bounds belong in the
   entry contracts. The host provides the original inputs and observes
-  results in order. Decryption, capture, connection routing, handler
+  results in order. Decryption, capture, connection routing (see [flow](flow.md)), handler
   semantics, logging and downstream interpretations are outside these
   claims. No progress property or end-to-end peer authentication is claimed.
 

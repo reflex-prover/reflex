@@ -1,4 +1,4 @@
 url=https://github.com/ncsa/pqsee
-commit=014b4941f7671a475a8a162ce60a77a6362c470c
-crate=src/pqsee-rs (pqsee 0.3.13)
+commit=ea410527d01249ad0b3452aa3c23d9f52de6b70a
+crate=src/pqsee-rs (pqsee 1.1.0)
 spec=PQSee passive capture stream safety v2 (docs/ghost-log/pqsee/spec.md)

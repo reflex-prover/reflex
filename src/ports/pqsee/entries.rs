@@ -1,7 +1,7 @@
 //! Exclusive entry boundaries. An internal return is still private until handed to the caller.
 use vstd::prelude::*;
 use crate::protocol::Pqsee::model::*;
-use super::{io::*,coupling::*, record::*, capture::tcp::{chunk_views, growth, held_first}, capture::flow::{Segment, Event, events}, capture::ike::{Message, Line, line}, capture::dnsside::{Step, given, after, fed, starts, may_start, fits}};
+use super::{io::*,coupling::*, record::*, capture::tcp::{chunk_views, growth, held_first, held_to}, capture::flow::{Segment, Event, events}, capture::ike::{Message, Line, line}, capture::dnsside::{Step, given, after, fed, starts, may_start, fits}};
 
 verus! {
 
@@ -19,6 +19,7 @@ impl TcpPort {
                 let more = growth(old(self).core.pending@,at,data.len() as int);
                 &&& self.core.lost == (old(self).core.pending_bytes + more > 4194304)
                 &&& !self.core.lost ==> held_first(old(self).core.pending@,self.core.pending@)
+                &&& !self.core.lost ==> held_to(self.core.pending@,at,data.len() as int)
             },
     {
         let ghost t = self.tcp_view();

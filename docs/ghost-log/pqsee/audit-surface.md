@@ -15,13 +15,13 @@ The port's public entry points, with the names their `requires` clauses use: wha
 |---|---|---|---|
 | `new` | `src/ports/pqsee/capture/tls.rs:35` | (none) | (none) |
 | `handshake_data` | `src/ports/pqsee/capture/tls.rs:44` | `tls_inv`, `tls_view` | `complete`, `grows`, `io_step`, `rx`, `scan_from`, `tls_inv`, `tls_view`, `tx`, `view` |
-| `accept` | `src/ports/pqsee/entries.rs:9` | `tcp_inv` | `chunk_views`, `delta`, `grows`, `growth`, `held_first`, `io_step`, `rx`, `tcp_inv`, `tcp_step`, `tcp_view`, `tx`, `view` |
-| `write` | `src/ports/pqsee/entries.rs:39` | `quic_inv` | `crypto_step`, `crypto_view`, `grows`, `io_step`, `quic_inv`, `rx`, `tx`, `view` |
-| `deliver` | `src/ports/pqsee/entries.rs:81` | `dns_inv`, `dns_side`, `dns_view` | `dns_inv`, `dns_step`, `dns_view`, `grows`, `handed`, `io_step`, `rx`, `tx`, `view` |
-| `expire` | `src/ports/pqsee/entries.rs:138` | `flow_inv` | `events`, `flow_inv`, `flow_step`, `flow_view`, `grows`, `io_step`, `rx`, `tx`, `view` |
-| `packet` | `src/ports/pqsee/entries.rs:117` | `bounded`, `flow_inv` | `events`, `flow_inv`, `flow_step`, `flow_view`, `grows`, `io_step`, `rx`, `tx`, `view` |
-| `datagram` | `src/ports/pqsee/entries.rs:161` | `ike_inv` | `grows`, `ike_inv`, `ike_step`, `ike_view`, `io_step`, `line`, `rx`, `tx`, `view` |
-| `end` | `src/ports/pqsee/entries.rs:182` | `ike_inv` | `grows`, `ike_inv`, `ike_step`, `ike_view`, `io_step`, `line`, `rx`, `tx`, `view` |
+| `accept` | `src/ports/pqsee/entries.rs:9` | `tcp_inv` | `chunk_views`, `delta`, `grows`, `growth`, `held_first`, `held_to`, `io_step`, `rx`, `tcp_inv`, `tcp_step`, `tcp_view`, `tx`, `view` |
+| `write` | `src/ports/pqsee/entries.rs:40` | `quic_inv` | `crypto_step`, `crypto_view`, `grows`, `io_step`, `quic_inv`, `rx`, `tx`, `view` |
+| `deliver` | `src/ports/pqsee/entries.rs:82` | `dns_inv`, `dns_side`, `dns_view` | `dns_inv`, `dns_step`, `dns_view`, `grows`, `handed`, `io_step`, `rx`, `tx`, `view` |
+| `expire` | `src/ports/pqsee/entries.rs:139` | `flow_inv` | `events`, `flow_inv`, `flow_step`, `flow_view`, `grows`, `io_step`, `rx`, `tx`, `view` |
+| `packet` | `src/ports/pqsee/entries.rs:118` | `bounded`, `flow_inv` | `events`, `flow_inv`, `flow_step`, `flow_view`, `grows`, `io_step`, `rx`, `tx`, `view` |
+| `datagram` | `src/ports/pqsee/entries.rs:162` | `ike_inv` | `grows`, `ike_inv`, `ike_step`, `ike_view`, `io_step`, `line`, `rx`, `tx`, `view` |
+| `end` | `src/ports/pqsee/entries.rs:183` | `ike_inv` | `grows`, `ike_inv`, `ike_step`, `ike_view`, `io_step`, `line`, `rx`, `tx`, `view` |
 | `run_dns` | `src/ports/pqsee/trace.rs:150` | `dns_side`, `dns_view`, `view` | `cfg`, `dns_inv`, `view` |
 | `run_expire` | `src/ports/pqsee/trace.rs:185` | `view` | `cfg`, `flow_inv`, `view` |
 | `run_flow` | `src/ports/pqsee/trace.rs:172` | `bounded`, `view` | `cfg`, `flow_inv`, `view` |
@@ -54,7 +54,7 @@ Method declarations whose contracts every implementation the host supplies is as
 | coupling | 12 | 62 | the invariant tying the code to the log and the log to the spec (`Couple`), with its certificates |
 | bindings | 12 | 54 | what the code emits or consumes against what the log records (the framework's obligations 2 and 3) |
 | trusted | 6 | 48 | contracts the verifier takes on faith: `external_body` bodies and axioms of the port (shims, storage, host); the Kind column says what each one stands for |
-| structural | 31 | 154 | well-formedness of the data structures, pulled in by the invariant; structural, not meaning |
+| structural | 32 | 157 | well-formedness of the data structures, pulled in by the invariant; structural, not meaning |
 | instance | 6 | 24 | the protocol-side log instance (labels, `action_holds`, the composition step) |
 | library | 70 | 304 | the common library's visible definitions (shared by the four cases, read once) |
 | spec | 83 | 411 | the protocol specification (hand-written) |
@@ -132,7 +132,7 @@ what the code emits or consumes against what the log records (the framework's ob
 | `recv_of` | `src/ports/pqsee/record.rs:16` | 3 |  |
 | `send_of` | `src/ports/pqsee/record.rs:13` | 3 |  |
 | `sent_last` | `src/ports/pqsee/record.rs:51` | 3 |  |
-| `handed` | `src/ports/pqsee/entries.rs:76` | 1 | The bytes that the parser gets, if any. |
+| `handed` | `src/ports/pqsee/entries.rs:77` | 1 | The bytes that the parser gets, if any. |
 | `rx` | `src/ports/pqsee/record.rs:20` | 1 |  |
 | `tx` | `src/ports/pqsee/record.rs:19` | 1 |  |
 
@@ -149,7 +149,7 @@ contracts the verifier takes on faith: `external_body` bodies and axioms of the 
 | `deliver` | `src/ports/pqsee/capture/dnsside.rs:201` | 13 | port | The next bytes of one side. `known`: its SYN was captured, so it starts at a message. |
 | `step` | `src/ports/pqsee/capture/dnsside.rs:144` | 12 | port | The next bytes of one side. `known`: its SYN was captured, so it starts at a message. |
 
-## structural (31 items, 154 lines)
+## structural (32 items, 157 lines)
 
 well-formedness of the data structures, pulled in by the invariant; structural, not meaning.
 
@@ -176,6 +176,7 @@ well-formedness of the data structures, pulled in by the invariant; structural, 
 | `bounded` | `src/ports/pqsee/capture/flow.rs:75` | 3 |  |
 | `fed` | `src/ports/pqsee/capture/dnsside.rs:100` | 3 | The bytes that the parser has of a side: all or none. |
 | `held_first` | `src/ports/pqsee/capture/tcp.rs:99` | 3 | Everything held stays held, at most extended: the bytes seen first win. |
+| `held_to` | `src/ports/pqsee/capture/tcp.rs:104` | 3 | The block at an offset reaches at least as far as a segment that starts there. |
 | `hit` | `src/ports/pqsee/capture/ranges.rs:7` | 3 |  |
 | `line` | `src/ports/pqsee/capture/ike.rs:73` | 3 |  |
 | `may_start` | `src/ports/pqsee/capture/dnsside.rs:62` | 3 |  |

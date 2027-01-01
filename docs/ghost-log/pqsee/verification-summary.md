@@ -6,12 +6,12 @@ complete TLS handshakes in order with explicit suffix and error rules, and
 preserves earlier QUIC CRYPTO bytes while forwarding only the first
 size-accepted handshake.
 
-## PQSee 0.3.13
+## PQSee 1.1.0
 
 The sections after this one describe the first version of the case, for PQSee
 0.3.5. This one describes the current sources, which follow
-[PQSee 0.3.13](https://github.com/ncsa/pqsee/tree/014b4941f7671a475a8a162ce60a77a6362c470c/src/pqsee-rs).
-There, `Endpoint::accept` adds the tail of a longer copy to a segment it
+[PQSee 1.1.0](https://github.com/ncsa/pqsee/tree/ea410527d01249ad0b3452aa3c23d9f52de6b70a/src/pqsee-rs).
+Since 0.3.13, `Endpoint::accept` adds the tail of a longer copy to a segment it
 already holds and counts 96 bytes for each held segment.
 
 | Change to the TCP contract | Effect |
@@ -20,6 +20,9 @@ already holds and counts 96 bytes for each held segment.
 | Bytes already held are never replaced | New |
 | Without loss, the block held at the offset of a segment after a gap is at least as long as the segment | New, excludes [PQ-02](findings.md) |
 | A segment after a gap causes loss exactly when the bytes and overhead it adds go over 4 MiB | Exact, before only sufficient. Excludes [PQ-03](findings.md) |
+
+Both conditions that exclude PQ-02 and PQ-03 are in the contract of the recorded
+entry, `TcpPort::accept`, and of `Endpoint::accept`.
 
 The TLS and QUIC contracts are unchanged. `scripts/pqsee/verify.sh` ran on
 Linux x86_64 in an Ubuntu 24.04 container on Rocky Linux 9, with Verus

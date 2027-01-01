@@ -3,8 +3,8 @@
 [`theorem_exec_pqsee`](../../../src/ports/pqsee/exec_bridge.rs) takes a
 tracked [execution](../../../src/ports/pqsee/trace.rs), the capture source's
 run, and the observer's call start and end times. The execution type is
-constructed by `start_tcp`, `start_tls`, `start_quic`, `start_dns` or `start_flow`
-(see [the flow and DNS components](flow.md) for the last two). Only their matching
+constructed by `start_tcp`, `start_tls`, `start_quic`, `start_dns`, `start_flow`
+or `start_ike` (see [the flow and DNS components](flow.md) and [the IKE component](ike.md)). Only their matching
 `run_*` calls can append a boundary, after checking the previous point
 and calling the verified entry. A private `GHist` retains the points and
 its type invariant proves `chain_ok`. The theorem obtains StateMatch, log
