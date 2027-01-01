@@ -17,6 +17,128 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import load, closure  # noqa: E402
 
 CASES = {
+    'vsock': dict(
+        title='Firecracker virtio-vsock device: muxer, connections, queues and snapshots', port='lib::ports::vsock',
+        instance=(), spec=('lib::protocol::Vsock',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::vsock::exec_bridge::theorem_exec_vsock', 'lib::protocol::Vsock::safety::theorem_device_safe',
+                           'lib::protocol::Vsock::ghost_log::theorem_vsock_safe']
+                          + ['lib::ports::vsock::contracts::' + f for f in (
+                              'run_device', 'served_fixed', 'always_fixed', 'save_fixed', 'restore_fixed', 'rest_fixed', 'begins_fixed')],
+        names=[('views', r'^view$|^state$|^octets$|^labels$|^crossed$|^flat$'),
+               ('coupling', r'^(tied|state_match|ok|inv|fits|sound|knows|in_state|state_tied|octets_tied|conn_ok|tied_\w+|none_loose|holds_nothing'
+                            r'|returned|shape|sane|finished|ends_well|heard|queued|rsts|marks|calm|listens|distinct|map_of|used|slot|with|none|steady|rx_served|only_in)$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^explains$|^does$|^history$')],
+        modules={'io': 'coupling', 'driver': 'bindings', 'published': 'bindings', 'exec_bridge': 'bindings', 'contracts': 'bindings', 'host': 'bindings'},
+        entries=[(f'lib::ports::vsock::{m}', f'cases/firecracker-ported/src/ports/vsock/{m}.rs', []) for m in ('exec_bridge', 'contracts', 'driver', 'device', 'event_handler')],
+        host_traits=['lib::ports::vsock::host::Host', 'lib::ports::vsock::contracts::Machine'], instance_types=['protocol::Vsock::ghost_log::V'],
+        trusted_kinds=[('platform', r'VERUS_layout_of_usize')],   # `global size_of usize == 8`, which rustc checks too
+    ),
+    'actix': dict(
+        title='actix-http HTTP/1 codec: request parsing on the server, response bodies and reuse on the client', port='lib::ports::actix',
+        instance=(), spec=('lib::protocol::Http1Conn', 'lib::protocol::Http1'), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::actix::exec_bridge::theorem_exec_actix',
+                           'lib::protocol::Http1Conn::server::theorem_server_safe',
+                           'lib::protocol::Http1Conn::client::theorem_client_safe']
+                          + ['lib::ports::actix::published::' + f for f in (
+                              'views_fixed', 'names_fixed', 'parser_fixed', 'grammar_fixed', 'options_fixed',
+                              'server_records_fixed', 'client_records_fixed', 'streams_fixed', 'server_claim_fixed',
+                              'client_clauses_fixed', 'client_claim_fixed',
+                              'helpers_fixed', 'server_steps_fixed', 'client_steps_fixed', 'client_ends_fixed', 'theorem_stated', 'premise_fixed')],
+        names=[('views', r'^view$|^state$|^lift$|^field$|^fields$|^name_of$|^server_grammar$|^client_heads$|^req_of$|^heads_of$'),
+               ('coupling', r'^inv$|^agrees$|^state_match$|^did$|^stands$|^within$|^serves$|^ok$|^from$|^s$|^holds$|^cut$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^server_result$|^client_result$|^served_as$|^answered_as$|^asked$|^gave$')],
+        modules={'server_log': 'coupling', 'client_log': 'coupling', 'serve': 'bindings', 'ask': 'bindings', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::actix::{m}', f'cases/actix-http-ported/src/ports/actix/{m}.rs', []) for m in ('exec_bridge', 'serve', 'ask')],
+        host_traits=['lib::ports::actix::h1::decoder::HeadParser'], instance_types=['protocol::Http1Conn::server::S', 'protocol::Http1Conn::client::C'], trusted_kinds=[],
+    ),
+    'sdam': dict(
+        title='mongo-rust-driver: server discovery and monitoring, and server selection', port='lib::ports::sdam',
+        instance=(), spec=('lib::protocol::Sdam',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::sdam::exec_bridge::theorem_exec_sdam', 'lib::ports::sdam::exec_bridge::theorem_client',
+                           'lib::ports::sdam::exec_bridge::run_client', 'lib::protocol::Sdam::system::world_is_safe',
+                           'lib::protocol::Sdam::elections::late_write']
+                          + ['lib::ports::sdam::published::' + f for f in (
+                              'values_fixed', 'host_fixed', 'reply_fixed', 'server_fixed', 'topology_fixed', 'map_fixed', 'criteria_fixed', 'lists_fixed', 'staleness_fixed',
+                              'operations_fixed', 'selection_fixed', 'history_fixed', 'copies_fixed', 'events_fixed', 'messages_fixed', 'inputs_fixed', 'start_fixed', 'worker_fixed', 'journal_fixed',
+                              'results_fixed', 'network_fixed', 'runs_fixed', 'theorem_stated', 'operations_stated')],
+        names=[('views', r'^view$|^views$|^state$|^text$|^texts$|^list$|^pairs$|^sets$|^nanos$|^number$|^id$|^addrs$|^keys$|^position$|^whole_number$|^topology_version$|^cluster_time$'),
+               ('coupling', r'^inv$|^ok$|^filed$|^state_match$|^did$|^does$|^event$|^chooses$|^all_done$|^before$|^fixed$|^same_settings$|^looked$|^went_by$|^saw_all$|^gave$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^is$|^brings$|^replies$|^choice_of$|^hello_op$|^fixed_of$|^copies$|^has_copy$')],
+        modules={'journal': 'coupling', 'worker': 'coupling', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::sdam::{m}', f'cases/mongo-rust-driver-ported/src/ports/sdam/{m}.rs', []) for m in ('exec_bridge', 'worker', 'topology', 'server_selection')],
+        host_traits=['lib::ports::sdam::types::Host', 'lib::ports::sdam::server_selection::Predicate', 'lib::ports::sdam::server_selection::ServerHandle'],
+        instance_types=['protocol::Sdam::system::S'], trusted_kinds=[],
+    ),
+    'snow': dict(
+        title='snow: a Noise session from its builder to its last message', port='lib::ports::snow',
+        instance=(), spec=('lib::protocol::Noise',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::snow::exec_bridge::theorem_exec_snow',
+                           'lib::protocol::Noise::safety::theorem_noise_safe'],
+        names=[('views', r'^view$|^arrow_Pattern_0$|^state$|^s$|^setup$|^setup_for$|^suite_for$|^refusal$|^name_of$|^modified$|^chosen$|^octets_of$|^pair_of$|^phase_held$|^wished$|^calls$|^ad_of$'),
+               ('coupling', r'^inv$|^ready$|^within$|^did$|^stands$|^holds$|^ok$|^state_match$|^gained$|^recorded$|^unchanged$|^as_was$|^mid$|^keys$|^splits$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^told$|^runs$|^op_at$|^op_did$|^shows$|^replies$|^safe$|^clauses$|^octets_apart$|^seals_in$|^answers$|^unfit$|^sound$|^fits$')],
+        modules={'types': 'obligations', 'resolvers': 'obligations', 'utils': 'views', 'constants': 'views', 'params': 'views', 'builder': 'views', 'handshakestate': 'coupling', 'symmetricstate': 'coupling',
+                 'cipherstate': 'coupling', 'journal': 'coupling', 'write_proof': 'coupling', 'read_proof': 'coupling', 'transport_proof': 'coupling', 'drive': 'bindings', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::snow::{m}', f'cases/snow-ported/src/ports/snow/{m}.rs', []) for m in ('exec_bridge', 'builder', 'handshakestate', 'transportstate', 'stateless_transportstate')],
+        host_traits=['lib::ports::snow::types::Random', 'lib::ports::snow::types::Dh', 'lib::ports::snow::types::Cipher', 'lib::ports::snow::types::Hash',
+                     'lib::ports::snow::resolvers::CryptoResolver'],
+        instance_types=['protocol::Noise::session::P'], trusted_kinds=[],
+    ),
+    'restate': dict(
+        title='restate sdk-shared-core, the state machine of one invocation: journal, replay and notifications', port='lib::ports::restate',
+        instance=(), spec=('lib::protocol::Restate',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::restate::exec_bridge::theorem_exec_restate',
+                           'lib::ports::restate::exec_bridge::theorem_exec_attempt',
+                           'lib::protocol::Restate::proto::theorem_model',
+                           'lib::ports::restate::contracts::stated_attempt', 'lib::ports::restate::contracts::stated_invocation']
+                          + ['lib::ports::restate::published::' + f for f in (
+                              'values_fixed', 'results_fixed', 'targets_fixed', 'commands_fixed_1', 'commands_fixed_2', 'command_fixed',
+                              'messages_fixed', 'futures_fixed', 'wf_fixed', 'endings_fixed', 'phase_fixed', 'parts_fixed', 'opts_fixed', 'asks_fixed', 'calls_fixed',
+                              'refusals_fixed', 'answers_fixed', 'outcomes_fixed', 'log_fixed', 'journal_fixed', 'action_fixed', 'endpoint_fixed', 'frames_fixed',
+                              'runs_fixed', 'premises_fixed')],
+        names=[('views', r'^m$|^cmd$|^models$|^phase$|^parts$|^core$|^out$|^opts$|^tree$|^fut$|^named$|^octets$|^keys$|^signal_arg$|^target_(args|of)$|^ask_of$|^issue$|^one$|^tries$|^ending$|^state_as$'),
+               ('obligations', r'^calls_ok$|^runtime_ok$|^timing_ok$|^net_ok$|^decides$|^pauses$'),
+               ('coupling', r'^inv$|^wf$|^did$|^later$|^acted$|^told$|^can$'),
+               ('bindings', r'^rx$|^has_sent$|^all_sent$|^senders_named$|^waiting$|^leaving$|^gained$|^all_gained$|^frames_read$|^read_as$|_it$|^read_taken$|^says_end$|^outcome_of$|^handles_of$|^refuses$|^refusal$|^reported$|^listened$|^stopped$'
+                            r'|^ask_done$|^read_done$|^tells_(end|await)$|^says_over$|^ends_once$|^last_error$|^taken_as$|^rated$|(^|_)bar$|^(void|unfit)_args$|^settles_run$|^tries_with$|^executes$|^failure_metadata$|^read_ends$')],
+        modules={'vm_log': 'coupling', 'endpoint': 'bindings', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::restate::{m}', f'cases/sdk-shared-core-ported/src/ports/restate/{m}.rs', []) for m in ('exec_bridge', 'endpoint')],
+        host_traits=['lib::ports::restate::runs::RetryPolicy'], instance_types=['protocol::Restate::proto::RestateP'], trusted_kinds=[],
+    ),
+    'wg': dict(
+        title="GotaTun's WireGuard sessions: replay window, session rotation, timers and index table", port='lib::ports::wg',
+        instance=(), spec=('lib::protocol::WireGuard',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::wg::exec_bridge::theorem_exec_wg', 'lib::protocol::WireGuard::safety::theorem_wireguard_safe']
+                          + ['lib::protocol::WireGuard::safety::' + f for f in ('stamps_increase', 'counters_once', 'counters_increase', 'offers_increase')]
+                          + ['lib::ports::wg::lock::lock_views']
+                          + sorted(p for p in by if p.startswith('lib::ports::wg::definitions::') and by[p]['mode'] == 'Proof')
+                          + ['lib::ports::wg::published::' + f for f in (
+                              'views_fixed', 'fields_fixed', 'kinds_fixed', 'errors_fixed', 'given_fixed', 'rows_fixed', 'fed_fixed', 'sending_fixed', 'timers_fixed', 'taking_fixed',
+                              'answers_fixed', 'opening_fixed', 'runs_fixed', 'calls_fixed', 'apart_fixed', 'theirs_fixed', 'logs_fixed',
+                              'projections_fixed', 'did_fixed', 'ran_fixed', 'indexes_fixed', 'draws_fixed', 'passed_fixed', 'history_fixed', 'chosen_fixed', 'settings_fixed',
+                              'concrete_fixed', 'step_fixed', 'device_call_fixed', 'boundaries_fixed', 'send_time_fixed', 'clock_only_fixed', 'party_fixed', 'attempts_fixed', 'slots_fixed', 'times_fixed', 'counts_fixed', 'octets_fixed',
+                              'safe_fixed', 'offered_fixed', 'indices_fixed', 'theorem_stated')],
+        names=[('views', r'^view$|^state$|^id$|^latest$|^pending$|^trying$|^asked$|^cookie$|^at$|^sent$|^index_in$|^why$|^num$'),
+               ('coupling', r'^inv$|^state_match$|^ring_ok$|^held$|^is_one$|^is$|^wf$|^ok$|^ready$|^did$|^s$|^named$|^present$|^bit$|^taking$|^timely$|^tried$|^sent_between$|^sent_at$|^round_trip$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^events$|^given$|^answers$|^fed$|^took$|^ran$')],
+        modules={'journal': 'coupling', 'ring': 'coupling', 'notes': 'coupling', 'run': 'bindings', 'exec_bridge': 'bindings', 'tunn': 'bindings'},
+        entries=[(f'lib::ports::wg::{m}', f'cases/gotatun-ported/src/ports/wg/{m}.rs', []) for m in ('exec_bridge', 'run', 'tunn', 'timers', 'handshake', 'index_table', 'psk')],
+        host_traits=['lib::ports::wg::host::Host', 'lib::ports::wg::host::Rng'], instance_types=['protocol::WireGuard::state::T'], trusted_kinds=[],
+    ),
+    'pubgrub': dict(
+        title='pubgrub version solver: propagation, conflict resolution, partial solution and version ranges', port='lib::ports::pubgrub',
+        instance=(), spec=('lib::protocol::PubGrub',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::pubgrub::exec_bridge::theorem_exec_pubgrub', 'lib::ports::pubgrub::contracts::claim']
+                          + [p for p in by if p.startswith('lib::ports::pubgrub::published::') and by[p]['mode'] == 'Proof'],
+        names=[('views', r'^view$|^state$|^by_field$|^root$|^records$|^views$|^picked$|^positions$|^set$|^point$|^fact$|^terms$'),
+               ('coupling', r'^inv$|^state_match$|^whole$|^base$|^solved$|^indexed$|^usable$|_ok$|^ok$|^step$|^covers$|^shape$'),
+               ('bindings', r'^rx$|^tx$|^gave$|^said$|^calls$|^tells$|^conflicts$|^ids_of$|^id_of$|^is_name$|^facts_in$')],
+        modules={'coupling': 'coupling', 'ask': 'bindings', 'serve': 'bindings', 'exec_bridge': 'bindings', 'resolve': 'bindings'},
+        entries=[(f'lib::ports::pubgrub::{m}', f'cases/pubgrub-ported/src/ports/pubgrub/{m}.rs', []) for m in ('exec_bridge', 'serve', 'resolve', 'ask', 'core', 'ranges')],
+        host_traits=['lib::ports::pubgrub::version_set::VersionSet', 'lib::ports::pubgrub::version_set::Package', 'lib::ports::pubgrub::version_set::Reason', 'lib::ports::pubgrub::ranges::Version',
+                     'lib::ports::pubgrub::queue::Priority', 'lib::ports::pubgrub::partial_solution::Prioritizer', 'lib::ports::pubgrub::resolve::DependencyProvider'],
+        instance_types=['protocol::PubGrub::P'], trusted_kinds=[('platform', r'/token\.rs::same_object$')],
+    ),
     'kube': dict(
         title='kube-rs watcher (paginated and streaming lists), watch-line decoding and reflector',
         port='lib::ports::kube',
@@ -41,6 +163,79 @@ CASES = {
                  ('lib::ports::kube::exec_bridge', 'cases/kube-rs-ported/src/ports/kube/exec_bridge.rs', []),
                  ('lib::ports::kube::client', 'cases/kube-rs-ported/src/ports/kube/client.rs', [])],
         host_traits=[], instance_types=['protocol::Kube::P'], trusted_kinds=[('codec', r'/kube/client\.rs::(shape|parse_event|parse_status)$')],
+    ),
+    'ureq': dict(
+        title='ureq-proto HTTP/1.1 client: framing, interim responses and connection reuse', port='lib::ports::ureq',
+        instance=(), spec=('lib::protocol::Http1',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::ureq::exec_bridge::theorem_exec_ureq',
+                           'lib::ports::ureq::exec_bridge::views_fixed',
+                           'lib::protocol::Http1::safety::theorem_safe',
+                           'lib::protocol::Http1::safety::reusable_is_clean',
+                           'lib::protocol::Http1::framing::framed_unique',
+                           'lib::protocol::Http1::framing::request_framing_unique',
+                           'lib::protocol::Http1::chunked::complete_is_grammar',
+                           'lib::protocol::Http1::chunked::decodes_grammar'],
+        names=[('views', r'^view$|^state$|^lift$|^grammar$|^field$|^fields$|^name_of$'),
+               ('coupling', r'^coupled$|^inv$|^holds$|^agrees$|^state_match$|^did$|^kept$|^response_step$|^completes$|^stands$|^at$|^wf$'
+                            r'|^base$|^wanted$|^writes$|^asked$|^prepared$|^sending$|^awaiting$|^sending_body$|^reads$|^receiving$|^reading$|^over$|^closes$|^s$'),
+               ('bindings', r'^io_ok$|^rx$|^tx$|^result$|^asks$')],
+        modules={'coupling': 'coupling', 'exec_bridge': 'bindings'},
+        entries=[(f'lib::ports::ureq::{m}', f'cases/ureq-proto-ported/src/ports/ureq/{m.replace("::", "/")}.rs', [])
+                 for m in ('exec_bridge', 'client::prepare', 'client::sendreq', 'client::await100', 'client::sendbody',
+                           'client::recvresp', 'client::recvbody', 'client::redirect')],
+        host_traits=['lib::ports::ureq::parser::HeadParser'], instance_types=['protocol::Http1::P'], trusted_kinds=[],
+    ),
+    'forkchoice': dict(
+        title="Lighthouse's fork choice against the Fulu specification", port='lib::ports::forkchoice',
+        instance=(), spec=('lib::protocol::ForkChoice',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::forkchoice::claim::claim', 'lib::ports::forkchoice::claim::balances_of_state', 'lib::ports::forkchoice::claim::next_call', 'lib::ports::forkchoice::claim::left_can_go_on', 'lib::ports::forkchoice::claim::next_start', 'lib::ports::forkchoice::exec_bridge::theorem_exec_forkchoice', 'lib::protocol::ForkChoice::inv::lemma_one_reply']
+                          + ['lib::ports::forkchoice::published::' + f for f in (
+                              'views_fixed', 'block_fixed', 'inputs_fixed', 'calls_fixed', 'premise_fixed', 'operations_fixed', 'anchor_fixed',
+                              'answers_fixed', 'answers_settled', 'reasons_fixed', 'values_fixed', 'claim_fixed', 'pruned_fixed', 'failure_fixed', 'asked_fixed', 'call_fixed', 'stops_fixed', 'parts_fixed', 'node_fixed', 'kept_fixed', 'copy_fixed',
+                              'heard_fixed', 'run_fixed', 'behavior_fixed', 'host_fixed', 'stopped_fixed', 'balances_fixed', 'records_fixed')]
+                          + ['lib::protocol::ForkChoice::run::' + f for f in ('lemma_block_votes_count', 'lemma_import_keeps_votes')],
+        names=[('views', r'^view$|^state$|^chain$|^with_state$|^nats$|^has_slashings$|^op$|^block_op$|^happenings?$|^reply$|^counted_balances$|^counted$|^is$|^now$|^actions$|_explained$|^explained$|^local_target$'),
+               ('obligations', r'^local_ok$|^state_ok$|^calls_ok$|^in_registry$|^VALIDATOR_REGISTRY_LIMIT$|^DEFAULT_PRUNE_THRESHOLD$|^ok$|^failed$|^is_state_after$|^no_state$'),
+               ('coupling', r'^inv$|^state_match$|^blocks_match$|^did$|^couples$|^holds$|^host_holds$|^holds_but_justified$|^same_indices$|^s$|^stands$|^keeps$|^copies$|^pruned$|^tidy$|^rises$|^short_after_prune$|^time_stopped$|^block_stopped$|^import_failed$'),
+               ('bindings', r'^io_ok$|^calls$|^answers$|^says$|^refusal$|^refused_for$|^told$|^served_right$|^behaves$|^started$|^run_ok$|^run_told$|^handed_out$|^heard$|^failed_at$|^all_explained$')],
+        modules={'claim': 'obligations', 'published': 'views', 'journal': 'coupling', 'node': 'bindings', 'life': 'bindings', 'drive': 'bindings', 'exec_bridge': 'bindings', 'host': 'obligations', 'weights': 'coupling', 'proto_array': 'coupling',
+                 'proto_array_fork_choice': 'coupling', 'ssz_container': 'coupling', 'fork_choice': 'coupling', 'fork_choice_store': 'obligations'},
+        entries=[(f'lib::ports::forkchoice::{m}', f'cases/lighthouse-ported/src/ports/forkchoice/{m}.rs', []) for m in ('exec_bridge', 'drive')],
+        host_traits=['lib::ports::forkchoice::claim::HostContract', 'lib::ports::forkchoice::claim::StoreContract',
+                     'lib::ports::forkchoice::host::BeaconHost', 'lib::ports::forkchoice::fork_choice_store::ForkChoiceStore'],
+        instance_types=['protocol::ForkChoice::step::Fc'], trusted_kinds=[('platform', r'VERUS_layout_of_usize$')],
+    ),
+    'tuf': dict(
+        title='tough: the client of The Update Framework', port='lib::ports::tuf',
+        instance=(), spec=('lib::protocol::Tuf',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::tuf::exec_bridge::theorem_exec_tuf', 'lib::ports::tuf::contracts::claim',
+                           'lib::protocol::Tuf::safety::theorem_safe']
+                          + [p for p in by if p.startswith('lib::ports::tuf::published::')],
+        names=[('views', r'^view$|^state$|^tree$|^kids$|^roles_kids$|^stored$|^file_says$|^ids$|^names$|^entries_map$|^doc_of$|^says$|^at$'),
+               ('coupling', r'^inv$|^state_match$|^follows$|^did$|^same$|^s$|^c$|^log$|^env$|^of$|^live$|^still$|^kept$|^tidy$|^plain$|^starts$|^quiet$|^root_files$'
+                            r'|^role_bytes$|^bytes_of$|^reserved$|^role_file$|^hash_of$|^state_of$|^took$|^gave$|^plus$|^on_disk$'),
+               ('bindings', r'^result$|^told$|^answered$|^given$|^progress$|^nothing$|^no_target$|^saved_one$|^one_saved$|^saved_as$|^more_out$|^only_files$'
+                            r'|^shipped_in$|^lax_in$|^cfg_of$|^msgs$|^files_of$|^read_right$|^own_datastore$|^target_of$|^consts_in$|^allowed$')],
+        modules={'coupling': 'coupling', 'exec_bridge': 'bindings', 'client': 'bindings', 'given': 'bindings'},
+        entries=[(f'lib::ports::tuf::{m}', f'cases/tough-ported/src/ports/tuf/{m}.rs', []) for m in ('exec_bridge', 'client', 'repository', 'cache', 'target_name')],
+        host_traits=['lib::ports::tuf::host::Host'], instance_types=['protocol::Tuf::client::P'], trusted_kinds=[],
+    ),
+    'malachite': dict(
+        title='Malachite core-driver: Tendermint among Byzantine validators', port='lib::ports::malachite',
+        instance=('lib::protocol::Tendermint::compose',), spec=('lib::protocol::Tendermint',), spec_generated=r'^arrow_',
+        starts=lambda by: ['lib::ports::malachite::exec_bridge::theorem_exec_malachite',
+                           'lib::protocol::Tendermint::safety::theorem_safety']
+                          + sorted(p for p, f in by.items() if (f.get('module') or '') == 'lib::ports::malachite::published' and f['mode'] == 'Proof'),
+        names=[('views', r'^rv$|_v$|^idv$|^stepv$|^powers$|^lower$|^lower_all$|^raise$|^raise_all$|^exactly$|_of$|^state$|^pid$|^at$'),
+               ('obligations', r'^host_ok$|^law$|^in_order$|^commit_signers$|^polka_signers$'),
+               ('scope', r'^plays$|^one_at_a_time$|^delivered$|^sent_before$|^took$|^took_at$|^gives$'),
+               ('coupling', r'^same$|^state_match$|^wf$|^held$|^me$|^st$|^handed$|^heard$|^followed$|^live$|_in$|^justifies$|^last_ok$|^owes$|^ok$|^begun$')],
+        modules={'driver': 'coupling', 'votekeeper': 'coupling', 'state_machine': 'coupling', 'map': 'coupling', 'types': 'views', 'view': 'views',
+                 'machine': 'bindings', 'exec_bridge': 'bindings', 'contracts': 'bindings', 'published': 'bindings'},
+        entries=[('lib::ports::malachite::machine', 'cases/malachite-ported/src/ports/malachite/machine.rs', []),
+                 ('lib::ports::malachite::driver::driver', 'cases/malachite-ported/src/ports/malachite/driver/driver.rs', [])],
+        host_traits=['lib::ports::malachite::types::' + t for t in ('Leaf', 'Height', 'Value', 'ValidatorSet', 'Context')],
+        instance_types=['protocol::Tendermint::ghost_log::Tm', 'protocol::Tendermint::compose::TmWire', 'ports::malachite::view::Sh'], trusted_kinds=[],
     ),
     'pqsee': dict(
         title='PQSee capture streams', port='lib::ports::pqsee',

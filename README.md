@@ -66,7 +66,7 @@ The [paper](https://arxiv.org/pdf/2612.17672) verified these six systems.
 | [rust-libp2p](https://github.com/libp2p/rust-libp2p) | Kademlia: routing, lookups, records, providers | Kademlia; lookup and record properties |
 | [Timely Dataflow](https://github.com/TimelyDataflow/timely-dataflow) | Progress tracking | Combined progress model; frontier safety |
 
-ReFlex has verified 11 systems so far. The [full list](docs/verified-systems.md) has all of them, with the
+ReFlex has verified 22 systems so far. The [full list](docs/verified-systems.md) has all of them, with the
 bugs found in each.
 
 
@@ -88,13 +88,14 @@ parts you need to review yourself.
 
 ### Check a proof
 
-Use [Verus](https://github.com/verus-lang/verus/releases) ([Quick Start](docs/quickstart.md) gives the version we use). 
+Use the latest stable [Verus](https://github.com/verus-lang/verus/releases/latest) release
+([Quick Start](docs/quickstart.md) shows how to install it and sets `VERUS_BIN`).
 The following command checks the top theorem of the OpenRaft demo.
 
 ```bash
 git clone https://github.com/reflex-prover/reflex.git && cd reflex
-verus --cfg vstd_hash_wf --crate-type=dylib src/lib.rs --verify-module ports::openraft_exec_bridge
-# verification results:: 39 verified, 0 errors
+"$VERUS_BIN" --cfg vstd_hash_wf --crate-type=dylib src/lib.rs --verify-module ports::openraft_exec_bridge
+# verification results:: 39 verified, 0 errors (partial verification with `--verify-*`)
 ```
 
 ## Learn More

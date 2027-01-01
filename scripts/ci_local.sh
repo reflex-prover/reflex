@@ -65,6 +65,7 @@ job_lint() {
     python3 scripts/raftrs_surface_lint.py &&
     python3 scripts/raftrs_channel_lint.py &&
     python3 scripts/openraft_channel_lint.py &&
+    python3 scripts/test_trusted_manifest_lint.py &&
     python3 scripts/trusted_manifest_lint.py &&
     python3 scripts/trusted_manifest_lint.py --port src/ports/kad --manifest src/ports/kad/surface/trusted.txt &&
     python3 scripts/trusted_manifest_lint.py --port src/ports/pqsee --manifest src/ports/pqsee/surface/trusted.txt &&

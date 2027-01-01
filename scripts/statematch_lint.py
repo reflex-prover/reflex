@@ -25,11 +25,82 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 CASES = {
+    # the queue of RSTs, the gate and the last port are the code's; the rest is tied to the code's tables
+    'vsock': dict(
+        spec=('cases/firecracker-ported/src/protocol/Vsock/device.rs', 'State'),
+        view=('cases/firecracker-ported/src/ports/vsock/device.rs', 'state'),
+        record_tie=('cases/firecracker-ported/src/ports/vsock/device.rs', 'state_match'),
+        replay=r'io\.state\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    # one row per side; the code forgets octets once they have crossed: most fields are the log's
+    'actix-server': dict(
+        spec=('cases/actix-http-ported/src/protocol/Http1Conn/server.rs', 'State'),
+        view=('cases/actix-http-ported/src/ports/actix/serve.rs', 'state'),
+        record_tie=('cases/actix-http-ported/src/ports/actix/serve.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    'actix-client': dict(
+        spec=('cases/actix-http-ported/src/protocol/Http1Conn/client.rs', 'State'),
+        view=('cases/actix-http-ported/src/ports/actix/ask.rs', 'state'),
+        record_tie=('cases/actix-http-ported/src/ports/actix/ask.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    # after a call the code forgets how it came to its keys: all but the phase is the log's
+    'snow': dict(
+        spec=('cases/snow-ported/src/protocol/Noise/session.rs', 'State'),
+        view=('cases/snow-ported/src/ports/snow/drive.rs', 'state'),
+        record_tie=('cases/snow-ported/src/ports/snow/drive.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output|draws)'),
+    # the state of one attempt: all code. What an attempt sent, took and was told is in the log alone
+    'restate': dict(
+        spec=('cases/sdk-shared-core-ported/src/protocol/Restate/core.rs', 'Core'),
+        view=('cases/sdk-shared-core-ported/src/ports/restate/vm.rs', 'parts'),
+        record_tie=None, replay=r'(?!)', forbid=r'journal\.(log|received|sent|input|output|flushed)|\bsdk\('),
+    'wg': dict(
+        spec=('cases/gotatun-ported/src/protocol/WireGuard/state.rs', 'State'),
+        view=('cases/gotatun-ported/src/ports/wg/tunn.rs', 'state'),
+        record_tie=('cases/gotatun-ported/src/ports/wg/tunn.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    'pubgrub': dict(
+        spec=('cases/pubgrub-ported/src/protocol/PubGrub/mod.rs', 'State'),
+        view=('cases/pubgrub-ported/src/ports/pubgrub/core.rs', 'by_field'),
+        record_tie=('cases/pubgrub-ported/src/ports/pubgrub/core.rs', 'state_match'),
+        replay=r'self\.state\(\)\.{f}', forbid=r'partial_solution\.|journal\.(log|input|output)'),
     'kube': dict(
         spec=('cases/kube-rs-ported/src/protocol/Kube/mod.rs', 'State'),
         view=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'state'),
         record_tie=('cases/kube-rs-ported/src/ports/kube/reflector/store.rs', 'inv'),
         replay=r'self\.journal\.state\(\)\.{f}', forbid=r'ghost_|_g@'),
+    # the code forgets octets once they have crossed: most fields are the log's
+    'ureq': dict(
+        spec=('cases/ureq-proto-ported/src/protocol/Http1/mod.rs', 'State'),
+        view=('cases/ureq-proto-ported/src/ports/ureq/client/mod.rs', 'state'),
+        record_tie=('cases/ureq-proto-ported/src/ports/ureq/client/mod.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    'sdam': dict(
+        spec=('cases/mongo-rust-driver-ported/src/protocol/Sdam/elections.rs', 'Client'),
+        view=('cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', 'state'),
+        record_tie=('cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', 'state_match'),
+        replay=r'self\.journal\.state\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)|history'),
+    # one row for the store and one for its chain part; the port has no value for what the proof keeps in the log's form
+    'forkchoice': dict(
+        spec=('cases/lighthouse-ported/src/protocol/ForkChoice/store.rs', 'Store'),
+        view=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'state'),
+        record_tie=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'state_match'),
+        replay=r'self\.s\(\)\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    'forkchoice-chain': dict(
+        spec=('cases/lighthouse-ported/src/protocol/ForkChoice/store.rs', 'Chain'),
+        view=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'chain'),
+        record_tie=('cases/lighthouse-ported/src/ports/forkchoice/node.rs', 'blocks_match'),
+        replay=r'self\.s\(\)\.chain\.{f}', forbid=r'journal\.(received|sent|input|output)'),
+    # the durable fields are the datastore's files; the cycle is the log's, and the repository in memory is held to it
+    'tuf': dict(
+        spec=('cases/tough-ported/src/protocol/Tuf/client.rs', 'Client'),
+        view=('cases/tough-ported/src/ports/tuf/client.rs', 'state'),
+        record_tie=('cases/tough-ported/src/ports/tuf/client.rs', 'state_match'),
+        replay=r'self\.io\.s\(\)\.{f}', forbid=r'journal\.(input|output)'),
+    'malachite': dict(
+        spec=('cases/malachite-ported/src/protocol/Tendermint/node.rs', 'Node'),
+        view=('cases/malachite-ported/src/ports/malachite/driver/claims.rs', 'state'),
+        record_tie=('cases/malachite-ported/src/ports/malachite/driver/claims.rs', 'state_match'),
+        replay=r'self\.st\(\)\.{f}', forbid=r'orderly|\bhanded\b|\bheard\b|\bfollowed\b'),
     'pqsee-tcp': dict(
         spec=('src/protocol/Pqsee/model.rs', 'Tcp'),
         view=('src/ports/pqsee/coupling.rs', 'tcp_view'),
@@ -196,7 +267,7 @@ def spec_fields(path, name):
 def view_fields(path, fn, struct, arm=None):
     """{field: (expression, mark)} of the struct literal the view function returns (after `arm`, when given)."""
     text = open(os.path.join(ROOT, path)).read()
-    i, j = block(text, text.index('fn ' + fn + '('))
+    i, j = block(text, re.search(r'\bfn ' + fn + r'(?:<[^>(]*>)?\(', text).start())   # a view may be generic in the host
     body = text[i:j]
     k, e = block(body, body.index(struct + ' {', body.index(arm) if arm else 0))
     out = {}
@@ -261,7 +332,7 @@ def reads_replay(cfg, expr):
 def record_items(path, name):
     """The `- ` items of a record tie's doc comment."""
     text = open(os.path.join(ROOT, path)).read()
-    m = re.search(r'((?:[ \t]*///[^\n]*\n)*)[ \t]*pub(?:\([^)]*\))? open spec fn ' + name + r'\(', text)
+    m = re.search(r'((?:[ \t]*///[^\n]*\n)*)[ \t]*pub(?:\([^)]*\))? open spec fn ' + name + r'(?:<[^>(]*>)?\(', text)
     if not m:
         return None
     doc = ' '.join(l.strip()[3:].strip() for l in m.group(1).strip().split('\n') if l.strip())

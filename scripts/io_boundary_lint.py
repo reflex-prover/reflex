@@ -33,15 +33,111 @@ LIB = 'src/protocol/ghost_log_io.rs'
 
 # Cases kept in their own repository and mounted as submodules under cases/: case -> its source tree. Reflex's CI
 # does not check them; the case's own checks run this lint with --case.
-MOUNTED = {'kube': 'cases/kube-rs-ported/src'}
+MOUNTED = {'kube': 'cases/kube-rs-ported/src', 'ureq': 'cases/ureq-proto-ported/src',
+           'malachite': 'cases/malachite-ported/src',
+           'actix': 'cases/actix-http-ported/src',
+           'sdam': 'cases/mongo-rust-driver-ported/src',
+           'snow': 'cases/snow-ported/src',
+           'restate': 'cases/sdk-shared-core-ported/src',
+           'forkchoice': 'cases/lighthouse-ported/src',
+           'tuf': 'cases/tough-ported/src',
+           'wg': 'cases/gotatun-ported/src',
+           'pubgrub': 'cases/pubgrub-ported/src',
+           'vsock': 'cases/firecracker-ported/src'}
 
 # case -> file -> what may appear in it
 CASES = {
+    # every call of the host goes through one method of `Io`, which records what crossed; `take_in` and `hand_out` extend the records,
+    # and `resume` makes them again from the log that the snapshot was taken of
+    'vsock': {
+        'cases/firecracker-ported/src/ports/vsock/io.rs': dict(
+            wrappers=['take_in', 'hand_out', 'resume'], fresh=['new', 'resume'], fields=['Journal.input', 'Journal.output'],
+            callers={'take_in': ['accept', 'connect_nonblocking', 'read', 'write', 'epoll_ctl', 'epoll_listen', 'epoll_wait', 'now', 'pop_tx', 'pop_ev', 'read_ev_kick',
+                                 'take_reset', 'restart'],
+                     'hand_out': ['write', 'close', 'epoll_ctl', 'epoll_listen', 'epoll_del', 'used_rx', 'used_ev', 'store']}),
+    },
+    'pubgrub': {
+        # one place appends to the records, `act`; a copied solver's journal (`fork`) is rebuilt from the log it copies
+        'cases/pubgrub-ported/src/ports/pubgrub/coupling.rs': dict(
+            wrappers=['act', 'fork'], fresh=['new', 'fork'], fields=['Journal.input', 'Journal.output'],
+            callers={'fork': ['clone'],
+                     'act': ['record', 'merge_into', 'init', 'add_package_version_dependencies', 'add_decision', 'pick_highest_priority_pkg', 'extract_solution', 'backtrack_package', 'propagate', 'propagate_one', 'go_through', 'conflict_resolution', 'learn']}),
+    },
+    # a file comes in with the end of its download, a failure and a reading at once (`receive`); targets, copies and answers go
+    # out in the other three
+    'tuf': {
+        'cases/tough-ported/src/ports/tuf/coupling.rs': dict(
+            wrappers=['receive', 'answer', 'persist', 'write_out'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output']),
+    },
+    # every message, packet, key and reading crosses in `pass`, with the action that takes it or hands it out; `act_with` is for the
+    # actions that give an index, and takes the generator's number behind it
+    'wg': {
+        'cases/gotatun-ported/src/ports/wg/journal.rs': dict(
+            wrappers=['pass'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'pass': ['act', 'act_with'], 'act_with': ['handle_handshake_init', 'format_handshake_initiation'], 'act': ['new_with_rng', 'reset', 'set_static_private', 'set_preshared_key', 'encapsulate_with_session',
+                             'handle_incoming_packet', 'handle_handshake_init', 'handle_handshake_response', 'handle_cookie_reply',
+                             'decapsulate_with_session', 'format_handshake_initiation', 'queue_packet', 'update_timers']}),
+    },
+    # every call of the application (`begin`), use of the cipher (`note`) and answer crosses here; a drawn key pair (`draw`) is in the
+    # host's ledger, as each use of the cipher is
+    'snow': {
+        'cases/snow-ported/src/ports/snow/journal.rs': dict(
+            wrappers=['begin', 'note', 'answer'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'begin': ['whole', 's_begins', 'payload_begins', 'send_begins', 'rekey_begins'], 'note': ['encrypt', 'rekey'],
+                     'answer': ['whole', 'write_done', 'send_ends', 'rekey_ends'], 'draw': ['write_e']}),
+    },
+    # the two drivers (`serve.rs`, `ask.rs`) hand octets to the codec and its results to the caller through these. The names
+    # are shared by the two journals, so `callers` covers both drivers
+    'actix': {
+        'cases/actix-http-ported/src/ports/actix/server_log.rs': dict(
+            wrappers=['receive', 'give_request', 'give_data', 'end', 'reject'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output'],
+            callers={'receive': ['read'], 'give_request': ['give_head'], 'give_data': ['give_content', 'take_part'],
+                     'reject': ['decode', 'give_up'], 'end': ['body_over', 'finish']}),
+        'cases/actix-http-ported/src/ports/actix/client_log.rs': dict(
+            wrappers=['receive', 'send_head', 'send_body', 'give_interim', 'give_response', 'give_data', 'end', 'report', 'reject'],
+            fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'send_head': ['put_head'], 'send_body': ['put_out'], 'give_interim': ['take_head'],
+                     'give_response': ['take_head'], 'report': ['release']}),
+    },
     'kube': {
         'cases/kube-rs-ported/src/ports/kube/coupling.rs': dict(
             wrappers=['begin', 'release_ready_signal'], fresh=['new'],
             fields=['Journal.input', 'Journal.output'],
             callers={'release_ready_signal': ['finish']}),
+    },
+    # every octet and result crosses in one of these, called where the client's buffers are read or written
+    'ureq': {
+        'cases/ureq-proto-ported/src/ports/ureq/coupling.rs': dict(
+            wrappers=['send_body', 'drop_interim', 'give_response', 'give_body', 'report'], fresh=['new'],
+            fields=['Journal.input', 'Journal.output'],
+            callers={'send_body': ['write'], 'drop_interim': ['try_read_100', 'try_response'],
+                     'give_response': ['take_response'], 'give_body': ['read'], 'report': ['proceed']}),
+    },
+    # a reply crosses where the worker takes it in, an operation where the selection hands the server out
+    'sdam': {
+        'cases/mongo-rust-driver-ported/src/ports/sdam/journal.rs': dict(
+            wrappers=['record_action', 'hear', 'hand_out'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'record_action': ['hear', 'hand_out', 'note'], 'hear': ['update_server'], 'hand_out': ['select_server']}),
+    },
+    # the endpoint hands the transport's messages to the state machine, and its output to the host, through these two
+    'restate': {
+        'cases/sdk-shared-core-ported/src/ports/restate/vm_log.rs': dict(
+            wrappers=['hear', 'flush'], fresh=['new'], fields=['Journal.input', 'Journal.output'],
+            callers={'hear': ['read_frame'], 'flush': ['take_output']}),
+    },
+    # every call is recorded with its answer, by the boundary function that made it
+    'forkchoice': {
+        'cases/lighthouse-ported/src/ports/forkchoice/journal.rs': dict(
+            wrappers=['answer'], fresh=['new', 'resume'], fields=['Journal.input', 'Journal.output'],
+            callers={'answer': ['start', 'resume', 'call', 'persist']}),
+    },
+    # every input goes in and every output comes out through one call
+    'malachite': {
+        'cases/malachite-ported/src/ports/malachite/machine.rs': dict(
+            wrappers=['process'], fresh=['new', 'move_to_height'],
+            fields=['Machine.given', 'Machine.gave']),
     },
     'pqsee': {
         'src/ports/pqsee/io.rs': dict(

@@ -55,11 +55,82 @@ from audit_surface import CASES, load, rel  # noqa: E402
 # required before and restated after). `growth`: the growth of the log. `send` / `recv`: IOMatch's halves, reached
 # from the postcondition.
 STEPS = {
+    # one step per call of the host: `took` says that both records gained what crossed, `silent` that nothing did
+    'vsock': dict(entries=[('lib::ports::vsock::io', 'cases/firecracker-ported/src/ports/vsock/io.rs', [])],
+        inv=r'::io::impl&%\d+::(ok|inv)$', growth=['log_grows'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['write', 'close', 'used_rx', 'used_ev', 'store', 'hand_out'],
+        take=['accept', 'connect_nonblocking', 'read', 'write', 'epoll_ctl', 'now', 'pop_tx', 'pop_ev', 'read_ev_kick', 'take_reset', 'take_in']),
+    # the two drivers, one step per operation of the host; the client's growth is in `from`
+    'actix': dict(entries=[(f'lib::ports::actix::{m}', f'cases/actix-http-ported/src/ports/actix/{m}.rs', []) for m in ('serve', 'ask')],
+        inv=r'::(serve|ask)::impl&%\d+::ok$', growth=['log_grows', 'from'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['decode', 'send', 'write', 'release'], take=['read']),
+    # one step per public function of the three session objects; the journal is an argument
+    'snow': dict(entries=[(f'lib::ports::snow::{m}', f'cases/snow-ported/src/ports/snow/{m}.rs', []) for m in ('handshakestate', 'transportstate', 'stateless_transportstate')],
+        inv=r'::stands$', growth=['did', 'installs'],   # `did`: one call more, which `log_grows` is part of
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['write_message', 'read_message', 'set_psk'], take=['write_message', 'read_message', 'set_psk']),
+    # the endpoint: every call of the host is a step, and `later` and `did` hold `log_grows`. Messages cross in `notify_input` and in `take_output`
+    'restate': dict(entries=[('lib::ports::restate::endpoint', 'cases/sdk-shared-core-ported/src/ports/restate/endpoint.rs', [])],
+        inv=r'endpoint::impl&%\d+::inv$', growth=['later', 'did'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['take_output'], take=['notify_input']),
+    # `did` (journal.rs) states both directions and the growth; `ran` holds it
+    'wg': dict(entries=[(f'lib::ports::wg::{m}', f'cases/gotatun-ported/src/ports/wg/{m}.rs', []) for m in ('tunn', 'timers')],
+        inv=r'::tunn::impl&%\d+::(ok|ready|taking)$', growth=['log_grows', 'ran', 'did'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['handle_incoming_packet', 'handle_outgoing_packet', 'dangerously_handle_outgoing_packet', 'encapsulate_with_session',
+              'decapsulate_with_session', 'next_queued_packet', 'format_handshake_initiation', 'update_timers'],
+        take=['handle_incoming_packet', 'handle_outgoing_packet', 'dangerously_handle_outgoing_packet', 'encapsulate_with_session',
+              'decapsulate_with_session', 'next_queued_packet', 'format_handshake_initiation', 'update_timers', 'reset',
+              'set_static_private', 'set_preshared_key']),
+    # the solver's public calls, and the driver that makes them; `unit_propagation`'s inner steps are private
+    'pubgrub': dict(entries=[('lib::ports::pubgrub::core', 'cases/pubgrub-ported/src/ports/pubgrub/core.rs', []),
+                             ('lib::ports::pubgrub::ask', 'cases/pubgrub-ported/src/ports/pubgrub/ask.rs', [])],
+        # `usable` is `inv`, ready for the next call; `after_facts` and `answered` restate it. `step` is the journal's: the log grows
+        # (`log_grows`), and both records gain exactly what the contract names
+        inv=r'(core::impl&%\d+::(inv|usable|after_facts)|ask::impl&%\d+::answered)$', growth=['step'],
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['unit_propagation', 'pick_highest_priority_pkg', 'add_package_version_dependencies', 'add_decision', 'extract_solution', 'backtrack_package', 'ask'],
+        take=['add_no_versions', 'add_unavailable', 'add_dependency', 'add_package_version_dependencies', 'add_decision', 'unit_propagation',
+              'pick_highest_priority_pkg', 'extract_solution', 'backtrack_package', 'ask']),
     'kube': dict(entries=[
         ('lib::ports::kube::reflector::store', 'cases/kube-rs-ported/src/ports/kube/reflector/store.rs', ['apply_watcher_event'])],
         inv=r'::inv$', growth=['log_grows'],
         send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
         emit=['apply_watcher_event'], take=['apply_watcher_event']),
+    # one module per state of the call; `did` and `kept` (coupling.rs) state both directions and the growth
+    'ureq': dict(entries=[
+        (f'lib::ports::ureq::client::{m}', f'cases/ureq-proto-ported/src/ports/ureq/client/{m}.rs', [])
+        for m in ('prepare', 'sendreq', 'await100', 'sendbody', 'recvresp', 'recvbody', 'redirect')],
+        inv=r'::(prepared|sending|awaiting|sending_body|receiving|reading|over)$', growth=['did', 'kept'],   # each holds `log_grows`
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['write', 'try_response', 'read'], take=['try_read_100', 'try_response', 'read']),
+    # `did` (worker.rs) states both directions and the growth, through the journal's
+    'sdam': dict(entries=[('lib::ports::sdam::worker', 'cases/mongo-rust-driver-ported/src/ports/sdam/worker.rs', [])],
+        inv=r'::worker::impl&%\d+::inv$', growth=['log_grows'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['select_server'], take=['update_server', 'handle', 'start']),
+    'forkchoice': dict(entries=[('lib::ports::forkchoice::drive', 'cases/lighthouse-ported/src/ports/forkchoice/drive.rs', [])],
+        inv=r'node::impl&%\d+::inv$', growth=['log_grows'],
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['call', 'persist'], take=['call', 'persist']),
+    # one step per use of the API; `follows` holds `log_grows`
+    'tuf': dict(entries=[('lib::ports::tuf::client', 'cases/tough-ported/src/ports/tuf/client.rs', [])],
+        inv=r'::client::impl&%\d+::inv$', growth=['follows'],
+        send=['sent_gains'], recv=['recvd_gains'], send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True,
+        emit=['step'], take=['step']),
+    # the machine is the call boundary: `process` takes an input and hands outputs out, the calls about evidence do neither
+    'malachite': dict(entries=[('lib::ports::malachite::machine', 'cases/malachite-ported/src/ports/malachite/machine.rs', [])],
+        inv=r'::machine::impl&%\d+::ok$', growth=['log_grows'],
+        send=['sent_gains', 'sent_same'], recv=['recvd_gains', 'recvd_same'],
+        send_io=['sent_gains'], recv_io=['recvd_gains'], strict_io=True, emit=['process'], take=['process']),
     'pqsee': dict(entries=[
         ('lib::ports::pqsee::entries', 'src/ports/pqsee/entries.rs', ['accept','write','deliver','packet','expire','datagram','end']),
         ('lib::ports::pqsee::capture::tls', 'src/ports/pqsee/capture/tls.rs', ['handshake_data'])],
@@ -198,6 +269,8 @@ OPENRAFT_CARRIER = ['append_membership', 'broadcast_heartbeat', 'fail_pending_re
                     'handle_state_machine_result', 'handle_tick', 'handle_tick_election', 'process_pending_reads',
                     'send_heartbeat', 'write_entries']
 KNOWN_GAPS = {}
+for n in ('inv', 'growth', 'send', 'recv'):
+    KNOWN_GAPS[('pubgrub', 'rewind_to', n)] = ('accepted', "a method of the arena that a suspended solver left; the premise is that solver's, which is borrowed and unchanged")
 # [A24, KIO] kad's send half is stated at every step (`sent_same`, or `sent_some` at the poll and the handler entry): the
 # gaps accepted until 2026-11-23 as "messages leave only through `poll_k3`" are no longer listed.
 for n in ['arrive', 'run_next', 'deadline']:

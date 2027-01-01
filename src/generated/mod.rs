@@ -1,6 +1,7 @@
 // Auto-generated modules
 // DO NOT EDIT MANUALLY
 
+pub mod CRAQ;
 pub mod ChainReplication;
 pub mod EPaxos;
 pub mod LeaderElection;

@@ -1,0 +1,157 @@
+# Configuration for transpiling CRAQ spec to exec implementation.
+# Mirrors ChainReplication (chain_transpile.toml) with CRAQ's additional
+# versioned-message actions.
+
+# Skip functions that contain existential quantifiers / disjunctions that the
+# transpiler cannot turn into a single exec action.
+skip_functions = [
+    "LNext",
+    "LClientRead",
+]
+
+# Arc-wrap non-scalar fields of CState for O(1) clone
+arc_wrap_types = ["CState"]
+
+[arc_wrap_fields]
+CState = ["history", "pending_sent"]
+
+# Extra requires clauses that the transpiler can't derive automatically
+[extra_requires]
+"CInit" = ["c.node_id < c.chain_len"]
+"CHeadReceiveWrite" = ["s.latest_version < u64::MAX"]
+"CForwardToSuccessor" = ["s@.history.len() as int <= i32::MAX"]
+"CTailCommit" = ["s@.history.len() as int <= i32::MAX"]
+"CReceiveAck" = ["s@.history.len() as int <= i32::MAX"]
+"CReceiveVersionReply" = ["s@.history.len() as int <= i32::MAX"]
+
+[naming]
+spec_prefix = "L"
+exec_prefix = "C"
+int_type = "u64"
+nat_type = "u64"
+
+[output]
+generate_abstraction_fns = true
+generate_validity_predicates = true
+validity_predicate_name = "valid"
+generate_clone = true
+include_debug_comments = false
+generate_loops_for_verification = true
+generate_proofs = true
+generate_inline_types = false
+custom_imports = [
+    "use vstd::prelude::*;",
+    "use vstd::set::*;",
+    "use std::collections::HashSet;",
+    "use crate::protocol::CRAQ::types::*;",
+    "use crate::protocol::CRAQ::craq::*;",
+    "use crate::generated::CRAQ::types_gen::*;",
+]
+
+[messages]
+enum_name = "CraqMessage"
+doc_comment = "CRAQ protocol network messages."
+
+[[messages.variants]]
+name = "Forward"
+doc = "Forward a write (version, value) to the next node in the chain."
+fields = [["version", "u64"], ["value", "u64"]]
+
+[[messages.variants]]
+name = "Ack"
+doc = "Acknowledge a committed version back up the chain."
+fields = [["version", "u64"], ["value", "u64"]]
+
+[[messages.variants]]
+name = "VersionQuery"
+doc = "A non-tail node asks the tail for its latest committed version."
+fields = [["requester", "u64"]]
+
+[[messages.variants]]
+name = "VersionReply"
+doc = "The tail replies with its committed version."
+fields = [["requester", "u64"], ["version", "u64"]]
+
+[[messages.variants]]
+name = "ClientWrite"
+doc = "Client sends a write request to the head."
+fields = [["value", "u64"]]
+
+[[messages.variants]]
+name = "ClientRead"
+doc = "Client sends a read request to any node."
+
+[scheduler]
+next_fn = "LNext"
+params = ["s", "s_", "c"]
+action_count = 10
+# ClientRead internally branches into LClientReadClean/LClientReadDirty; it is
+# dispatched from an incoming client request. VersionQuery and VersionReply are
+# forwarded by message name (not via the default receive/handle keyword logic).
+message_response_overrides = ["ClientRead", "HeaderChan"]
+
+[[scheduler.actions]]
+spec_name = "LHeadReceiveWrite"
+exec_name = "CHeadReceiveWrite"
+kind = "message_driven"
+message_variant = "ClientWrite"
+existential_params = [["value", "int"], ["sent_packets", "Seq<LCraqMessage>"]]
+
+[[scheduler.actions]]
+spec_name = "LForwardToSuccessor"
+exec_name = "CForwardToSuccessor"
+kind = "timer_driven"
+existential_params = [["version", "int"], ["sent_packets", "Seq<LCraqMessage>"]]
+
+[[scheduler.actions]]
+spec_name = "LReceiveUpdate"
+exec_name = "CReceiveUpdate"
+kind = "message_driven"
+message_variant = "Forward"
+existential_params = [["version", "int"], ["value", "int"], ["sent_packets", "Seq<LCraqMessage>"]]
+
+[[scheduler.actions]]
+spec_name = "LTailCommit"
+exec_name = "CTailCommit"
+kind = "timer_driven"
+existential_params = [["version", "int"], ["sent_packets", "Seq<LCraqMessage>"]]
+
+[[scheduler.actions]]
+spec_name = "LReceiveAck"
+exec_name = "CReceiveAck"
+kind = "message_driven"
+message_variant = "Ack"
+existential_params = [["version", "int"], ["value", "int"], ["sent_packets", "Seq<LCraqMessage>"]]
+
+[[scheduler.actions]]
+spec_name = "LClientRead"
+exec_name = "CClientRead"
+kind = "message_driven"
+message_variant = "ClientRead"
+existential_params = [["sent_packets", "Seq<LCraqMessage>"]]
+
+[[scheduler.actions]]
+spec_name = "LTailHandleVersionQuery"
+exec_name = "CTailHandleVersionQuery"
+kind = "message_driven"
+message_variant = "VersionQuery"
+existential_params = [["requester", "int"], ["sent_packets", "Seq<LCraqMessage>"]]
+
+[[scheduler.actions]]
+spec_name = "LReceiveVersionReply"
+exec_name = "CReceiveVersionReply"
+kind = "message_driven"
+message_variant = "VersionReply"
+existential_params = [["version", "int"], ["read_value", "int"], ["sent_packets", "Seq<LCraqMessage>"]]
+
+[[scheduler.actions]]
+spec_name = "LNodeFail"
+exec_name = "CNodeFail"
+kind = "timer_driven"
+existential_params = [["sent_packets", "Seq<LCraqMessage>"]]
+
+[[scheduler.actions]]
+spec_name = "LReconfigure"
+exec_name = "CReconfigure"
+kind = "timer_driven"
+existential_params = [["new_has_predecessor", "bool"], ["new_predecessor", "int"], ["new_has_successor", "bool"], ["new_successor", "int"], ["sent_packets", "Seq<LCraqMessage>"]]

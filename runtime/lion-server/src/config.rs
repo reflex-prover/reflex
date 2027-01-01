@@ -21,6 +21,7 @@ pub const PROTOCOLS: &[&str] = &[
     "leaderelection",
     "primarybackup",
     "chainreplication",
+    "craq",
     "paxos",
     "verticalpaxos",
     "raft",
